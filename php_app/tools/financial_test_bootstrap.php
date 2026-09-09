@@ -16,7 +16,11 @@ $migrations = ['073_uthenga_payment_ledgers.sql','075_uthenga_fee_rules.sql','07
 $pdo->exec('CREATE TABLE IF NOT EXISTS uthenga_test_migrations (filename VARCHAR(191) PRIMARY KEY, applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP) ENGINE=InnoDB');
 $operationName = static function (string $statement): string {
     $withoutComments = preg_replace('/^\s*(?:(?:--[^\r\n]*)(?:\r?\n|$)|\/\*.*?\*\/\s*)+/s', '', $statement) ?? '';
-    if (preg_match('/^\s*([A-Z]+(?:\s+[A-Z]+){0,2})/i', $withoutComments, $match)) return strtoupper($match[1]);
+    if (preg_match('/^\s*(CREATE\s+TABLE(?:\s+IF\s+NOT\s+EXISTS)?|ALTER\s+TABLE|INSERT\s+(?:IGNORE\s+)?INTO)\s+`?([a-zA-Z0-9_]+)`?/i', $withoutComments, $match)) {
+        $verb = strtoupper(preg_replace('/\s+/', ' ', trim($match[1])));
+        return $verb . ' ' . $match[2];
+    }
+    if (preg_match('/^\s*([A-Z]+(?:\s+[A-Z0-9_]+){0,2})/i', $withoutComments, $match)) return strtoupper($match[1]);
     return 'UNKNOWN_OPERATION';
 };
 $safeDatabaseSummary = static function (PDOException $error): string {
@@ -33,7 +37,7 @@ $validate075 = static function (PDO $connection): void {
     $actorIndex = false;
     foreach ($indexes as $index) if ($index['index_name'] === 'idx_fee_rules_created_by_user' && (int)$index['non_unique'] === 1 && (int)$index['seq_in_index'] === 1 && $index['column_name'] === 'created_by_user_id') $actorIndex = true;
     if (!$actorIndex) throw new RuntimeException('075 clean-schema validation: actor index is missing.');
-    $foreignKey = $connection->query("SELECT referenced_table_name, referenced_column_name, delete_rule FROM information_schema.key_column_usage k JOIN information_schema.referential_constraints r ON r.constraint_schema=k.constraint_schema AND r.constraint_name=k.constraint_name AND r.table_name=k.table_name WHERE k.constraint_schema=DATABASE() AND k.table_name='uthenga_fee_rules' AND k.constraint_name='fk_fee_rules_created_by_user' AND k.column_name='created_by_user_id'")->fetch(PDO::FETCH_ASSOC);
+    $foreignKey = $connection->query("SELECT k.referenced_table_name, k.referenced_column_name, r.delete_rule FROM information_schema.key_column_usage AS k JOIN information_schema.referential_constraints AS r ON r.constraint_schema = k.constraint_schema AND r.constraint_name = k.constraint_name AND r.table_name = k.table_name WHERE k.constraint_schema = DATABASE() AND k.table_name = 'uthenga_fee_rules' AND k.constraint_name = 'fk_fee_rules_created_by_user' AND k.column_name = 'created_by_user_id'")->fetch(PDO::FETCH_ASSOC);
     if (!$foreignKey || $foreignKey['referenced_table_name'] !== 'users' || $foreignKey['referenced_column_name'] !== 'id' || $foreignKey['delete_rule'] !== 'SET NULL') throw new RuntimeException('075 clean-schema validation: actor foreign key is incompatible.');
     $baseline = (int)$connection->query("SELECT COUNT(DISTINCT service_category) FROM uthenga_fee_rules WHERE service_category IN ('accommodation','event','tour','transport','shop')")->fetchColumn();
     if ($baseline !== 5) throw new RuntimeException('075 clean-schema validation: baseline fee rules are incomplete.');
@@ -49,7 +53,11 @@ foreach ($migrations as $filename) {
             $operation = $operationName($statement);
             $pdo->exec($statement);
         }
-        if ($filename === '075_uthenga_fee_rules.sql') $validate075($pdo);
+        if ($filename === '075_uthenga_fee_rules.sql') {
+            $operation = 'VALIDATE_075_SCHEMA';
+            $statement = 'POST_MIGRATION_VALIDATION 075';
+            $validate075($pdo);
+        }
         $pdo->prepare('INSERT INTO uthenga_test_migrations (filename) VALUES (?)')->execute([$filename]);
     } catch (PDOException $error) {
         $sqlState = (string)($error->errorInfo[0] ?? $error->getCode());
