@@ -40,7 +40,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_fee_rule']) && v
             }
         }
         if ($err === '') {
-            uthenga_finance_save_fee_rule($category, $rate, $fee, $_SESSION['user_id'] ?? null, $effectiveFrom);
+            $actorId = filter_var($_SESSION['user_id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+            uthenga_finance_save_fee_rule($category, $rate, $fee, $actorId === false ? null : $actorId, $effectiveFrom);
             logAction('Updated Commission Rate', 'Admin set a new ' . $feeRuleCategories[$category] . " fee rule: {$rate}% + MK{$fee}, effective " . ($effectiveFrom ?? 'immediately') . '.');
             $message = $feeRuleCategories[$category] . ' fee rule saved.';
         }
@@ -53,7 +54,9 @@ $activeFeeRules = [];
 $feeRuleHistory = [];
 foreach ($feeRuleCategories as $key => $label) {
     $activeFeeRules[$key] = uthenga_finance_active_fee_rule($key);
-    $feeRuleHistory[$key] = dbQuery('SELECT * FROM uthenga_fee_rules WHERE service_category = ? ORDER BY effective_from DESC LIMIT 10', [$key]);
+    $feeRuleHistory[$key] = uthenga_column_exists('uthenga_fee_rules', 'created_by_user_id')
+        ? dbQuery('SELECT r.*, u.name AS created_by_name FROM uthenga_fee_rules r LEFT JOIN users u ON u.id = r.created_by_user_id WHERE r.service_category = ? ORDER BY r.effective_from DESC LIMIT 10', [$key])
+        : dbQuery('SELECT * FROM uthenga_fee_rules WHERE service_category = ? ORDER BY effective_from DESC LIMIT 10', [$key]);
 }
 
 // ─── Filters ─────────────────────────────────────────────────────────────────

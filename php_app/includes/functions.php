@@ -239,7 +239,7 @@ if (!function_exists('uthenga_finance_active_fee_rule')) {
 if (!function_exists('uthenga_finance_save_fee_rule')) {
     // Never overwrites a rate in place — closes whatever is currently active
     // (or scheduled in the future) for this category, then inserts a fresh row.
-    function uthenga_finance_save_fee_rule(string $listingType, float $rate, float $serviceFee, ?string $updatedBy = null, ?string $effectiveFrom = null): array {
+    function uthenga_finance_save_fee_rule(string $listingType, float $rate, float $serviceFee, ?int $updatedBy = null, ?string $effectiveFrom = null): array {
         throw new RuntimeException('Fee-rule activation is unavailable until the Phase D financial-control workflow is deployed.');
         global $pdo;
         $category = uthenga_finance_normalize_listing_type($listingType);
@@ -264,9 +264,9 @@ if (!function_exists('uthenga_finance_save_fee_rule')) {
                 [$effectiveFrom, $category]
             );
             dbExecute(
-                "INSERT INTO uthenga_fee_rules (id, service_category, commission_rate, service_fee, effective_from, created_by)
-                 VALUES (?, ?, ?, ?, ?, ?)",
-                [$id, $category, max(0.0, $rate), max(0.0, $serviceFee), $effectiveFrom, $updatedBy]
+                "INSERT INTO uthenga_fee_rules (id, service_category, commission_rate, service_fee, effective_from, created_by, created_by_user_id, created_by_legacy)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [$id, $category, max(0.0, $rate), max(0.0, $serviceFee), $effectiveFrom, $updatedBy === null ? null : (string) $updatedBy, $updatedBy, $updatedBy === null ? null : (string) $updatedBy]
             );
             if ($ownsTransaction) {
                 $pdo->commit();

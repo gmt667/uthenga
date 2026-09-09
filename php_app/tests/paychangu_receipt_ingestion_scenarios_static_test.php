@@ -1,0 +1,12 @@
+<?php
+$script=file_get_contents(dirname(__DIR__).'/tools/paychangu_receipt_ingestion_scenarios.php');
+foreach(['UthengaFinancialTestDatabase::environmentDiagnostic','UthengaFinancialTestDatabase::connect(getenv())','082_provider_callback_receipts.sql','083_provider_callback_receipt_processing.sql','PREREQUISITE_MISSING','information_schema.columns','information_schema.statistics','fixture-only-paychangu-webhook-secret','valid_receipt','same_event_replay','conflicting_replay','signature_rejection','unknown_state','DELETE FROM uthenga_provider_callback_receipts','finally','if ($tableExists(\'uthenga_provider_callback_processing\')','if ($tableExists(\'uthenga_provider_callback_commits\')']as$required)if($script===false||!str_contains($script,$required))throw new RuntimeException('Receipt scenario runner lacks '.$required);
+if (strpos($script, 'UthengaFinancialTestDatabase::connect(getenv())') > strpos($script, "require_once __DIR__ . '/../includes/financial_callbacks.php'")) throw new RuntimeException('Scenario runner can load application configuration before its guarded connection.');
+$config=file_get_contents(dirname(__DIR__).'/config.php');
+if($config===false||!str_contains($config,'getenv($name)')||!str_contains($config,"if (\$existing !== false && \$existing !== '')"))throw new RuntimeException('Application configuration may overwrite an explicit process environment.');
+if(str_contains($script,'DB_HOST')||str_contains($script,'DB_NAME')||str_contains($script,'DB_USER')||str_contains($script,'DB_PASS'))throw new RuntimeException('Scenario runner contains application database fallback configuration.');
+if(str_contains($script,'UTHENGA_TEST_DB_PASSWORD'))throw new RuntimeException('Scenario runner must not print or handle the test password directly.');
+$callbacks=file_get_contents(dirname(__DIR__).'/includes/financial_callbacks.php');
+if($callbacks===false||str_contains($callbacks,"require_once __DIR__ . '/../config.php'")||str_contains($callbacks,"require_once __DIR__ . '/../db.php'"))throw new RuntimeException('Receipt primitives can bootstrap an application database fallback.');
+if (strpos($script, "if (\$missing !== [])") > strpos($script, "require_once __DIR__ . '/../includes/financial_callbacks.php'")) throw new RuntimeException('Receipt scenarios can run before schema prerequisites are checked.');
+echo "PayChangu receipt scenario runner static tests passed.\n";

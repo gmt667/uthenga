@@ -60,6 +60,13 @@ if (!function_exists('uthenga_load_env_file')) {
                 $value = substr($value, 1, -1);
             }
 
+            // An explicitly supplied operating-system variable is authoritative.
+            // Dotenv/config files provide defaults only and must not replace a
+            // test or deployment boundary established by the process.
+            $existing = getenv($name);
+            if ($existing !== false && $existing !== '') {
+                continue;
+            }
             putenv($name . '=' . $value);
             $_ENV[$name] = $value;
             $_SERVER[$name] = $value;
@@ -75,6 +82,10 @@ if (!function_exists('uthenga_apply_config_array')) {
             }
 
             $value = is_scalar($value) || $value === null ? (string) $value : '';
+            $existing = getenv($name);
+            if ($existing !== false && $existing !== '') {
+                continue;
+            }
             putenv($name . '=' . $value);
             $_ENV[$name] = $value;
             $_SERVER[$name] = $value;

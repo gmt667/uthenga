@@ -161,6 +161,11 @@ $migrations = [
     '078_uthenga_vendor_payment_profiles.sql'         => $base . '078_uthenga_vendor_payment_profiles.sql',
     '079_uthenga_platform_settlement.sql'             => $base . '079_uthenga_platform_settlement.sql',
     '080_admin_permissions_hardening.sql'             => $base . '080_admin_permissions_hardening.sql',
+    '081_financial_control_hardening.sql'             => $base . '081_financial_control_hardening.sql',
+    '082_provider_callback_receipts.sql'              => $base . '082_provider_callback_receipts.sql',
+    '083_provider_callback_receipt_processing.sql'    => $base . '083_provider_callback_receipt_processing.sql',
+    '084_fee_rule_actor_compatibility.sql'            => $base . '084_fee_rule_actor_compatibility.sql',
+    '085_fee_rule_actor_relationship.php'             => $base . '085_fee_rule_actor_relationship.php',
 ];
 
 out("", 'info');
@@ -180,6 +185,19 @@ foreach ($migrations as $name => $file) {
 
     out("▶ Applying: {$name} ...", 'info');
 
+    if (pathinfo($file, PATHINFO_EXTENSION) === 'php') {
+        try {
+            $migration = require $file;
+            if (!is_callable($migration)) throw new RuntimeException('Migration entry point is invalid.');
+            $migration($conn);
+            markRun($conn, $name);
+            out("  ✅ Applied successfully: {$name}", 'ok');
+        } catch (Throwable $e) {
+            out("  ⚠ Warning [migration_failed]: {$name}", 'warn');
+            out('  ⚠ Not marking migration as applied so it can be retried.', 'warn');
+        }
+        continue;
+    }
     $sql        = file_get_contents($file);
     // Strip comment-only lines first to prevent chunks that start with comments from being filtered out
     $sql        = preg_replace('/^--.*$/m', '', $sql);

@@ -1,7 +1,5 @@
 <?php
 /** Phase D2.4 shared callback primitives. No endpoint enables this implicitly. */
-require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/financial_controls.php';
 
 final class UthengaPaychanguCallbackAdapter {
@@ -24,14 +22,44 @@ final class UthengaPaychanguCallbackAdapter {
 }
 
 final class UthengaProviderCallbackReceipts {
-    public static function reserve(array $event): array {
-        if (!uthenga_table_exists('uthenga_provider_callback_receipts') || !uthenga_table_exists('uthenga_provider_callback_processing') || !uthenga_table_exists('uthenga_provider_callback_commits')) throw new RuntimeException('callback_controls_unavailable');
-        global $pdo; $pdo->beginTransaction();
+    private static function tableExists(PDO $db, string $table): bool {
+        $statement = $db->prepare('SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = ?');
+        $statement->execute([$table]);
+        return (int) $statement->fetchColumn() > 0;
+    }
+
+    public static function reserve(array $event, ?PDO $connection = null): array {
+        global $pdo;
+        $db = $connection ?? $pdo;
+        if (!($db instanceof PDO)) throw new RuntimeException('callback_controls_unavailable');
+        foreach (['uthenga_provider_callback_receipts', 'uthenga_provider_callback_processing', 'uthenga_provider_callback_commits'] as $table) {
+            if (!self::tableExists($db, $table)) throw new RuntimeException('callback_controls_unavailable');
+        }
+        $db->beginTransaction();
         try {
-            $stmt=$pdo->prepare('SELECT * FROM uthenga_provider_callback_receipts WHERE provider=? AND event_identity=? FOR UPDATE');$stmt->execute([$event['provider'],$event['event_id']]);$row=$stmt->fetch();
-            if ($row) { if (!hash_equals((string)$row['payload_digest'], $event['digest'])) throw new RuntimeException('conflicting_replay'); $pdo->commit(); return ['duplicate'=>true,'receipt'=>$row]; }
-            $pdo->prepare("INSERT INTO uthenga_provider_callback_receipts (provider,event_identity,event_type,payment_reference,payload_digest,processing_status) VALUES (?,?,?,?,?,'AUTHENTICATED')")->execute([$event['provider'],$event['event_id'],$event['event_type'],$event['reference'],$event['digest']]);
-            $id=(int)$pdo->lastInsertId();$pdo->prepare('INSERT INTO uthenga_provider_callback_processing (receipt_id,attempt_count,last_attempt_at,safe_metadata_json) VALUES (?,?,NOW(),?)')->execute([$id,1,json_encode(['raw_status'=>$event['raw_status'],'state'=>$event['state']],JSON_UNESCAPED_SLASHES)]);$pdo->commit();return ['duplicate'=>false,'receipt'=>['id'=>$id]];
-        } catch(Throwable $e) { if($pdo->inTransaction())$pdo->rollBack();throw $e; }
+            $stmt=$db->prepare('SELECT * FROM uthenga_provider_callback_receipts WHERE provider=? AND event_identity=? FOR UPDATE');$stmt->execute([$event['provider'],$event['event_id']]);$row=$stmt->fetch();
+            if ($row) { if (!hash_equals((string)$row['payload_digest'], $event['digest'])) throw new RuntimeException('conflicting_replay'); $db->commit(); return ['duplicate'=>true,'receipt'=>$row]; }
+            $db->prepare("INSERT INTO uthenga_provider_callback_receipts (provider,event_identity,event_type,payment_reference,payload_digest,processing_status) VALUES (?,?,?,?,?,'AUTHENTICATED')")->execute([$event['provider'],$event['event_id'],$event['event_type'],$event['reference'],$event['digest']]);
+            $id=(int)$db->lastInsertId();$db->prepare('INSERT INTO uthenga_provider_callback_processing (receipt_id,attempt_count,last_attempt_at,safe_metadata_json) VALUES (?,?,NOW(),?)')->execute([$id,1,json_encode(['raw_status'=>$event['raw_status'],'state'=>$event['state']],JSON_UNESCAPED_SLASHES)]);$db->commit();return ['duplicate'=>false,'receipt'=>['id'=>$id]];
+        } catch(Throwable $e) { if($db->inTransaction())$db->rollBack();throw $e; }
+    }
+}
+
+final class UthengaPaychanguReceiptIngestion
+{
+    public const MAX_BODY_BYTES = 65536;
+    public static function ingest(string $raw, string $signature, string $secret, ?PDO $connection = null): array {
+        if ($raw === '') throw new InvalidArgumentException('empty_payload');
+        if (strlen($raw) > self::MAX_BODY_BYTES) throw new InvalidArgumentException('payload_too_large');
+        $event=(new UthengaPaychanguCallbackAdapter())->authenticate($raw,$signature,$secret);
+        if ($event['state']==='UNKNOWN') throw new InvalidArgumentException('unknown_provider_state');
+        if (!in_array($event['event_type'],['checkout.payment','api.charge.payment','payment'],true)) throw new InvalidArgumentException('unsupported_event_type');
+        $reserved=UthengaProviderCallbackReceipts::reserve($event,$connection);
+        if($reserved['duplicate']){
+            $receipt=$reserved['receipt'];
+            if((string)($receipt['processing_status']??'')==='PROCESSED')return ['status'=>'IDEMPOTENT_REPLAY','receipt_id'=>(int)$receipt['id']];
+            return ['status'=>'DUPLICATE_RECEIVED','receipt_id'=>(int)$receipt['id']];
+        }
+        return ['status'=>'RECEIVED','receipt_id'=>(int)$reserved['receipt']['id']];
     }
 }

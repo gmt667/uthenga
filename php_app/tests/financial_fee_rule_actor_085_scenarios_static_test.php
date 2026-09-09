@@ -1,0 +1,4 @@
+<?php
+$script=file_get_contents(dirname(__DIR__).'/tools/financial_fee_rule_actor_085_scenarios.php');
+foreach(['UthengaFinancialTestDatabase::connect','085_fee_rule_actor_relationship.php','fresh_085','legacy_mapping_085','partial_repair_085','equivalent_fk_085','incompatible_column_085','incompatible_fk_085','idempotent_rerun_085','delete_set_null_085','forced_failure_085','register_shutdown_function','information_schema.referential_constraints','Stable production FK name is owned by synthetic table','finally{if($cleanupBetween!==null)','array_reverse(array_unique($children))','Keep the same canonical fixture in place for both calls','idempotent rerun changed foreign-key count'] as $required)if($script===false||!str_contains($script,$required))throw new RuntimeException('085 scenario runner lacks '.$required);
+echo "Fee-rule 085 scenario runner static tests passed.\n";

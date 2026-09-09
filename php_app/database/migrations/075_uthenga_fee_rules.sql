@@ -1,6 +1,6 @@
 -- Effective-dated commission/fee rule history. A transaction must retain the
 -- rate that was active when it was created, not whatever admin has configured
--- by the time it's later reported on — never overwrite a row, only close it
+-- by the time it's later reported on -- never overwrite a row, only close it
 -- (effective_to) and insert a new one.
 
 CREATE TABLE IF NOT EXISTS uthenga_fee_rules (
@@ -10,13 +10,13 @@ CREATE TABLE IF NOT EXISTS uthenga_fee_rules (
     service_fee       DECIMAL(10,2) NOT NULL DEFAULT 0.00,
     effective_from    DATETIME NOT NULL,
     effective_to      DATETIME NULL,
-    -- Corrected for clean installations: production_schema.sql uses
-    -- users.id BIGINT UNSIGNED. Existing VARCHAR deployments are handled by
-    -- 084_fee_rule_actor_compatibility.sql without losing legacy text.
-    created_by        BIGINT UNSIGNED NULL,
+    -- Historical snapshot; never a relational key.
+    created_by        VARCHAR(255) NULL,
+    created_by_user_id BIGINT UNSIGNED NULL,
     created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     INDEX idx_fee_rules_lookup (service_category, effective_from, effective_to),
-    CONSTRAINT fk_fee_rules_created_by FOREIGN KEY (created_by) REFERENCES users(id) ON DELETE SET NULL
+    INDEX idx_fee_rules_created_by_user (created_by_user_id),
+    CONSTRAINT fk_fee_rules_created_by_user FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 -- Seed today's real effective baseline (confirmed: every category currently
@@ -34,8 +34,8 @@ ALTER TABLE uthenga_payment_intents
     ADD COLUMN IF NOT EXISTS fee_rule_id VARCHAR(36) NULL AFTER policy_version,
     ADD COLUMN IF NOT EXISTS commission_rate DECIMAL(6,3) NULL AFTER fee_rule_id;
 
--- Quick Taxi's payment table has no JSON column yet (unlike `transactions`,
--- which already has one) — needed to carry the frozen fee rule through to
+-- Quick Taxi's payment table has no JSON column yet (unlike transactions,
+-- which already has one) -- needed to carry the frozen fee rule through to
 -- reconcile()/postExternalLedgers().
 ALTER TABLE tie_transport_payments
     ADD COLUMN IF NOT EXISTS metadata LONGTEXT NULL AFTER verification;

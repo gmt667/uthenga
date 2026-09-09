@@ -2,6 +2,31 @@
 /** Test-only MySQL/MariaDB boundary. Never falls back to application settings. */
 final class UthengaFinancialTestDatabase
 {
+    /**
+     * Safe CLI bootstrap diagnostic.  This intentionally reports presence and
+     * agreement only; it must never expose a value (especially a password).
+     */
+    public static function environmentDiagnostic(?array $process = null, ?array $env = null, ?array $server = null): array
+    {
+        $process = $process ?? getenv();
+        $env = $env ?? $_ENV;
+        $server = $server ?? $_SERVER;
+        $processValue = $process['UTHENGA_ENV'] ?? false;
+        $envValue = $env['UTHENGA_ENV'] ?? null;
+        $serverValue = $server['UTHENGA_ENV'] ?? null;
+        $processPresent = $processValue !== false && $processValue !== '';
+        $envPresent = is_string($envValue) && $envValue !== '';
+        $serverPresent = is_string($serverValue) && $serverValue !== '';
+
+        return [
+            'getenv_present' => $processPresent,
+            'env_present' => $envPresent,
+            'server_present' => $serverPresent,
+            'values_agree' => $processPresent && $envPresent && $serverPresent
+                && $processValue === $envValue && $processValue === $serverValue,
+        ];
+    }
+
     public static function configuration(array $env): array
     {
         if (($env['UTHENGA_ENV'] ?? '') !== 'test') throw new RuntimeException('Financial database tests require UTHENGA_ENV=test.');

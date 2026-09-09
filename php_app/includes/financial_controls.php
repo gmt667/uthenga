@@ -1,6 +1,8 @@
 <?php
 /** Phase D canonical financial state and maker-checker safeguards. */
-require_once __DIR__ . '/../db.php';
+// Database helpers are supplied by the normal application bootstrap before
+// review workflows are invoked. Keeping this file bootstrap-neutral allows
+// CLI safety tooling to reuse the state rules without opening an app database.
 
 final class UthengaFinancialState {
     public const PAYMENT = ['CREATED','PENDING','AUTHORIZED','PROCESSING','SUCCESSFUL','FAILED','CANCELLED','EXPIRED','PARTIALLY_REFUNDED','REFUNDED','DISPUTED','RECONCILED','SETTLED'];
