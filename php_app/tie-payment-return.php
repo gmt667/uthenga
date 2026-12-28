@@ -9,23 +9,24 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes/tie/bootstrap.php';
 
 $pageTitle = 'Payment status';
+$pageStyles = ['assets/css/workspace.css'];
 $activeNav = 'trip-planner';
 $intentId = trim((string) ($_GET['payment_intent_id'] ?? ''));
 $isBusBooking = preg_match('/^BKG-[A-F0-9]{12}$/', $intentId) === 1;
-$validIntentId = $isBusBooking || preg_match('/^[a-f0-9-]{36}$/i', $intentId) === 1;
+$isSale = preg_match('/^UTH-[A-Z0-9]{4,28}$/', $intentId) === 1; // tickets, rooms, tours, drinks and scan to pay
+$validIntentId = $isBusBooking || $isSale || preg_match('/^[a-f0-9-]{36}$/i', $intentId) === 1;
 $signedIn = isLoggedIn();
 ?>
 <?php require_once __DIR__ . '/includes/header.php'; ?>
 
-<main class="container" style="max-width:720px;padding-top:3rem;padding-bottom:4rem;">
-  <section class="card" aria-live="polite" style="padding:2rem;text-align:center;">
-    <p class="text-muted" style="margin:0 0 .5rem;">Uthenga payment</p>
-    <h1 style="margin-top:0;">Checking your payment</h1>
+<main class="py-page">
+  <section class="py-slip" aria-live="polite">
+    <h1>Checking your payment</h1>
     <?php if (!$validIntentId): ?>
-      <p>We could not identify that payment. You can review your trip plan and try again.</p>
-      <a class="btn btn-primary" href="<?= BASE_URL ?>trip-planner.php">Plan a trip</a>
+      <p>We do not know that payment number. Your tickets and payments are in your account.</p>
+      <a class="btn btn-primary" href="<?= BASE_URL ?>dashboard.php?tab=payments">Your payments</a>
     <?php elseif (!$signedIn): ?>
-      <p>Sign in to the same Uthenga account used to start this payment, then we’ll show its verified status.</p>
+      <p>Sign in with the account you paid from and we will show you how it went.</p>
       <a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= urlencode($_SERVER['REQUEST_URI'] ?? BASE_URL . 'tie-payment-return.php') ?>">Sign in to continue</a>
     <?php else: ?>
       <p id="payment-status-message">Waiting for verified confirmation from PayChangu…</p>
@@ -35,7 +36,34 @@ $signedIn = isLoggedIn();
   </section>
 </main>
 
-<?php if ($validIntentId && $signedIn && !$isBusBooking): ?>
+<?php if ($isSale && $signedIn): ?>
+<script>
+(() => {
+  const ref = <?= json_encode($intentId) ?>, base = <?= json_encode(BASE_URL, JSON_UNESCAPED_SLASHES) ?>;
+  const say = document.getElementById('payment-status-message'), more = document.getElementById('payment-status-detail'), next = document.getElementById('payment-status-actions');
+  const link = (to, text, main) => { const a = document.createElement('a'); a.href = base + to; a.textContent = text; a.className = 'btn ' + (main ? 'btn-primary' : 'btn-secondary'); a.style.marginBottom = '.6rem'; next.append(a); };
+  let tries = 0;
+  const look = async () => {
+    let r = null;
+    try { r = await (await fetch(base + 'api/payment/process.php?action=check_status&intent_ref=' + encodeURIComponent(ref), { credentials: 'same-origin' })).json(); } catch (e) { r = { pending: true }; }
+    if (r.success) {
+      document.querySelector('main h1').textContent = 'Paid. Thank you';
+      say.textContent = 'Your payment of MK ' + Number(r.intent.gross_amount).toLocaleString() + ' came through.';
+      link(r.intent.service_type === 'shop' ? 'shop-orders.php' : r.intent.service_type === 'request' ? 'dashboard.php?tab=payments' : 'dashboard.php', r.intent.service_type === 'shop' ? 'See your order' : r.intent.service_type === 'request' ? 'Your payments' : 'See your tickets', true);
+      if (r.receipt_number) link('payments/receipt.php?receipt=' + encodeURIComponent(r.receipt_number), 'Receipt');
+    } else if (!r.pending && r.status !== 'pending') {
+      document.querySelector('main h1').textContent = r.needs_review ? 'We need to look at this payment' : 'This payment did not go through';
+      say.textContent = r.needs_review ? r.error : 'You have not been charged. You can try again from your tickets.';
+      link(r.needs_review ? 'support.php' : 'dashboard.php', r.needs_review ? 'Ask us about it' : 'Your tickets', true);
+    } else if (++tries < 40) setTimeout(look, 3000);
+    else { say.textContent = 'We are still waiting to hear from PayChangu. You can close this page. We will tell you when it comes through.'; more.textContent = 'Payment number ' + ref; link('dashboard.php', 'Your tickets', true); }
+  };
+  say.textContent = 'This takes a few seconds.';
+  look();
+})();
+</script>
+<?php endif; ?>
+<?php if ($validIntentId && $signedIn && !$isBusBooking && !$isSale): ?>
 <script>
 (() => {
   const intentId = <?= json_encode($intentId, JSON_UNESCAPED_SLASHES) ?>;

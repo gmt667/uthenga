@@ -22,7 +22,7 @@ $all = [];
 foreach (['events in january', 'hotels', 'tours', 'Tell me about Blantyre'] as $q) { $m = []; foreach ($ask($q, $m)['items'] as $i) if (!str_starts_with($i['url'], 'whats-on') && preg_match('/[?&]id=([^&]+)/', $i['url'], $id)) $all[] = rawurldecode($id[1]); }
 $ok('everything shown is an active listing (' . count($all) . ')', array_diff($all, $live) === []);
 $m = [];
-$gin = dbQueryOne("SELECT price FROM shop_products WHERE sku = 'GIN-MW-750'");
+$gin = dbQueryOne("SELECT price FROM shop_products WHERE sku = 'GIN-MW-750' AND status = 'active' AND stock_quantity > 0");
 if ($gin) $ok('a drink is quoted at the shop price', in_array(formatMWK((float) $gin['price']), array_column($ask('how much is Malawi Gin?', $m)['items'], 'price'), true));
 $m = [];
 $ok('a place is described from the guide', str_contains($ask('Tell me about Mount Mulanje', $m)['reply'], '3,002'));

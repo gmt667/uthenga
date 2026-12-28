@@ -55,7 +55,7 @@ function bt_render_ticket_card(array $t): string {
     $photoHtml = in_array($style, ['modern_card', 'premium_dark'], true) && !empty($t['image'])
         ? '<div class="btt-photo-strip" style="background-image:url(\'' . e($t['image']) . '\');"></div>' : '';
     $eyebrow = $style === 'modern_card' ? '<div class="btt-eyebrow">Your Journey</div>' : '';
-    $fare = $t['fare'] !== null ? 'MWK ' . number_format((float) $t['fare']) : '—';
+    $fare = $t['fare'] !== null ? 'MK ' . number_format((float) $t['fare']) : '—';
     $footerParts = [];
     if (!empty($t['template_footer_message'])) $footerParts[] = e($t['template_footer_message']);
     $contactParts = array_filter([$t['template_contact_phone'] ?? null, $t['template_contact_email'] ?? null]);
@@ -117,12 +117,11 @@ function bt_render_ticket_card(array $t): string {
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/bus-ticket-templates.css?v=<?= uthenga_asset_version('assets/css/bus-ticket-templates.css') ?>">
   <script src="<?= BASE_URL ?>assets/js/qrcode-generator.js?v=<?= uthenga_asset_version('assets/js/qrcode-generator.js') ?>"></script>
   <style>
-    .seat-class-option { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--clr-border); border-radius: 12px; padding: .8rem 1rem; cursor: pointer; margin-bottom: .6rem; }
-    .seat-class-option.selected { border-color: var(--clr-accent); background: rgba(230,57,70,.06); }
-    .seat-class-option input { accent-color: var(--clr-accent); }
-    .seat-class-option .scn { font-weight: 800; }
-    .seat-class-option .scp { color: var(--clr-text-soft); font-size: .82rem; }
-    .seat-class-option .scf { font-weight: 900; color: var(--clr-accent); }
+    #bus-seat-modal h4 { margin: 1.2rem 0 .5rem; font-size: 1.1rem; } #bs-form-body > h4:first-child, #bs-confirm-state h4 { margin-top: 0; }
+    .seat-class-option { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: .85rem 0; border-bottom: 1px solid var(--clr-border); cursor: pointer; }
+    .seat-class-option > span:first-child { display: flex; align-items: center; gap: .7rem; } #bus-seat-modal .seat-class-option input { width: 20px; height: 20px; margin: 0; accent-color: var(--ut-red, #d5101f); }
+    .seat-class-option .scn { font-weight: 600; } .seat-class-option .scp { color: var(--clr-text-2); } .seat-class-option .scf { font-weight: 700; }
+    .bs-total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 1.2rem; } .bs-total b { font: 700 1.6rem 'Bricolage Grotesque', sans-serif; letter-spacing: -.02em; }
     .passenger-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: .6rem; }
 
   </style>
@@ -198,41 +197,39 @@ function bt_render_ticket_card(array $t): string {
         <h3 id="bs-operator-name">Operator</h3>
         <div style="font-size:0.8rem;color:var(--clr-text-soft);" id="bs-route-name">Route</div>
       </div>
-      <button class="modal-close" onclick="closeModal('bus-seat-modal')">&times;</button>
+      <button class="modal-close" aria-label="Close" onclick="closeModal('bus-seat-modal')">&times;</button>
     </div>
     <div class="modal-body">
       <div id="bs-form-body">
-        <div style="font-size:0.8rem;font-weight:700;color:var(--clr-accent);margin-bottom:0.75rem;"><?= bt_icon(BT_ICON_SEAT) ?> CHOOSE A SEAT CLASS</div>
+        <h4>Which seat?</h4>
         <div id="bs-seat-classes"></div>
 
         <div class="form-group" style="margin-top:1rem;">
-          <label class="form-label"><?= bt_icon(BT_ICON_USERS) ?> Number of passengers</label>
+          <label class="form-label" for="bs-quantity">How many people?</label>
           <select id="bs-quantity" class="form-control"><?php for ($q = 1; $q <= 6; $q++): ?><option value="<?= $q ?>"><?= $q ?></option><?php endfor; ?></select>
         </div>
         <div id="bs-passenger-fields"></div>
 
         <p class="text-sm text-muted" style="margin:.75rem 0 0;">Seats are booked by class. The operator gives you your seat when you board.</p>
 
-        <div style="font-size:0.8rem;font-weight:700;color:var(--clr-accent);margin:1rem 0 0.5rem;">PAY WITH</div>
+        <h4>Pay with</h4>
         <div id="bs-payment-methods"><div class="text-muted text-sm">Loading your payment methods…</div></div>
 
-        <div class="glass-panel" style="padding:1rem;margin-top:1rem;display:flex;align-items:center;justify-content:space-between;">
-          <div style="font-size:0.8rem;color:var(--clr-text-soft);">Total for <span id="bs-total-qty">1</span> seat(s)</div>
-          <div style="font-size:1.3rem;font-weight:900;color:var(--clr-accent);" id="bs-total-fare">MWK 0</div>
+        <div class="bs-total">
+          <span>To pay for <span id="bs-total-qty">1 seat</span></span>
+          <b id="bs-total-fare">MK 0</b>
         </div>
-        <div id="bs-error" class="text-muted" style="color:#ef4444;margin-top:.5rem;display:none;"></div>
+        <div id="bs-error" class="alert alert-error" role="alert" style="margin-top:.8rem;display:none;"></div>
       </div>
 
       <div id="bs-confirm-state" style="display:none;">
-        <div class="glass-panel" style="padding:1.25rem;text-align:center;">
-          <div id="bs-confirm-message" style="font-weight:700;margin-bottom:0.5rem;"></div>
-          <div id="bs-confirm-detail" class="text-muted text-sm"></div>
-        </div>
+        <h4 id="bs-confirm-message" role="status"></h4>
+        <p id="bs-confirm-detail"></p>
       </div>
     </div>
     <div class="modal-footer" id="bs-modal-footer">
       <button class="btn btn-secondary" onclick="closeModal('bus-seat-modal')">Cancel</button>
-      <button class="btn btn-primary" id="bs-pay-btn" onclick="purchaseBusTicket()">Continue to Payment</button>
+      <button class="btn btn-primary" id="bs-pay-btn" onclick="purchaseBusTicket()">Pay</button>
     </div>
   </div>
 </div>
@@ -256,7 +253,7 @@ function bt_render_ticket_card(array $t): string {
     if (!isLoggedIn) { window.location.href = loginUrl; return; }
     currentDeparture = dep;
     document.getElementById('bs-operator-name').innerText = dep.operator;
-    document.getElementById('bs-route-name').innerText = dep.title + ' · Departs ' + new Date(dep.departure_at).toLocaleString();
+    document.getElementById('bs-route-name').innerText = dep.title + ', leaves ' + new Date(dep.departure_at).toLocaleString('en-GB', { timeZone: 'Africa/Blantyre', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
     renderSeatClasses();
     document.getElementById('bs-quantity').value = '1';
     renderPassengerFields();
@@ -310,19 +307,20 @@ function bt_render_ticket_card(array $t): string {
         return;
       }
       wrap.innerHTML = '';
+      var chosen = Math.max(0, methods.findIndex(function (m) { return !!m.is_default; }));
       methods.forEach(function (m, i) {
-        var isDefault = !!m.is_default;
+        var isDefault = i === chosen;
         var label = document.createElement('label');
-        label.className = 'seat-class-option' + ((isDefault || i === 0) ? ' selected' : '');
-        var title = m.channel === 'mobile_money' ? (m.operator_name + ' — ' + m.mobile_number_masked) : (m.bank_name ? 'Bank Transfer — ' + m.bank_name : 'Bank Transfer');
-        label.innerHTML = '<span><input type="radio" name="bs-payment-method" value="' + m.id + '" ' + ((isDefault || i === 0) ? 'checked' : '') + '> <span class="scn">' + esc(title) + '</span></span>';
+        label.className = 'seat-class-option' + (isDefault ? ' selected' : '');
+        var title = m.channel === 'mobile_money' ? (m.operator_name + ', ' + m.mobile_number_masked) : (m.bank_name ? 'Bank transfer, ' + m.bank_name : 'Bank transfer');
+        label.innerHTML = '<span><input type="radio" name="bs-payment-method" value="' + m.id + '" ' + (isDefault ? 'checked' : '') + '> <span class="scn">' + esc(title) + '</span></span>';
         label.querySelector('input').addEventListener('change', function () {
           document.querySelectorAll('#bs-payment-methods .seat-class-option').forEach(function (el) { el.classList.remove('selected'); });
           label.classList.add('selected');
           selectedPaymentMethodId = m.id;
         });
         wrap.appendChild(label);
-        if (isDefault || i === 0) selectedPaymentMethodId = m.id;
+        if (isDefault) selectedPaymentMethodId = m.id;
       });
       payBtn.disabled = false;
     }).catch(function () {
@@ -337,9 +335,9 @@ function bt_render_ticket_card(array $t): string {
     currentDeparture.seat_classes.forEach(function (sc, i) {
       var label = document.createElement('label');
       label.className = 'seat-class-option' + (i === 0 ? ' selected' : '');
-      label.innerHTML = '<span><input type="radio" name="bs-seat-class" value="' + sc.departure_seat_id + '" ' + (i === 0 ? 'checked' : '') + '> <span class="scn">' + esc(sc.class_name) + '</span> <span class="scp">(' + sc.remaining_seats + ' left)</span></span><span class="scf">MWK ' + Number(sc.price).toLocaleString() + '</span>';
+      label.innerHTML = '<span><input type="radio" name="bs-seat-class" value="' + sc.departure_seat_id + '" ' + (i === 0 ? 'checked' : '') + '> <span class="scn">' + esc(sc.class_name) + '</span> <span class="scp">' + sc.remaining_seats + ' left</span></span><span class="scf">MK ' + Number(sc.price).toLocaleString() + '</span>';
       label.querySelector('input').addEventListener('change', function () {
-        document.querySelectorAll('.seat-class-option').forEach(function (el) { el.classList.remove('selected'); });
+        document.querySelectorAll('#bs-seat-classes .seat-class-option').forEach(function (el) { el.classList.remove('selected'); });
         label.classList.add('selected');
         selectedSeatClassId = sc.departure_seat_id;
         updateTotal();
@@ -361,7 +359,7 @@ function bt_render_ticket_card(array $t): string {
         '<input type="tel" class="form-control bs-p-phone" placeholder="Phone (optional)">';
       wrap.appendChild(row);
     }
-    document.getElementById('bs-total-qty').innerText = qty;
+    document.getElementById('bs-total-qty').innerText = qty + (qty === 1 ? ' seat' : ' seats');
   }
 
   function currentSeatClass() {
@@ -370,7 +368,7 @@ function bt_render_ticket_card(array $t): string {
   function updateTotal() {
     var sc = currentSeatClass();
     var qty = Number(document.getElementById('bs-quantity').value);
-    document.getElementById('bs-total-fare').innerText = 'MWK ' + (sc ? (sc.price * qty).toLocaleString() : '0');
+    document.getElementById('bs-total-fare').innerText = 'MK ' + (sc ? (sc.price * qty).toLocaleString() : '0');
   }
 
   function esc(s) { var d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -385,7 +383,7 @@ function bt_render_ticket_card(array $t): string {
     if (passengers.some(function (p) { return !p.name; })) { errorEl.textContent = 'Enter a name for every passenger.'; errorEl.style.display = 'block'; return; }
     if (!selectedPaymentMethodId) { errorEl.textContent = 'Add a payment method before purchasing a ticket.'; errorEl.style.display = 'block'; return; }
     var btn = document.getElementById('bs-pay-btn');
-    btn.disabled = true; btn.textContent = 'Processing…';
+    btn.disabled = true; btn.textContent = 'One moment…';
     fetch(purchaseApi, {
       method: 'POST', credentials: 'same-origin',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
@@ -393,17 +391,17 @@ function bt_render_ticket_card(array $t): string {
     }).then(function (r) { return r.json(); }).then(function (j) {
       if (!j || j.success !== true) throw new Error((j && j.error && j.error.message) || 'Could not start checkout.');
       var result = j.result;
-      btn.disabled = false; btn.textContent = 'Continue to Payment';
+      btn.disabled = false; btn.textContent = 'Pay';
       if (result.status === 'awaiting_mobile_confirmation') {
         showConfirmState('Check your phone', esc(result.instructions));
       } else if (result.status === 'awaiting_bank_transfer') {
-        showConfirmState('Complete your bank transfer', 'Transfer <strong>MWK ' + Number(result.amount).toLocaleString() + '</strong> to:<br>' +
+        showConfirmState('Complete your bank transfer', 'Transfer <strong>MK ' + Number(result.amount).toLocaleString() + '</strong> to:<br>' +
           '<strong>' + esc(result.bank_name) + '</strong><br>Account: ' + esc(result.account_number) + '<br>Name: ' + esc(result.account_name));
       }
       pollBookingStatus(result.booking_id);
     }).catch(function (err) {
       errorEl.textContent = err.message; errorEl.style.display = 'block';
-      btn.disabled = false; btn.textContent = 'Continue to Payment';
+      btn.disabled = false; btn.textContent = 'Pay';
     });
   };
 })();

@@ -22,6 +22,7 @@ function office_queue(): array
     $add('posters', 'marketing.view', 'uthenga_poster_boosts', "SELECT COUNT(*) FROM uthenga_poster_boosts WHERE status = 'pending'", 'One poster to check for the home page', '# posters to check for the home page', 'Look at it', 'admin/money-terms.php');
     $add('payouts', 'vendors.review', 'uthenga_vendor_payment_profiles', "SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE verification_status = 'PENDING'", 'One business gave new payout details', '# businesses gave new payout details', 'Check them', 'admin/vendors.php#payouts');
     $add('owed', 'settlements.review', 'tie_event_withdrawals', "SELECT COUNT(DISTINCT vendor_id) FROM tie_event_withdrawals WHERE status IN ('REQUESTED', 'PROCESSING')", 'One business asked for its money', '# businesses asked for their money', 'Pay them', 'admin/finance/settlements.php');
+    $add('oddpay', 'payments.view', 'uthenga_payment_audit_log', "SELECT COUNT(DISTINCT a.intent_ref) FROM uthenga_payment_audit_log a WHERE a.action IN ('verify_amount_mismatch', 'paid_after_close') AND NOT EXISTS (SELECT 1 FROM uthenga_payment_audit_log d WHERE d.intent_ref = a.intent_ref AND d.action = 'dealt_with' AND d.id > a.id)", 'One payment needs a person to look at it', '# payments need a person to look at them', 'Look at them', 'admin/reconciliation.php#odd');
     $add('stock', 'shop.view', 'shop_products', "SELECT COUNT(*) FROM shop_products WHERE deleted_at IS NULL AND status IN ('active','out_of_stock') AND stock_quantity <= low_stock_threshold", 'One drink is running out', '# drinks are running out', 'Update stock', 'admin/shop-prices.php');
     if (uthenga_column_exists('shop_products', 'price_checked')) $add('prices', 'shop.view', 'shop_products', "SELECT COUNT(*) FROM shop_products WHERE deleted_at IS NULL AND status = 'active' AND price_checked = 0", 'One drink price has not been confirmed', '# drink prices have not been confirmed', 'Confirm them', 'admin/shop-prices.php');
     return $queue;
@@ -40,7 +41,7 @@ function office_setup(): array
 }
 
 /** Menu entry => the queue items it answers. */
-const OFFICE_MENU_COUNTS = ['admin-vendors' => ['vendors', 'payouts'], 'admin-support' => ['support'], 'admin-signups' => ['signups'], 'admin-shop' => ['shop'], 'admin-rides' => ['rides'], 'admin-settlements' => ['owed'], 'admin-terms' => ['posters']];
+const OFFICE_MENU_COUNTS = ['admin-vendors' => ['vendors', 'payouts'], 'admin-support' => ['support'], 'admin-signups' => ['signups'], 'admin-shop' => ['shop'], 'admin-rides' => ['rides'], 'admin-settlements' => ['owed'], 'admin-terms' => ['posters'], 'admin-reconciliation' => ['oddpay']];
 
 /** One name per page, so the menu, the heading and the tab agree. Pages about one record keep their own heading. */
 const OFFICE_TITLES = [

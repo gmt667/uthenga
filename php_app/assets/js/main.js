@@ -416,7 +416,8 @@ function showAlert(container, message, type = 'error') {
   const icons = { error: createInlineSvgIcon('x'), success: createInlineSvgIcon('check'), info: createInlineSvgIcon('info'), warning: createInlineSvgIcon('warning') };
   const el = document.createElement('div');
   el.className = `alert alert-${type} animate-in`;
-  el.innerHTML = `<span class="ui-emoji-icon-wrap">${icons[type] || createInlineSvgIcon('info')}</span><span>${message}</span>`;
+  el.innerHTML = `<span class="ui-emoji-icon-wrap">${icons[type] || createInlineSvgIcon('info')}</span><span></span>`;
+  el.lastElementChild.textContent = message;
   container.insertBefore(el, container.firstChild);
   setTimeout(() => el.remove(), 5000);
 }

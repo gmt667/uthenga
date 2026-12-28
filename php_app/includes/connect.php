@@ -44,5 +44,5 @@ function uthenga_tell_booking(array $booking, string $what, string $doneBy = '')
     ][$what] ?? null;
     if (!$say) return;
     if ((string) $booking['customer_id'] !== $doneBy) uthenga_say((string) $booking['customer_id'], 'booking', $say[0], $say[1], 'dashboard.php');
-    if ($vendor !== '' && $vendor !== $doneBy && $vendor !== (string) $booking['customer_id']) uthenga_say($vendor, 'booking', $say[0], $say[2], 'vendor/portal.php?tab=bookings&id=' . rawurlencode((string) $booking['id']));
+    if ($vendor !== '' && $vendor !== $doneBy && $vendor !== (string) $booking['customer_id']) uthenga_say($vendor, 'booking', ['refunded' => 'A refund was made', 'completed' => 'Booking completed'][$what] ?? $say[0], $say[2], 'vendor/portal.php?tab=bookings&id=' . rawurlencode((string) $booking['id']));
 }

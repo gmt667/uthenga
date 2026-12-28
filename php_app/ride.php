@@ -20,7 +20,7 @@ renderDashboardChromeStart(['title' => $ride['title'], 'active' => 'dashboard.ph
 ?>
 <?php if ($problem !== ''): ?><div class="alert alert-error" role="alert"><?= e($problem) ?></div><?php endif; ?>
 <div class="py-slip" style="margin:0">
-  <h2><?= ['asked' => 'We are arranging this', 'confirmed' => 'Ready for you to pay', 'paid' => 'Paid and confirmed', 'closed' => 'Cancelled'][$state] ?></h2>
+  <h1><?= ['asked' => 'We are arranging this', 'confirmed' => 'Ready for you to pay', 'paid' => 'Paid and confirmed', 'closed' => 'Cancelled'][$state] ?></h1>
   <p class="py-total"><?= formatMWK($ride['fare']) ?></p>
   <p><strong><?= e($dates . ($ride['time'] !== '' ? ', ' . $ride['time'] : '')) ?></strong><br><?= e($ride['where']) ?><br><?= e($ride['about']) ?></p>
   <?php if ($ride['driver_name'] && in_array($state, ['confirmed', 'paid'], true)): ?><p>Your driver is <strong><?= e($ride['driver_name']) ?></strong>.<?php if ($state === 'paid'): ?> Call <a href="tel:<?= e(preg_replace('/[^\d+]/', '', $ride['driver_phone'])) ?>"><?= e($ride['driver_phone']) ?></a>.<?php else: ?> You get their number when you have paid.<?php endif; ?></p><?php endif; ?>

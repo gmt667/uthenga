@@ -568,7 +568,7 @@ class UthengaPaymentEngine {
 
         // Idempotency: If already verified, do not post to ledgers again
         if (in_array($intent['status'], ['CONFIRMED', 'SETTLED'], true)) {
-            return ['success' => true, 'intent' => $intent, 'already_verified' => true];
+            return self::alreadyPaid($intent);
         }
 
         // Terminal states never re-enter provider verification or release logic —
@@ -576,6 +576,14 @@ class UthengaPaymentEngine {
         // would re-run releaseReservedInventory() on each poll and double-restore
         // the inventory it already released.
         if (in_array($intent['status'], ['FAILED', 'EXPIRED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'], true)) {
+            // Someone can approve on their phone after the booking has closed. The money is real, so the office must hear of it.
+            if (in_array($intent['status'], ['FAILED', 'EXPIRED', 'CANCELLED'], true) && (string) $intent['provider_tx_ref'] !== '') {
+                $late = (new PayChanguProvider())->verifyCharge((string) $intent['provider_tx_ref']);
+                if (($late['status'] ?? '') === 'success') {
+                    self::flagOnce($intent, 'paid_after_close', 'PayChangu took MK ' . number_format((float) ($late['data']['amount'] ?? 0)) . ' after the booking had closed. Give it back in PayChangu.');
+                    return ['success' => false, 'needs_review' => true, 'error' => 'Your payment came in after the booking had closed. Our team has been told and will give your money back. Your payment number is ' . $intent['intent_ref'] . '.', 'intent' => $intent];
+                }
+            }
             return ['success' => false, 'error' => 'This payment session is no longer active.', 'intent' => $intent];
         }
 
@@ -617,14 +625,14 @@ class UthengaPaymentEngine {
         }
 
         if (empty($providerPayload['demo']) && !self::providerAmountMatches($intent, $verification)) {
-            self::auditLog($intentRef, 'system', 'verify_amount_mismatch', 'system', $intent['status'], $intent['status'], 'Provider amount or currency differs from the intent; needs manual review.');
+            self::flagOnce($intent, 'verify_amount_mismatch', 'PayChangu says ' . (strtoupper((string) ($verification['data']['currency'] ?? '')) === 'USD' ? 'US$' : 'MK ') . number_format((float) ($verification['data']['amount'] ?? 0), 2) . ' was paid, not MK ' . number_format((float) $intent['gross_amount'], 2) . '.');
             error_log('[UthengaPaymentEngine] Amount/currency mismatch for intent ' . $intentRef . ' — not settled.');
-            return ['success' => false, 'error' => 'Your payment needs a manual check. Please contact support with your reference.', 'needs_review' => true, 'intent' => $intent];
+            return ['success' => false, 'error' => 'We have your payment, but the amount is not the same as the booking. Our team has been told and will contact you. Your payment number is ' . $intent['intent_ref'] . '.', 'needs_review' => true, 'intent' => $intent];
         }
 
         // ─── POSTING TO THE 3 LEDGERS (transactional: all-or-nothing) ──────
         global $pdo;
-        $receiptNo = 'UTH-RCP-' . date('Ymd') . '-' . strtoupper(substr(md5($intent['id']), 0, 5));
+        $receiptNo = 'UTH-RCP-' . date('Ymd') . '-' . strtoupper(substr(md5($intent['id']), 0, 8));
         $statusBeforeVerify = $intent['status'];
         $pdo->beginTransaction();
         try {
@@ -638,7 +646,7 @@ class UthengaPaymentEngine {
             if ($won !== 1) {
                 $pdo->rollBack();
                 $current = dbQueryOne('SELECT * FROM uthenga_payment_intents WHERE id = ?', [$intent['id']]);
-                return ['success' => in_array($current['status'] ?? '', ['CONFIRMED', 'SETTLED'], true), 'intent' => $current, 'already_verified' => true];
+                return in_array($current['status'] ?? '', ['CONFIRMED', 'SETTLED'], true) ? self::alreadyPaid($current) : ['success' => false, 'error' => 'This payment session is no longer active.', 'intent' => $current];
             }
 
             // 1. Customer Transaction Ledger
@@ -714,6 +722,32 @@ class UthengaPaymentEngine {
             'intent'         => $verifiedIntent,
             'receipt_number' => $receiptNo,
         ];
+    }
+
+    /** Paid before this call. Names the real receipt, and finishes a booking that was left unconfirmed when something broke straight after the money was written down. */
+    private static function alreadyPaid(array $intent): array {
+        $receipt = (string) (dbQueryOne('SELECT receipt_number FROM uthenga_customer_ledger WHERE intent_ref = ? AND amount > 0 ORDER BY id LIMIT 1', [$intent['intent_ref']])['receipt_number'] ?? '');
+        if ($receipt !== '' && (string) $intent['booking_id'] !== '' && strtotime((string) $intent['updated_at']) < time() - 60
+            && dbQueryOne("SELECT id FROM bookings WHERE id = ? AND payment_status = 'Pending'", [$intent['booking_id']])) {
+            try { self::confirmUnderlyingBooking($intent, $receipt); self::auditLog($intent['intent_ref'], 'system', 'confirm_again', 'system', $intent['status'], $intent['status']); }
+            catch (Throwable $e) { error_log('[UthengaPaymentEngine] could not finish ' . $intent['intent_ref'] . ': ' . $e->getMessage()); }
+        }
+        return ['success' => true, 'intent' => $intent, 'already_verified' => true, 'receipt_number' => $receipt];
+    }
+
+    /** Puts a payment that needs a person on the office's list, once. */
+    private static function flagOnce(array $intent, string $what, string $note): void {
+        if (!dbQueryOne('SELECT id FROM uthenga_payment_audit_log WHERE intent_ref = ? AND action = ? LIMIT 1', [$intent['intent_ref'], $what]))
+            self::auditLog((string) $intent['intent_ref'], 'system', $what, 'system', $intent['status'], $intent['status'], $note);
+    }
+
+    /** Payments a person still has to look at. */
+    public const NEEDS_A_PERSON = "SELECT a.intent_ref, i.service_type, i.gross_amount, a.created_at AS at, a.note FROM uthenga_payment_audit_log a INNER JOIN uthenga_payment_intents i ON i.intent_ref = a.intent_ref WHERE a.action IN ('verify_amount_mismatch', 'paid_after_close') AND NOT EXISTS (SELECT 1 FROM uthenga_payment_audit_log d WHERE d.intent_ref = a.intent_ref AND d.action = 'dealt_with' AND d.id > a.id)";
+
+    /** Staff have given the money back or agreed it with the customer. */
+    public static function dealtWith(string $intentRef, string $by, string $how): void {
+        if (!dbQueryOne(self::NEEDS_A_PERSON . ' AND a.intent_ref = ? LIMIT 1', [$intentRef])) throw new RuntimeException('That payment is not waiting for anyone.');
+        self::auditLog($intentRef, $by, 'dealt_with', 'admin', null, null, $how);
     }
 
     /**

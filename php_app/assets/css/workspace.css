@@ -206,3 +206,7 @@ body:has(.sh-bar:not([hidden])) { padding-bottom: 72px; } .ws-form .sh-pay label
 .vs li strong { font-size: 1.12rem; } .vs li p { margin: .2rem 0 0; color: var(--clr-text-muted); } .vs-pick { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem !important; } .vs-pick .btn { gap: .5rem; } .vs-pick svg { width: 18px; height: 18px; }
 @media (max-width: 620px) { .vs li { grid-template-columns: 1.8rem minmax(0, 1fr); } .vs li > .btn { grid-column: 2; justify-self: start; } }
 .vw-brand small { display: block; margin-top: .1rem; font: 500 .88rem var(--font-main); color: #ffd27d; }
+.vw:not(.office):has(main h1) .vw-top h1 { display: none; }
+.rc { width: min(520px, 100%); } .rc dl { margin: 1.4rem 0; border-top: 1px solid var(--clr-border); } .rc dl div { display: flex; justify-content: space-between; gap: 1.5rem; padding: .7rem 0; border-bottom: 1px solid var(--clr-border); } .rc dt { color: var(--clr-text-2); } .rc dd { margin: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+@media print { .rc .btn, .rc-back { display: none !important; } .py-page:has(.rc) { background: #fff; padding: 0; min-height: 0; } .rc { padding: 0; } }
+.tk-main > .sr-only + .tk-route { padding-top: 1.9rem; } .tk-page .tk-bar .ut-link { color: var(--ut-ink); text-decoration: underline; }

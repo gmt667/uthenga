@@ -4,6 +4,7 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/financial_controls.php';
 require_once __DIR__ . '/../includes/money.php';
+require_once __DIR__ . '/../includes/payment_engine.php';
 requireAdminPermission('payments.view');
 $pageTitle = 'Reconciliation';
 $activeNav = 'admin-reconciliation';
@@ -43,6 +44,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             UthengaFinancialReview::rejectSettlement((string) ($_POST['id'] ?? ''), $me, mb_substr(trim((string) ($_POST['why'] ?? '')), 0, 500));
             logAction('Banked money refused', trim((string) ($_POST['why'] ?? '')));
             $said = 'Refused. It does not count as banked.';
+        } elseif ($do === 'dealt') {
+            $how = mb_substr(trim((string) ($_POST['how'] ?? '')), 0, 300);
+            if (mb_strlen($how) < 5) throw new RuntimeException('Say what you did, so the next person knows.');
+            UthengaPaymentEngine::dealtWith((string) ($_POST['payment'] ?? ''), $me, $how);
+            logAction('Payment dealt with', (string) $_POST['payment'] . ': ' . $how);
+            $said = 'Written down.';
         } else throw new RuntimeException('That did not work. Please try again.');
         $_SESSION['admin_notice'] = $said;
         redirect(BASE_URL . 'admin/reconciliation.php');
@@ -70,6 +77,7 @@ $wrong = [
     ['Paid, but the business is not owed for it', dbQuery("SELECT i.intent_ref, i.service_type, i.gross_amount, i.updated_at AS at FROM uthenga_payment_intents i WHERE $paid AND NOT EXISTS (SELECT 1 FROM uthenga_vendor_payable_ledger v WHERE v.intent_ref = i.intent_ref AND v.gross_amount > 0) ORDER BY i.updated_at DESC LIMIT 50")],
     ['Given back more than was paid', dbQuery('SELECT i.intent_ref, i.service_type, i.gross_amount, MAX(r.created_at) AS at FROM uthenga_payment_intents i INNER JOIN uthenga_refund_ledger r ON r.intent_ref = i.intent_ref GROUP BY i.intent_ref, i.service_type, i.gross_amount HAVING SUM(r.amount) > i.gross_amount + 0.01')],
 ];
+$odd = dbQuery(UthengaPaymentEngine::NEEDS_A_PERSON . ' ORDER BY a.id');
 $wrongs = array_sum(array_map(static fn(array $w): int => count($w[1]), $wrong));
 $never = dbCount("SELECT COUNT(*) FROM uthenga_payment_intents WHERE status IN ('CREATED', 'PAYMENT_PENDING', 'PROCESSING') AND expires_at < NOW()");
 $ref = mb_substr(trim((string) ($_GET['payment'] ?? $_GET['intent_ref'] ?? '')), 0, 40);
@@ -86,6 +94,8 @@ require_once __DIR__ . '/includes/admin_header.php';
 ?>
 <div class="page-header"><div><h1 class="page-title">Reconciliation</h1><p class="text-muted">Whether our records of online money agree, and whether Uthenga’s share has been banked. Nothing on this page moves money.</p></div></div>
 <?php if ($notice !== ''): ?><div class="alert alert-success" role="status"><?= e($notice) ?></div><?php endif; if ($error !== ''): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+<?php if ($odd): ?><section id="odd"><h2><?= count($odd) === 1 ? 'One payment needs you' : count($odd) . ' payments need you' ?></h2><p>PayChangu has this money but no booking was confirmed for it. Give it back in PayChangu or agree it with the customer, then write down what you did.</p>
+<?php foreach ($odd as $o): ?><article class="payee"><div><h3><?= $mk($o['gross_amount']) ?></h3><p><a href="?payment=<?= rawurlencode((string) $o['intent_ref']) ?>#steps"><?= e($o['intent_ref']) ?></a><br><?= e($kind((string) $o['service_type'])) ?></p></div><div><p><?= e($o['note']) ?><br><span class="text-muted"><?= e(office_when($o['at'])) ?></span></p></div><div><?php if ($may): ?><form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="do" value="dealt"><input type="hidden" name="payment" value="<?= e($o['intent_ref']) ?>"><label class="form-label" for="how-<?= e($o['intent_ref']) ?>">What did you do?</label><input class="form-control" id="how-<?= e($o['intent_ref']) ?>" name="how" maxlength="300" required><p><button class="btn btn-secondary">Dealt with</button></p></form><?php endif; ?></div></article><?php endforeach; ?></section><?php endif; ?>
 <section><h2><?= $wrongs ? ($wrongs === 1 ? 'One payment does not add up' : $wrongs . ' payments do not add up') : 'Everything adds up' ?></h2>
 <?php foreach ($wrong as [$what, $rows]): if (!$rows) continue; ?><h3><?= $what ?></h3><table class="ws-table"><thead><tr><th>Payment</th><th>For</th><th class="num">Amount</th><th>When</th></tr></thead><tbody><?php foreach ($rows as $r): ?><tr><td><a href="?payment=<?= rawurlencode((string) $r['intent_ref']) ?>#steps"><?= e($r['intent_ref']) ?></a></td><td><?= e($kind((string) $r['service_type'])) ?></td><td class="num"><?= $mk($r['gross_amount']) ?></td><td><?= e(office_when($r['at'])) ?></td></tr><?php endforeach; ?></tbody></table><?php endforeach; ?>
 <?php if (!$wrongs): ?><p>Every online payment that went through is in Uthenga’s records and in the business’s.</p><?php endif; ?>

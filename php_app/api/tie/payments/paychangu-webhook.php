@@ -7,12 +7,10 @@ try {
     // status page; POST notifications retain signed webhook validation below.
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $intentId = trim((string) ($_GET['payment_intent_id'] ?? ''));
-        if (!preg_match('/^[a-f0-9-]{36}$/i', $intentId)) throw UthengaTieErrors::validation(['payment_intent_id' => 'A valid payment intent ID is required.']);
+        if (!preg_match('/^(?:[a-f0-9-]{36}|UTH-[A-Z0-9]{4,28})$/i', $intentId)) throw UthengaTieErrors::validation(['payment_intent_id' => 'A valid payment intent ID is required.']);
         header('Location: ' . BASE_URL . 'tie-payment-return.php?payment_intent_id=' . rawurlencode($intentId), true, 303);
         exit;
     }
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST') throw UthengaTieErrors::validation(['method' => 'POST is required.']); UthengaTieApi::requireFeature('payments');
-    if (!uthenga_financial_callback_commit_allowed()) { uthenga_financial_callback_block('tie_paychangu_webhook'); throw UthengaTieErrors::providerUnavailable('financial_callback_controls'); }
-    $signature = trim((string) ($_SERVER['HTTP_SIGNATURE'] ?? '')); $payload = (string) file_get_contents('php://input'); $result = (new UthengaTieKernel())->payments->receiveWebhook($payload, $signature);
-    UthengaTieObservability::log('payment.webhook_processed', $requestId, ['module' => 'payments', 'provider' => 'paychangu', 'status' => (string) ($result['status'] ?? ($result['duplicate'] ?? false ? 'duplicate' : 'accepted'))]); UthengaTieApi::respond(['success' => true]);
+    // Either address may be the one given to PayChangu, so both do the same. Closed by uthenga_financial_callback_commit_allowed() while payment is off.
+    require __DIR__ . '/../../payment/webhook/paychangu.php';
 } catch (Throwable $error) { UthengaTieApi::handleError($error, $requestId); }

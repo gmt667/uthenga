@@ -259,7 +259,7 @@
         .then(function(data) {
           if (data.success && (data.intent.status === 'CONFIRMED' || data.intent.status === 'SETTLED')) {
             clearInterval(self.pollInterval);
-            self.showSuccessState(data.receipt_number || 'UTH-RCP-' + intentRef, data.intent.gross_amount);
+            self.showSuccessState(data.receipt_number, data.intent.gross_amount);
           } else if (data.success === false && !data.pending) {
             // A genuine terminal outcome (FAILED/EXPIRED/CANCELLED) — stop
             // polling and tell the customer, rather than spinning forever.
@@ -299,7 +299,7 @@
         .then(function(r) { return r.json(); })
         .then(function(data) {
           if (data.success && (data.intent.status === 'CONFIRMED' || data.intent.status === 'SETTLED')) {
-            self.showSuccessState(data.receipt_number || 'UTH-RCP-' + ref, data.intent.gross_amount);
+            self.showSuccessState(data.receipt_number, data.intent.gross_amount);
           } else if (data.success === false && !data.pending) {
             self.showFailedState(data);
           } else {
@@ -317,7 +317,9 @@
 
     showFailedState: function(data) {
       var reason = 'You have not been charged.';
-      if (data && data.expired) {
+      if (data && data.needs_review) {
+        reason = data.error;
+      } else if (data && data.expired) {
         reason = 'This payment session expired before it was completed. You have not been charged.';
       } else if (data && data.intent && data.intent.status === 'CANCELLED') {
         reason = 'This payment was cancelled. You have not been charged.';
