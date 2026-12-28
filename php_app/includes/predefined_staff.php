@@ -8,6 +8,10 @@ final class UthengaPredefinedStaff
 {
     public const MIN_LENGTH = 12;
 
+    /** Everything an ordinary day needs. Paying out, refunds, settings, security and other staff stay with the super admin. */
+    public const DAILY_WORK = ['overview.view', 'vendors.view', 'vendors.review', 'vendors.manage', 'events.view', 'events.manage', 'stays.view', 'stays.manage', 'transport.view', 'transport.manage', 'quick_taxi.view', 'quick_taxi.manage',
+        'shop.view', 'shop.manage', 'bookings.view', 'payments.view', 'marketing.view', 'marketing.manage', 'support.view', 'support.manage', 'reports.view'];
+
     /** @return array<string,array{email:string,password:string,role:string,name:string}> */
     public static function all(): array
     {
@@ -45,7 +49,11 @@ final class UthengaPredefinedStaff
             dbExecute('UPDATE users SET password_hash = ?, must_change_pw = 0 WHERE id = ?', [password_hash($password, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]), $user['id']]);
             if (uthenga_table_exists('device_sessions')) dbExecute('DELETE FROM device_sessions WHERE user_id = ?', [$user['id']]);
         } elseif (!empty($user['must_change_pw'])) dbExecute('UPDATE users SET must_change_pw = 0 WHERE id = ?', [$user['id']]);
-        return dbQueryOne('SELECT * FROM users WHERE email = ?', [$person['email']]);
+        $user = dbQueryOne('SELECT * FROM users WHERE email = ?', [$person['email']]);
+        // An admin with no permissions can open nothing. Start with the daily work; the super admin can change it on the Accounts page.
+        if ($user && $person['role'] === ROLE_ADMIN && uthenga_table_exists('admin_permissions'))
+            dbExecute('INSERT IGNORE INTO admin_permissions (user_id, permissions) VALUES (?, ?)', [$user['id'], json_encode(self::DAILY_WORK)]);
+        return $user;
     }
 
     /** The starter accounts in setup.sql have password hashes anyone can read on GitHub. Once real staff are set, those stop working. */
