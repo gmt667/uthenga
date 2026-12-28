@@ -55,6 +55,7 @@ rehearse)
   sleep 2; pages http://127.0.0.1:8099 && echo "REHEARSAL PASSED" || echo "REHEARSAL FOUND PROBLEMS"; kill $S ;;
 live)
   read -r DB USER_ <<<"$(settings "$REL/php_app")"; [ -n "$DB" ] || stop "no database settings"
+  git -C "$SITE" config core.fileMode false
   [ -z "$(git -C "$SITE" status -s | grep -v error_log)" ] || stop "the live site has files that are not ours; check them first"
   backup; echo "Before: $(counts "$DB")"
   git -C "$SITE" merge -q --ff-only "$(git -C "$REL" rev-parse HEAD)" || stop "could not move to the new version; nothing changed"
