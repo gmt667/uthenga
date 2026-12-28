@@ -528,7 +528,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $taskId = trim($_POST['task_id'] ?? '');
         if (!empty($taskId)) {
             $assignee = trim($_POST['assignee_id'] ?? '');
-            dbExecute("UPDATE tie_accommodation_unit_tasks SET status = 'IN_PROGRESS', assigned_user_id = IF(? = '', assigned_user_id, ?) WHERE id = ? AND property_id = ?", [$assignee, $assignee, $taskId, $propId]);
+            dbExecute("UPDATE tie_accommodation_unit_tasks SET status = 'IN_PROGRESS', assigned_user_id = IF(? = BINARY '', assigned_user_id, ?) WHERE id = ? AND property_id = ?", [$assignee, $assignee, $taskId, $propId]);
             accAudit('housekeeping.started', 'unit_task', $taskId, ['status' => 'OPEN'], ['status' => 'IN_PROGRESS', 'assigned_user_id' => $assignee]);
         } else {
             dbExecute("
@@ -612,7 +612,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $newStatus = trim($_POST['new_status'] ?? 'IN_PROGRESS');
         $unitId    = trim($_POST['unit_id']  ?? '');
         if (!in_array($newStatus, ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'], true)) $newStatus = 'IN_PROGRESS';
-        dbExecute("UPDATE tie_accommodation_unit_tasks SET status = ?, completed_at = IF(? = 'COMPLETED', NOW(), completed_at) WHERE id = ? AND property_id = ?", [$newStatus, $newStatus, $taskId, $propId]);
+        dbExecute("UPDATE tie_accommodation_unit_tasks SET status = ?, completed_at = IF(? = BINARY 'COMPLETED', NOW(), completed_at) WHERE id = ? AND property_id = ?", [$newStatus, $newStatus, $taskId, $propId]);
         if ($newStatus === 'COMPLETED' && $unitId !== '') {
             dbExecute("UPDATE tie_accommodation_units SET operational_status = 'CLEAN_READY' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
             $activeBlock = dbQueryOne("SELECT id FROM tie_accommodation_unit_blocks WHERE unit_id = ? AND status = 'ACTIVE' LIMIT 1", [$unitId]);
@@ -699,7 +699,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $taskId    = trim($_POST['task_id']  ?? '');
         $assignee  = trim($_POST['assignee_id'] ?? '');
         $dueAt     = trim($_POST['due_at'] ?? '');
-        dbExecute("UPDATE tie_accommodation_unit_tasks SET assigned_user_id = ?, due_at = IF(? = '', due_at, ?) WHERE id = ? AND property_id = ?", [$assignee !== '' ? $assignee : null, $dueAt, $dueAt !== '' ? $dueAt : null, $taskId, $propId]);
+        dbExecute("UPDATE tie_accommodation_unit_tasks SET assigned_user_id = ?, due_at = IF(? = BINARY '', due_at, ?) WHERE id = ? AND property_id = ?", [$assignee !== '' ? $assignee : null, $dueAt, $dueAt !== '' ? $dueAt : null, $taskId, $propId]);
         accAudit('staff.task_assigned', 'unit_task', $taskId, null, ['assigned_user_id' => $assignee]);
         $message = "Task assigned to team member.";
     }
@@ -772,7 +772,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         $paymentStatus = $remaining <= 0 ? 'Refunded' : 'Partially Refunded';
                         dbExecute("UPDATE tie_accommodation_reservations SET amount_paid = ?, payment_status = ? WHERE id = ?", [$remaining, $paymentStatus, $cur['reservation_id']]);
                         if (!empty($cur['booking_id'])) {
-                            dbExecute("UPDATE bookings SET payment_status = ?, booking_status = IF(? = 'Refunded', 'refunded', booking_status), updated_at = NOW() WHERE id = ?", [$paymentStatus, $paymentStatus, $cur['booking_id']]);
+                            dbExecute("UPDATE bookings SET payment_status = ?, booking_status = IF(? = BINARY 'Refunded', 'refunded', booking_status), updated_at = NOW() WHERE id = ?", [$paymentStatus, $paymentStatus, $cur['booking_id']]);
                         }
                         dbExecute("UPDATE tie_accommodation_refund_requests SET status = 'EXECUTED', provider_refund_reference = ?, executed_at = NOW() WHERE id = ?", [$result['receipt_number'], $refundId]);
                         dbExecute("INSERT INTO tie_accommodation_refund_events (refund_request_id, actor_id, action_key, from_status, to_status, note, correlation_id) VALUES (?, ?, 'execute', 'EXECUTING', 'EXECUTED', ?, ?)", [$refundId, $vendorId, 'Refund ledger receipt ' . $result['receipt_number'], $refundId]);
@@ -979,7 +979,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($text === '') { $message = 'Write a message first.'; $messageType = 'error'; }
         else {
             // One guest by reservation, or everyone with a stay still to come.
-            $people = dbQuery("SELECT r.guest_email, r.reservation_code, b.customer_id FROM tie_accommodation_reservations r LEFT JOIN bookings b ON b.id = r.booking_id WHERE r.property_id = ? AND (r.reservation_code = ? OR (? <> '' AND (r.guest_email = ? OR r.guest_phone = ?)) OR (? = '' AND r.status IN ('CONFIRMED', 'CHECKED_IN') AND r.check_out_date >= CURDATE()))", [$propId, $ref, $ref, $ref, $ref, $ref]);
+            $people = dbQuery("SELECT r.guest_email, r.reservation_code, b.customer_id FROM tie_accommodation_reservations r LEFT JOIN bookings b ON b.id = r.booking_id WHERE r.property_id = ? AND (r.reservation_code = ? OR (? <> BINARY '' AND (r.guest_email = ? OR r.guest_phone = ?)) OR (? = BINARY '' AND r.status IN ('CONFIRMED', 'CHECKED_IN') AND r.check_out_date >= CURDATE()))", [$propId, $ref, $ref, $ref, $ref, $ref]);
             $from = (string) (dbQueryOne('SELECT name FROM tie_accommodation_properties WHERE id = ?', [$propId])['name'] ?? 'Your hotel');
             $reached = 0; $seen = [];
             foreach ($people as $person) {

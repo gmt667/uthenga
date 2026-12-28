@@ -1398,7 +1398,7 @@ if (!function_exists('uthenga_shop_move_order')) {
             if ($riderId && uthenga_table_exists('shop_deliveries')) {
                 $trip = ['out_for_delivery' => 'out_for_delivery', 'delivered' => 'delivered', 'cancelled' => 'cancelled'][$status] ?? 'assigned';
                 dbExecute(
-                    'INSERT INTO shop_deliveries (order_id, rider_id, delivery_status, assigned_at, dispatched_at, delivered_at) VALUES (?, ?, ?, NOW(), IF(? IN ("out_for_delivery", "delivered"), NOW(), NULL), IF(? = "delivered", NOW(), NULL))
+                    'INSERT INTO shop_deliveries (order_id, rider_id, delivery_status, assigned_at, dispatched_at, delivered_at) VALUES (?, ?, ?, NOW(), IF(? IN (BINARY "out_for_delivery", BINARY "delivered"), NOW(), NULL), IF(? = BINARY "delivered", NOW(), NULL))
                      ON DUPLICATE KEY UPDATE rider_id = VALUES(rider_id), delivery_status = VALUES(delivery_status), dispatched_at = COALESCE(dispatched_at, VALUES(dispatched_at)), delivered_at = COALESCE(delivered_at, VALUES(delivered_at)), updated_at = NOW()',
                     [$orderId, $riderId, $trip, $trip, $trip]
                 );

@@ -362,7 +362,7 @@ final class UthengaTieNotificationDispatcher
             } else {
                 $next = (int) $notification['attempts'] >= $this->maxAttempts ? 'DEAD' : 'FAILED';
                 $nextAt = gmdate('Y-m-d H:i:s', time() + $this->backoff((int) $notification['attempts']));
-                $this->db->prepare('UPDATE tie_notification_outbox SET status=?,last_error_code=?,status_reason=\'provider_failure_receipt\',next_attempt_at=?,terminal_at=IF(?=\'DEAD\',UTC_TIMESTAMP(),NULL),updated_at=UTC_TIMESTAMP() WHERE id=?')->execute([$next, $this->safeCode($errorCode) ?: 'provider_delivery_failed', $nextAt, $next, $notification['id']]);
+                $this->db->prepare('UPDATE tie_notification_outbox SET status=?,last_error_code=?,status_reason=\'provider_failure_receipt\',next_attempt_at=?,terminal_at=IF(?=BINARY \'DEAD\',UTC_TIMESTAMP(),NULL),updated_at=UTC_TIMESTAMP() WHERE id=?')->execute([$next, $this->safeCode($errorCode) ?: 'provider_delivery_failed', $nextAt, $next, $notification['id']]);
             }
             if ($owns) $this->db->commit();
             return true;
@@ -451,8 +451,8 @@ final class UthengaTieNotificationDispatcher
         $statement = $this->db->prepare(
             'UPDATE tie_notification_outbox SET status=?,provider_name=?,provider_message_id=?,last_error_code=?,status_reason=?,
              next_attempt_at=?,lease_token=NULL,lease_expires_at=NULL,
-             sent_at=IF(? IN (\'SENT\',\'DELIVERED\'),COALESCE(sent_at,UTC_TIMESTAMP()),sent_at),
-             delivered_at=IF(?=\'DELIVERED\',UTC_TIMESTAMP(),delivered_at),
+             sent_at=IF(? IN (BINARY \'SENT\',BINARY \'DELIVERED\'),COALESCE(sent_at,UTC_TIMESTAMP()),sent_at),
+             delivered_at=IF(?=BINARY \'DELIVERED\',UTC_TIMESTAMP(),delivered_at),
              terminal_at=IF(?=1,UTC_TIMESTAMP(),NULL),updated_at=UTC_TIMESTAMP()
              WHERE id=? AND lease_token=?'
         );

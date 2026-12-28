@@ -304,7 +304,10 @@ final class UthengaAmai
         $place = $w['place'] === 'Lake Malawi' ? '' : $w['place'];
         if (isset(UTHENGA_GUIDE[$place]) && UTHENGA_GUIDE[$place][0] !== '') $place = dbCount('SELECT COUNT(*) FROM listings WHERE listing_type = ? AND is_active = 1 AND (location LIKE ? OR title LIKE ?)', [$type, "%$place%", "%$place%"]) ? $place : UTHENGA_GUIDE[$place][0];
         $lake = $w['place'] === 'Lake Malawi';
-        foreach (dbQuery("SELECT * FROM listings WHERE listing_type = ? AND is_active = 1 AND (? = '' OR location LIKE ? OR title LIKE ?) AND (? = 0 OR location REGEXP 'Lake|Mangochi|Nkhata|Salima|Maclear|Likoma|Monkey') LIMIT 120", [$type, $place, "%$place%", "%$place%", $lake ? 1 : 0]) as $l) {
+        $sql = 'SELECT * FROM listings WHERE listing_type = ? AND is_active = 1'; $with = [$type];
+        if ($place !== '') { $sql .= ' AND (location LIKE ? OR title LIKE ?)'; array_push($with, "%$place%", "%$place%"); }
+        if ($lake) $sql .= " AND location REGEXP 'Lake|Mangochi|Nkhata|Salima|Maclear|Likoma|Monkey'";
+        foreach (dbQuery($sql . ' LIMIT 200', $with) as $l) {
             $meta = json_decode((string) $l['meta'], true) ?: [];
             $live = uthenga_places_left($l);
             $price = uthenga_from_price($l);

@@ -65,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $works = $state !== 'left';
             $free = $state === 'off' ? 'offline' : 'available';
             if ($id) {
-                dbExecute("UPDATE delivery_riders SET name = ?, phone_number = ?, bike_registration = ?, status = ?, availability = IF(? = 'available' AND (SELECT COUNT(*) FROM shop_orders WHERE assigned_rider_id = ? AND order_status IN ('assigned_to_rider', 'out_for_delivery')) > 0, 'busy', ?) WHERE id = ?",
+                dbExecute("UPDATE delivery_riders SET name = ?, phone_number = ?, bike_registration = ?, status = ?, availability = IF(? = BINARY 'available' AND (SELECT COUNT(*) FROM shop_orders WHERE assigned_rider_id = ? AND order_status IN ('assigned_to_rider', 'out_for_delivery')) > 0, BINARY 'busy', ?) WHERE id = ?",
                     [$name, $phone, $text('bike', 60), $works ? 'active' : 'inactive', $free, $id, $free, $id]);
             } else {
                 dbExecute("INSERT INTO delivery_riders (rider_code, name, phone_number, bike_registration, availability, status) VALUES (?, ?, ?, ?, ?, 'active')", ['RDR-' . strtoupper(bin2hex(random_bytes(4))), $name, $phone, $text('bike', 60), $free]);

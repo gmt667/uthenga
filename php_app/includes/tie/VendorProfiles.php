@@ -164,7 +164,7 @@ final class UthengaTieVendorProfileService
                 $this->validateForPublication($profile);
                 if ((string) $profile['listing_id'] === '') $this->publishProfile($profile, $vendor);
             }
-            $this->db->prepare('UPDATE tie_vendor_service_profiles SET status=?, is_active=0, deactivated_at=IF(?="PUBLISHED", NULL, UTC_TIMESTAMP()) WHERE id=?')->execute([$next, $next, $profileId]);
+            $this->db->prepare('UPDATE tie_vendor_service_profiles SET status=?, is_active=0, deactivated_at=IF(?=BINARY "PUBLISHED", NULL, UTC_TIMESTAMP()) WHERE id=?')->execute([$next, $next, $profileId]);
             // Accommodation v2 owns the property lifecycle while the shared
             // service profile remains the administrator review envelope. Keep
             // both records and the existing listing in one review transaction.

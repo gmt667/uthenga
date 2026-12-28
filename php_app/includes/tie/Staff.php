@@ -606,7 +606,7 @@ final class UthengaStaffService
         }
         $reason = trim((string) ($input['reason'] ?? ''));
         $prev = (string) $st['status'];
-        $this->db->prepare('UPDATE tie_staff SET status=?, removed_at=IF(?=\'removed\', UTC_TIMESTAMP(), NULL),
+        $this->db->prepare('UPDATE tie_staff SET status=?, removed_at=IF(?=BINARY \'removed\', UTC_TIMESTAMP(), NULL),
                             updated_at=UTC_TIMESTAMP() WHERE id=? AND vendor_id=?')
             ->execute([$to, $to, $st['id'], $vendorId]);
         if ($to === 'removed') {
