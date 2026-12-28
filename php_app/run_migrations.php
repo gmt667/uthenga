@@ -177,6 +177,7 @@ $migrations = [
     '087_account_verification.sql'                    => $base . '087_account_verification.sql',
     '088_event_organiser_settings.sql'                => $base . '088_event_organiser_settings.sql',
     '089_scan_to_pay.sql'                             => $base . '089_scan_to_pay.sql',
+    '090_archive_placeholder_hotels.sql'              => $base . '090_archive_placeholder_hotels.sql',
     // Only adds columns that a legacy wallet schema (created before 086) lacks.
     '011_vendor_settlement_columns.sql'               => $base . '011_vendor_settlement_columns.sql',
 ];

@@ -37,6 +37,8 @@ if (!$listing) {
 $rooms = [];
 
 if (UthengaTieFeatureFlags::enabled('accommodation_v2') && uthenga_table_exists('tie_accommodation_properties')) {
+    require_once __DIR__ . '/../includes/stay_setup.php';
+    if ((int) $listing['is_active'] === 1) uthenga_prepare_stays(['listing_id' => $listingId]);
     try {
         global $pdo; $service = new UthengaAccommodationService($pdo); $roomRows = dbQuery('SELECT id,room_name,max_occupancy FROM room_types WHERE listing_id=? AND is_active=1 ORDER BY sort_order,id',[$listingId]) ?: [];
         foreach ($roomRows as $room) {

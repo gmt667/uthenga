@@ -26,6 +26,8 @@ final class UthengaAccommodationCheckout
     ): array {
         global $pdo;
         $service = new UthengaAccommodationService($pdo);
+        require_once dirname(__DIR__) . '/stay_setup.php';
+        uthenga_prepare_stays(['listing_id' => $listingId]);
 
         $pdo->beginTransaction();
         try {

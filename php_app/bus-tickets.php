@@ -117,23 +117,6 @@ function bt_render_ticket_card(array $t): string {
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/bus-ticket-templates.css?v=<?= uthenga_asset_version('assets/css/bus-ticket-templates.css') ?>">
   <script src="<?= BASE_URL ?>assets/js/qrcode-generator.js?v=<?= uthenga_asset_version('assets/js/qrcode-generator.js') ?>"></script>
   <style>
-    .bus-search-bar { background: #090d16; border-bottom: 1px solid var(--clr-border); padding: 2.5rem 0; color: #fff; }
-    .bus-form-grid { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr 1fr auto; gap: 1rem; align-items: flex-end; background: rgba(30, 41, 59, 0.6); padding: 1.25rem; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.1); }
-    @media (max-width: 900px) { .bus-form-grid { grid-template-columns: 1fr 1fr; } }
-    @media (max-width: 600px) { .bus-form-grid { grid-template-columns: 1fr; } }
-
-    .bus-card-item { background: var(--clr-surface); border: 1px solid var(--clr-border); border-radius: 16px; padding: 1.5rem; margin-bottom: 1.25rem; display: grid; grid-template-columns: 72px 1.5fr 2fr 1.2fr auto; gap: 1.5rem; align-items: center; transition: all 0.2s ease; }
-    .bus-card-item:hover { border-color: var(--clr-accent); box-shadow: var(--shadow-md); }
-    @media (max-width: 900px) { .bus-card-item { grid-template-columns: 1fr; } }
-    .bus-card-thumb { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; background: var(--clr-bg); }
-    .bus-card-premium { grid-template-columns: 140px 1.5fr 2fr 1.2fr auto; }
-    .bus-card-premium .bus-card-thumb { width: 140px; height: 100px; }
-    @media (max-width: 900px) { .bus-card-premium .bus-card-thumb { width: 100%; height: 160px; } }
-    .bus-highlight-chip { display: inline-block; background: rgba(230,57,70,0.1); color: var(--clr-accent); font-size: 0.68rem; font-weight: 700; padding: 0.2rem 0.55rem; border-radius: 999px; margin: 0.3rem 0.3rem 0 0; }
-    .bus-card-description { font-size: 0.78rem; color: var(--clr-text-soft); margin-top: 0.4rem; }
-    .bus-card-compact { grid-template-columns: 48px 1fr auto auto; padding: 0.85rem 1.1rem; gap: 1rem; }
-    .bus-card-compact .bus-card-thumb { width: 48px; height: 48px; border-radius: 8px; }
-
     .seat-class-option { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border: 1px solid var(--clr-border); border-radius: 12px; padding: .8rem 1rem; cursor: pointer; margin-bottom: .6rem; }
     .seat-class-option.selected { border-color: var(--clr-accent); background: rgba(230,57,70,.06); }
     .seat-class-option input { accent-color: var(--clr-accent); }
@@ -158,7 +141,7 @@ function bt_render_ticket_card(array $t): string {
 </section>
 
 <?php if ($view === 'my-tickets'): ?>
-<div class="container" style="padding: 3rem 0 5rem;">
+<div class="ut-wrap" style="padding-block: 2.5rem 5rem;">
   <?php if (!isLoggedIn()): ?>
     <p class="text-muted">Sign in to see your bus tickets.</p>
     <a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= urlencode(BASE_URL . 'bus-tickets.php?view=my-tickets') ?>">Sign in</a>
@@ -175,7 +158,7 @@ function bt_render_ticket_card(array $t): string {
 </div>
 <?php else: ?>
 
-<div class="container" style="padding: 3rem 0 5rem;">
+<div class="ut-wrap" style="padding-block: 2.5rem 5rem;">
   <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:1.5rem;">
     <div>
       <h2 style="font-size:1.4rem;font-weight:800;margin:0;"><?= $fromLoc !== '' || $toLoc !== '' ? e(($fromLoc ?: 'Anywhere') . ' to ' . ($toLoc ?: 'anywhere')) : 'All departures' ?></h2>
@@ -191,39 +174,16 @@ function bt_render_ticket_card(array $t): string {
       <?php
         $cheapest = null; foreach ($dep['seat_classes'] as $sc) if ($cheapest === null || $sc['price'] < $cheapest['price']) $cheapest = $sc;
         $seatsLeft = array_sum(array_column($dep['seat_classes'], 'remaining_seats'));
-        $cardStyle = in_array($dep['card_style'] ?? 'standard', ['standard', 'premium', 'compact'], true) ? $dep['card_style'] : 'standard';
       ?>
-      <div class="bus-card-item bus-card-<?= e($cardStyle) ?>">
-        <?php if ($dep['image']): ?><img class="bus-card-thumb" src="<?= e($dep['image']) ?>" alt=""><?php else: ?><div class="bus-card-thumb"></div><?php endif; ?>
-
-        <?php if ($cardStyle === 'compact'): ?>
-          <div>
-            <h3 style="font-size:1rem;font-weight:800;margin:0;"><?= e($dep['origin']) ?> → <?= e($dep['destination']) ?></h3>
-            <div style="font-size:0.75rem;color:var(--clr-text-soft);"><?= e(uthenga_local_time((string) $dep['departure_at'], 'D, d M · H:i')) ?></div>
-          </div>
-          <div style="font-size:1.1rem;font-weight:900;color:var(--clr-accent);">MWK <?= number_format((float) ($cheapest['price'] ?? 0)) ?></div>
-          <button class="btn btn-primary btn-sm" onclick='openSeatSelectionModal(<?= json_encode($dep, JSON_UNESCAPED_SLASHES | JSON_HEX_APOS) ?>)'><?= $seatsLeft > 0 ? 'Choose this bus' : 'Sold out' ?></button>
-        <?php else: ?>
-          <div>
-            <span style="font-size:0.75rem;font-weight:800;color:var(--clr-accent);text-transform:uppercase;"><?= e($dep['vehicle_type']) ?></span>
-            <h3 style="font-size:1.25rem;font-weight:800;margin:0.2rem 0;"><?= e($dep['operator']) ?></h3>
-            <div style="font-size:0.8rem;color:var(--clr-text-soft);"><?= bt_icon(BT_ICON_ROUTE) ?> <?= e($dep['title']) ?></div>
-            <?php if ($cardStyle === 'premium' && !empty($dep['customer_description'])): ?><div class="bus-card-description"><?= e($dep['customer_description']) ?></div><?php endif; ?>
-            <?php if ($cardStyle === 'premium' && !empty($dep['highlights'])): ?><div><?php foreach ($dep['highlights'] as $h): ?><span class="bus-highlight-chip"><?= e($h) ?></span><?php endforeach; ?></div><?php endif; ?>
-          </div>
-          <div>
-            <div style="font-size:1.1rem;font-weight:900;"><?= bt_icon(BT_ICON_CLOCK) ?> <?= e(uthenga_local_time((string) $dep['departure_at'], 'D, d M · H:i')) ?></div>
-            <div style="font-size:0.78rem;color:var(--clr-text-soft);margin-top:.3rem;"><?= e($dep['origin']) ?> → <?= e($dep['destination']) ?><?= $dep['pickup_location'] ? ' · ' . e($dep['pickup_location']) : '' ?></div>
-          </div>
-          <div>
-            <div style="font-size:1.5rem;font-weight:900;color:var(--clr-accent);">MWK <?= number_format((float) ($cheapest['price'] ?? 0)) ?></div>
-            <div style="font-size:0.75rem;color:<?= $seatsLeft > 0 ? 'var(--clr-green)' : 'var(--clr-red)' ?>;font-weight:700;"><?= bt_icon(BT_ICON_SEAT) ?> <?= $seatsLeft > 0 ? $seatsLeft . ' seats available' : 'Sold out' ?></div>
-          </div>
-          <div>
-            <button class="btn btn-primary" <?= $seatsLeft > 0 ? '' : 'disabled' ?> onclick='openSeatSelectionModal(<?= json_encode($dep, JSON_UNESCAPED_SLASHES | JSON_HEX_APOS) ?>)'><?= $seatsLeft > 0 ? 'Choose this bus' : 'Sold out' ?></button>
-          </div>
-        <?php endif; ?>
-      </div>
+      <article class="bt-trip">
+        <?php if ($dep['image']): ?><img src="<?= e($dep['image']) ?>" alt="" loading="lazy"><?php endif; ?>
+        <p class="bt-trip__when"><b><?= e(uthenga_local_time((string) $dep['departure_at'], 'H:i')) ?></b> <?= e(uthenga_local_time((string) $dep['departure_at'], 'D j M')) ?></p>
+        <div class="bt-trip__what"><h3><?= e($dep['origin']) ?> to <?= e($dep['destination']) ?></h3><p><?= e($dep['operator']) ?><?= $dep['pickup_location'] ? ', leaves from ' . e($dep['pickup_location']) : '' ?></p>
+          <p class="bt-trip__seats"><?php foreach ($dep['seat_classes'] as $sc): ?><span><?= e($sc['class_name']) ?> <?= ut_left((int) $sc['remaining_seats'], 'seat', 'bus.' . $dep['departure_id'] . ':' . $sc['departure_seat_id']) ?></span><?php endforeach; ?></p>
+          <?php if (!empty($dep['customer_description'])): ?><p><?= e($dep['customer_description']) ?></p><?php endif; ?><?php if (!empty($dep['highlights'])): ?><p><?= e(implode(', ', $dep['highlights'])) ?></p><?php endif; ?></div>
+        <p class="bt-trip__fare"><b><?= e(formatMWK((float) ($cheapest['price'] ?? 0))) ?></b></p>
+        <button class="btn btn-primary" <?= $seatsLeft > 0 ? '' : 'disabled' ?> onclick='openSeatSelectionModal(<?= json_encode($dep, JSON_UNESCAPED_SLASHES | JSON_HEX_APOS) ?>)'><?= $seatsLeft > 0 ? 'Choose seats' : 'Sold out' ?></button>
+      </article>
     <?php endforeach; ?>
   </div>
 </div>

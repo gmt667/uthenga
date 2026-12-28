@@ -1,4 +1,7 @@
 <?php
+require_once __DIR__ . '/tie/bootstrap.php';
+require_once __DIR__ . '/payment_engine.php';
+require_once __DIR__ . '/availability.php';
 /** Shared building blocks for the public website. */
 
 /** The marketplace finder: one ticket, five ways to start. */
@@ -72,7 +75,7 @@ function ut_event_row(array $event): void
         <img src="<?= e($event['image']) ?>" alt="" loading="lazy" width="84" height="84">
         <span class="ut-gig__what"><strong><?= e($event['title']) ?></strong><span><?= e($event['location']) ?></span></span>
         <span class="ut-gig__kind"><?= e($event['category']) ?></span>
-        <span class="ut-gig__price"><?= e($event['price_label']) ?></span>
+        <span class="ut-gig__price"><?= e($event['price_label']) ?><?php if ((string) $event['date'] >= date('Y-m-d')): $live = uthenga_places_left($event); ?><?= ut_left($live['total'], $live['unit'], $event['id'] . ':total', $live['when']) ?><?php endif; ?></span>
       </a>
     </li>
     <?php
@@ -100,13 +103,13 @@ function ut_departure_board(array $departures): void
 {
     ?>
     <table>
-      <thead><tr><th scope="col">Leaves</th><th scope="col">To</th><th scope="col">From</th><th scope="col">Company</th><th scope="col">Seats left</th><th scope="col">Fare</th></tr></thead>
+      <thead><tr><th scope="col">Leaves</th><th scope="col">To</th><th scope="col">From</th><th scope="col">Company</th><th scope="col">Seats</th><th scope="col">Fare</th></tr></thead>
       <tbody>
       <?php foreach ($departures as $d): $at = (new DateTimeImmutable($d['departure_at']))->setTimezone(new DateTimeZone('Africa/Blantyre')); ?>
         <tr>
           <td><b><?= $at->format('H:i') ?></b> <?= $at->format('D j M') ?></td>
           <td><a href="<?= BASE_URL ?>bus-tickets.php?from=<?= rawurlencode($d['origin']) ?>&amp;to=<?= rawurlencode($d['destination']) ?>&amp;date=<?= $at->format('Y-m-d') ?>"><?= e($d['destination']) ?></a></td>
-          <td><?= e($d['origin']) ?></td><td><?= e($d['operator']) ?></td><td><?= (int) $d['seats'] ?></td><td><?= e(formatMWK((float) $d['fare'])) ?></td>
+          <td><?= e($d['origin']) ?></td><td><?= e($d['operator']) ?></td><td><?= ut_left((int) $d['seats'], 'seat', 'bus.' . $d['departure_id'] . ':total') ?></td><td><?= e(formatMWK((float) $d['fare'])) ?></td>
         </tr>
       <?php endforeach; ?>
       </tbody>
@@ -152,7 +155,8 @@ function ut_directory(array $page): void
           <span class="ut-dir__name"><strong><?= e($i['title']) ?></strong><?php if ($rated): ?><span><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m12 2 3 6.500 7 .8-5.200 4.800 1.400 7L12 17.600 5.800 21.100l1.400-7L2 9.300l7-.8z"/></svg> <?= number_format((float) $i['rating'], 1) ?><span class="sr-only"> out of 5</span></span><?php endif; ?></span>
           <span><?= e($i['location']) ?></span>
           <?php if (isset($page['extra']) && ($line = ($page['extra'])($i)) !== ''): ?><span><?= e($line) ?></span><?php endif; ?>
-          <span class="ut-dir__price"><?php $price = uthenga_from_price($i); ?><?= $price > 0 ? '<b>' . formatMWK($price) . '</b> ' . e($page['unit']) : 'Ask for a price' ?></span></a></li><?php endforeach; ?></ul>
+          <span class="ut-dir__price"><?php $price = uthenga_from_price($i); ?><?= $price > 0 ? '<b>' . formatMWK($price) . '</b> ' . e($page['unit']) : 'Ask for a price' ?></span>
+          <?php $live = uthenga_places_left($i); if ($live['items']) echo ut_left($live['total'], $live['unit'], $i['id'] . ':total', $live['when']); ?></a></li><?php endforeach; ?></ul>
     </div>
     <?php
 }

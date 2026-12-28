@@ -9,6 +9,7 @@ requireApprovedVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
 require_once __DIR__ . '/../includes/vendor_workspace.php';
 require_once __DIR__ . '/../includes/image_upload.php';
+require_once __DIR__ . '/../includes/stay_setup.php';
 
 $vendorId = (string) $_SESSION['user_id'];
 $self = BASE_URL . 'vendor/tickets.php';
@@ -75,8 +76,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $listing) {
             dbExecute("UPDATE {$shape['table']} SET $set, {$shape['total']} = ?, {$shape['left']} = ? WHERE id = ? AND listing_id = ?", [...$values, $total, $total - $sold, $editing['id'], $listing['id']]);
         } else {
             dbExecute("INSERT INTO {$shape['table']} SET listing_id = ?, $set, {$shape['total']} = ?, {$shape['left']} = ?, is_active = 1", [$listing['id'], ...$values, $total, $total]);
-            if ($listing['listing_type'] === 'event') dbExecute("UPDATE ticket_types SET tier = IF(UPPER(name) LIKE '%VIP%', 'vip', 'standard'), category = IF(UPPER(name) LIKE '%VIP%', 'VIP', 'General Admission') WHERE id = ?", [dbLastId()]);
+            $newId = (int) dbLastId();
+            if ($listing['listing_type'] === 'event') dbExecute("UPDATE ticket_types SET tier = IF(UPPER(name) LIKE '%VIP%', 'vip', 'standard'), category = IF(UPPER(name) LIKE '%VIP%', 'VIP', 'General Admission') WHERE id = ?", [$newId]);
         }
+        if ($listing['listing_type'] === 'accommodation') uthenga_room_changed((int) ($editing['id'] ?? $newId));
         $pdo->commit();
         uthenga_cache_invalidate();
         $_SESSION['vendor_notice'] = ['good', ucfirst($shape['one']) . ' saved.' . ($listing['listing_type'] === 'transport' ? ' New departures will use it; trips already scheduled keep the seats they were sold with.' : '')];

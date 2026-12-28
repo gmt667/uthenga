@@ -231,3 +231,14 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 /* Transport hub */
 .tp-btn-action, .tp-btn-action:is(.btn-bus, .btn-taxi, .btn-planner) { background: var(--ut-red) !important; box-shadow: none; border-radius: 8px; }
 .tp-card-badge-icon { background: var(--ut-mist) !important; color: var(--ut-lake) !important; }
+
+/* Live counts of what is left */
+.ut-left { display: block; font-size: .92rem; font-weight: 500; color: var(--clr-text-soft); } .ut-left.is-few { color: var(--clr-accent); font-weight: 650; } .ut-left.is-gone { color: var(--clr-text-soft); font-weight: 650; }
+.ut-board .ut-left, .ut-board .ut-left.is-gone { color: #cfe3ef; font-size: 1rem; } .ut-board .ut-left.is-few { color: #ffb3b9; }
+.ld-line .ut-left { display: inline; font-size: inherit; font-weight: 650; }
+
+/* Bus trips */
+.bt-trip { display: grid; grid-template-columns: 150px 150px minmax(0, 1fr) auto auto; gap: 1.5rem; align-items: center; padding: 1.25rem 0; border-top: 1px solid var(--clr-border); } .bt-trip p { margin: 0; color: var(--clr-text-soft); } .bt-trip img { width: 150px; height: 96px; object-fit: cover; border-radius: 10px; }
+.bt-trip:not(:has(> img)) { grid-template-columns: 150px minmax(0, 1fr) auto auto; } .bt-trip h3 { font: 650 1.35rem/1.2 var(--font-display); letter-spacing: -.02em; margin: 0; } .bt-trip__when b { display: block; font: 750 2rem/1 var(--font-display); letter-spacing: -.03em; color: var(--clr-text); } .bt-trip__fare b { font-size: 1.2rem; color: var(--clr-text); white-space: nowrap; }
+.bt-trip__seats { display: flex; flex-wrap: wrap; gap: .1rem 1.4rem; margin: .25rem 0 !important; } .bt-trip__seats span { color: var(--clr-text); } .bt-trip__seats .ut-left { display: inline; }
+@media (max-width: 900px) { .bt-trip, .bt-trip:not(:has(> img)) { grid-template-columns: minmax(0, 1fr) auto; gap: .75rem 1rem; } .bt-trip img { grid-column: 1 / -1; width: 100%; height: 150px; } .bt-trip__when { grid-column: 1 / -1; } .bt-trip__what { grid-column: 1 / -1; } .bt-trip__fare { align-self: center; } }

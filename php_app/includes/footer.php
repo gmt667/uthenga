@@ -24,6 +24,7 @@
 </footer>
 
 <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/availability.js?v=<?= uthenga_asset_version('assets/js/availability.js') ?>"></script>
 <?php foreach (($pageFooterScripts ?? []) as $footerScript): ?><script src="<?= BASE_URL . e($footerScript) ?>?v=<?= uthenga_asset_version($footerScript) ?>"></script>
 <?php endforeach; ?>
 

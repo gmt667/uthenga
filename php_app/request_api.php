@@ -168,7 +168,8 @@ try {
                 break;
             }
 
-            if (empty($gatewayLabel) || !in_array($gatewayLabel, $allowedGateways, true)) {
+            if ($gatewayLabel === '') $gatewayLabel = 'Uthenga Pay'; // How to pay is chosen on the payment page.
+            if (!in_array($gatewayLabel, $allowedGateways, true)) {
                 echo json_encode(['success' => false, 'message' => 'Please select a valid payment method.']);
                 break;
             }

@@ -9,7 +9,6 @@ ut_directory(['title' => 'Go with someone who knows the way', 'items' => marketp
     'extra' => static function (array $tour): string {
         $meta = json_decode((string) $tour['meta'], true) ?: [];
         $days = max(1, (int) ($meta['durationDays'] ?? 1));
-        $dates = uthenga_tour_open_dates($tour);
-        return ($days === 1 ? 'One day' : $days . ' days') . ($dates ? ', next on ' . date('j F', strtotime($dates[0])) : ', no dates open');
+        return ($days === 1 ? 'One day' : $days . ' days');
     }]);
 require __DIR__ . '/includes/footer.php';
