@@ -97,6 +97,9 @@ function vendor_customers(string $vendorId, string $search = ''): array
 function vendor_attention(string $vendorId): array
 {
     $todo = [];
+    if (uthenga_column_exists('vendor_profiles', 'id_number_enc') && dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND id_number_enc IS NULL', [$vendorId]) > 0) {
+        $todo[] = ['Your ID details are missing, so we cannot pay you out yet.', 'Add them', 'vendor/identity.php'];
+    }
     foreach (dbQuery('SELECT t.name, t.remaining_quantity AS left_over, l.title FROM ticket_types t INNER JOIN listings l ON l.id = t.listing_id WHERE l.vendor_id = ? AND l.is_active = 1 AND t.is_active = 1 AND t.total_quantity > 0 AND t.remaining_quantity <= t.total_quantity * 0.1 LIMIT 3', [$vendorId]) as $t) {
         $todo[] = [(int) $t['left_over'] === 0 ? "{$t['name']} tickets for {$t['title']} are sold out." : "Only {$t['left_over']} {$t['name']} tickets left for {$t['title']}.", 'Review tickets', 'vendor/tickets.php'];
     }

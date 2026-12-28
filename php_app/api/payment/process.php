@@ -129,7 +129,7 @@ try {
             exit;
         }
 
-        $result = UthengaPaymentEngine::selectMethod($intentRef, $method, $phone);
+        $result = UthengaPaymentEngine::selectMethod($intentRef, $method, $phone, (string) ($input['currency'] ?? 'MWK'));
         echo json_encode($result);
         exit;
     }

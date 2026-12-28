@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/brand_icons.php';
 require_once __DIR__ . '/../includes/account_verification.php';
+require_once __DIR__ . '/../includes/identity.php';
 
 if (isLoggedIn()) {
     $role = $_SESSION['user_role'] ?? '';
@@ -58,6 +59,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (strlen($password) < MIN_PASSWORD_LEN) $errors[] = 'Password must be at least ' . MIN_PASSWORD_LEN . ' characters.';
         if ($password !== $password2) $errors[] = 'Passwords do not match.';
 
+        [$identity, $identityErrors] = uthenga_identity_input($_POST);
+        $errors = array_merge($errors, $identityErrors);
+        $old += $identity;
+
         if (empty($errors)) {
             $exists = dbQueryOne('SELECT id FROM users WHERE email = ? OR phone = ?', [strtolower($old['email']), $old['phone']]);
             if ($exists) {
@@ -88,6 +93,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'INSERT INTO vendor_profiles (vendor_id, business_name, phone, address, city, category, description, approval_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                     [$userId, $old['business_name'], $old['phone'], $old['address'], $old['city'], $old['category'], $old['description'], 'pending']
                 );
+                uthenga_identity_save($userId, $identity);
             } catch (Throwable $e) {
                 error_log('[Uthenga vendor register] vendor_profiles insert failed: ' . $e->getMessage());
             }
@@ -167,6 +173,9 @@ $field = static function (string $name, string $label, array $attributes = []) u
         $field('password2', 'Password again', ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password', 'data-match' => 'password']); ?>
       </div>
       <label class="ut-check"><input type="checkbox" data-show-password="password password2"> Show passwords</label>
+      <h2 class="ut-auth__part">Your identity</h2>
+      <p>We check who is selling before money can be paid out. Only our review team sees these.</p>
+      <?php uthenga_identity_fields($old); ?>
       <button class="btn btn-primary btn-lg" type="submit">Send application</button>
     </form>
     <div class="ut-auth__alt"><a href="<?= BASE_URL ?>login.php">I already have an account</a><a href="<?= BASE_URL ?>register.php">I only want to book</a></div>

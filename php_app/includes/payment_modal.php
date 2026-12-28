@@ -14,6 +14,8 @@
         <button type="button" class="uth-pay-method-card selected" aria-pressed="true" data-method="airtel" onclick="UthengaPay.selectMethodTile(this)">Airtel Money</button>
         <button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="mpamba" onclick="UthengaPay.selectMethodTile(this)">TNM Mpamba</button>
         <button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="bank" onclick="UthengaPay.selectMethodTile(this)">Bank transfer</button>
+        <button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="card" onclick="UthengaPay.selectMethodTile(this)">Bank card</button>
+        <?php if (function_exists('uthenga_usd_rate') && uthenga_usd_rate() > 0): ?><button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="card" data-currency="USD" data-rate="<?= e((string) uthenga_usd_rate()) ?>" id="uth-pay-usd" onclick="UthengaPay.selectMethodTile(this)">Card in US dollars</button><?php endif; ?>
       </fieldset>
       <button type="button" class="btn btn-primary" onclick="UthengaPay.proceedToDetails()">Continue</button>
       <button type="button" class="uth-pay-alt uth-pay-wide" onclick="UthengaPay.showPhoneCode()">Scan to pay on your phone</button>

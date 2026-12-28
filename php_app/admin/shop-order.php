@@ -29,8 +29,8 @@ $downloadMode = (string) ($_GET['download'] ?? '');
 if ($downloadMode === 'pdf') {
     $items = uthenga_shop_order_items($orderId);
     $payment = uthenga_shop_payment_by_order_id($orderId);
-    $delivery = uthenga_table_exists('shop_deliveries') ? dbQueryOne('SELECT * FROM shop_deliveries WHERE order_id = ? LIMIT 1', [$orderId]) : null;
-    $rider = !empty($delivery['rider_id']) ? dbQueryOne('SELECT * FROM delivery_riders WHERE id = ? LIMIT 1', [(int) $delivery['rider_id']]) : null;
+    $delivery = uthenga_table_exists('shop_deliveries') ? dbQueryOne('SELECT * FROM shop_deliveries WHERE order_id = ? LIMIT 1', [$orderId]) ?: null : null;
+    $rider = !empty($delivery['rider_id']) ? dbQueryOne('SELECT * FROM delivery_riders WHERE id = ? LIMIT 1', [(int) $delivery['rider_id']]) ?: null : null;
     $safeOrderNumber = preg_replace('/[^A-Z0-9\-]/i', '', (string) $order['order_number']) ?: 'receipt';
     header('Content-Type: application/pdf');
     header('Content-Disposition: attachment; filename="uthenga-admin-order-' . $safeOrderNumber . '.pdf"');
@@ -49,14 +49,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
         if (strtolower($paymentStatus) !== strtolower((string) $order['payment_status'])) {
             throw new RuntimeException('Payment status is provider-controlled and cannot be changed from this screen.');
         }
-        if (in_array($status, ['confirmed', 'preparing', 'assigned_to_rider', 'out_for_delivery', 'delivered'], true) && strtolower((string) $order['payment_status']) !== 'paid') {
-            throw new RuntimeException('An unpaid order cannot be fulfilled. Verify payment through the authorised payment workflow.');
-        }
+        uthenga_shop_check_move($order, $status, !empty($_POST['cash_collected']));
 
         dbExecute(
             'UPDATE shop_orders SET order_status = ?, payment_status = ?, assigned_rider_id = ?, updated_at = NOW(), confirmed_at = CASE WHEN ? = "confirmed" AND confirmed_at IS NULL THEN NOW() ELSE confirmed_at END, prepared_at = CASE WHEN ? = "preparing" AND prepared_at IS NULL THEN NOW() ELSE prepared_at END, dispatched_at = CASE WHEN ? IN ("assigned_to_rider","out_for_delivery","delivered") AND dispatched_at IS NULL THEN NOW() ELSE dispatched_at END, delivered_at = CASE WHEN ? = "delivered" AND delivered_at IS NULL THEN NOW() ELSE delivered_at END, cancelled_at = CASE WHEN ? = "cancelled" AND cancelled_at IS NULL THEN NOW() ELSE cancelled_at END WHERE id = ?',
             [$status, $paymentStatus, $riderId, $status, $status, $status, $status, $status, $orderId]
         );
+
+        if ($status === 'cancelled' && $order['order_status'] !== 'cancelled') uthenga_shop_restore_stock($orderId);
+        if ($status === 'delivered' && !empty($_POST['cash_collected'])) uthenga_shop_record_cash($order, (string) $_SESSION['user_id']);
 
         if (uthenga_table_exists('shop_deliveries')) {
             $deliveryStatus = match ($status) {
@@ -90,8 +91,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
 
 $items = uthenga_shop_order_items($orderId);
 $payment = uthenga_shop_payment_by_order_id($orderId);
-$delivery = uthenga_table_exists('shop_deliveries') ? dbQueryOne('SELECT * FROM shop_deliveries WHERE order_id = ? LIMIT 1', [$orderId]) : null;
-$rider = !empty($delivery['rider_id']) ? dbQueryOne('SELECT * FROM delivery_riders WHERE id = ? LIMIT 1', [(int) $delivery['rider_id']]) : null;
+$delivery = uthenga_table_exists('shop_deliveries') ? dbQueryOne('SELECT * FROM shop_deliveries WHERE order_id = ? LIMIT 1', [$orderId]) ?: null : null;
+$rider = !empty($delivery['rider_id']) ? dbQueryOne('SELECT * FROM delivery_riders WHERE id = ? LIMIT 1', [(int) $delivery['rider_id']]) ?: null : null;
 ?>
 <div class="container dashboard-content-frame" style="padding-top:2rem;padding-bottom:3rem;">
   <div class="page-header">
@@ -147,8 +148,9 @@ $rider = !empty($delivery['rider_id']) ? dbQueryOne('SELECT * FROM delivery_ride
         <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
         <input type="hidden" name="order_id" value="<?= (int) $orderId ?>">
         <label class="form-group"><span class="form-label">Order Status</span><select class="form-control" name="order_status"><?php foreach (['pending','confirmed','preparing','assigned_to_rider','out_for_delivery','delivered','cancelled'] as $status): ?><option value="<?= e($status) ?>" <?= $order['order_status'] === $status ? 'selected' : '' ?>><?= e(uthenga_shop_status_label($status)) ?></option><?php endforeach; ?></select></label>
-        <label class="form-group"><span class="form-label">Payment Status</span><select class="form-control" name="payment_status"><?php foreach (['pending','authorized','paid','failed','refunded','partially_paid'] as $status): ?><option value="<?= e($status) ?>" <?= $order['payment_status'] === $status ? 'selected' : '' ?>><?= e(uthenga_shop_status_label($status)) ?></option><?php endforeach; ?></select></label>
+        <input type="hidden" name="payment_status" value="<?= e((string) $order['payment_status']) ?>"><p>Payment: <strong><?= e(uthenga_shop_status_label((string) $order['payment_status'])) ?></strong></p>
         <label class="form-group"><span class="form-label">Assign Rider</span><select class="form-control" name="assigned_rider_id"><option value="0">Unassigned</option><?php foreach ($riders as $r): ?><option value="<?= (int) $r['id'] ?>" <?= (int) ($order['assigned_rider_id'] ?? 0) === (int) $r['id'] ? 'selected' : '' ?>><?= e($r['name']) ?></option><?php endforeach; ?></select></label>
+        <?php if ($order['payment_method'] === 'cash_on_delivery' && $order['payment_status'] !== 'paid'): ?><label><input type="checkbox" name="cash_collected" value="1"> The rider collected <?= uthenga_shop_money((float) $order['total_amount']) ?><?= ($order['charge_currency'] ?? '') === 'USD' ? ' (or ' . uthenga_usd((float) $order['charge_amount']) . ')' : '' ?> in cash. Tick this when you mark the order delivered.</label><?php endif; ?>
         <button type="submit" class="btn btn-primary">Save Changes</button>
       </form>
       <?php if ($delivery): ?>

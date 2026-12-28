@@ -821,6 +821,18 @@ if (!function_exists('uthenga_shop_cart_state')) {
         if (empty($_SESSION['shop_cart']) || !is_array($_SESSION['shop_cart'])) {
             $_SESSION['shop_cart'] = [];
         }
+        // After signing in, bring back what was left in the cart last time and keep what was picked just now.
+        $userId = isLoggedIn() ? (string) ($_SESSION['user_id'] ?? '') : '';
+        if ($userId !== '' && ($_SESSION['shop_cart_owner'] ?? '') !== $userId) {
+            if (($_SESSION['shop_cart_owner'] ?? '') !== '') $_SESSION['shop_cart'] = []; // someone else's
+            $_SESSION['shop_cart_owner'] = $userId;
+            if (uthenga_table_exists('shop_cart_items')) {
+                foreach (dbQuery('SELECT product_id, quantity, unit_price FROM shop_cart_items WHERE user_id = ?', [$userId]) as $row) {
+                    $_SESSION['shop_cart'][(int) $row['product_id']] ??= ['quantity' => (int) $row['quantity'], 'unit_price' => (float) $row['unit_price']];
+                }
+                uthenga_shop_cart_save_state($_SESSION['shop_cart']);
+            }
+        }
         return $_SESSION['shop_cart'];
     }
 }
@@ -851,7 +863,7 @@ if (!function_exists('uthenga_shop_cart_save_state')) {
 }
 
 if (!function_exists('uthenga_shop_product_image_urls')) {
-    function uthenga_shop_product_image_urls(array $product): array {
+    function uthenga_shop_product_image_urls(array $product, bool $standIn = true): array {
         $urls = [];
         foreach (['primary_image_url', 'secondary_image_url'] as $key) {
             if (!empty($product[$key])) {
@@ -876,7 +888,8 @@ if (!function_exists('uthenga_shop_product_image_urls')) {
         }
 
         if (empty($urls)) {
-            $defaultImage = uthenga_shop_default_image_for_product($product);
+            // The shelf draws each pack itself, which tells more than one group photo shared by many drinks.
+            $defaultImage = $standIn ? uthenga_shop_default_image_for_product($product) : '';
             if ($defaultImage !== '') {
                 $urls[] = $defaultImage;
             }
@@ -1036,8 +1049,10 @@ if (!function_exists('uthenga_shop_cart_enrich')) {
                 continue;
             }
 
-            $quantity = max(1, (int) ($item['quantity'] ?? 1));
-            $unitPrice = (float) ($item['unit_price'] ?? $product['price'] ?? 0);
+            // The price is the shop's price now, not the one from when it went in the cart.
+            $quantity = max(1, min((int) $product['stock_quantity'], (int) ($item['quantity'] ?? 1)));
+            if ((int) $product['stock_quantity'] <= 0) continue;
+            $unitPrice = (float) $product['price'];
             $lineTotal = $unitPrice * $quantity;
             $product['quantity'] = $quantity;
             $product['unit_price'] = $unitPrice;
@@ -1233,6 +1248,8 @@ if (!function_exists('uthenga_shop_pay_online_ready')) {
     // PAYCHANGU_* constants — it's offered whenever the shop has enabled any of
     // its real electronic methods (they now all funnel through the same checkout).
     function uthenga_shop_pay_online_ready(): bool {
+        require_once __DIR__ . '/financial_controls.php';
+        if (!uthenga_financial_callback_commit_allowed()) return false; // nobody should order on a method that cannot finish
         $settings = uthenga_shop_settings();
         return !empty($settings['bank_transfer_enabled']) || !empty($settings['tnm_mpamba_enabled'])
             || !empty($settings['airtel_money_enabled']) || !empty($settings['paychangu_enabled']);
@@ -1330,6 +1347,38 @@ if (!function_exists('uthenga_shop_payment_by_order_id')) {
     }
 }
 
+if (!class_exists('UthengaShopShortage')) {
+    final class UthengaShopShortage extends RuntimeException {}
+}
+
+if (!function_exists('uthenga_shop_check_move')) {
+    /**
+     * Whether staff may move an order to this step. Online orders wait for the verified payment.
+     * Cash orders are paid at the door, so they can go out unpaid, but are only
+     * delivered once someone says the cash was collected.
+     */
+    function uthenga_shop_check_move(array $order, string $status, bool $cashCollected = false): void {
+        $now = strtolower((string) $order['order_status']);
+        if ($now === 'cancelled' && $status !== 'cancelled') throw new RuntimeException('A cancelled order cannot be opened again. Its drinks are back in stock.');
+        if ($now === 'delivered' && $status === 'cancelled') throw new RuntimeException('This order has been delivered, so it cannot be cancelled.');
+        if (strtolower((string) $order['payment_status']) === 'paid') return;
+        if ((string) $order['payment_method'] !== 'cash_on_delivery') {
+            if (in_array($status, ['confirmed', 'preparing', 'assigned_to_rider', 'out_for_delivery', 'delivered'], true)) throw new RuntimeException('An unpaid order cannot be fulfilled. Verify payment through the authorised payment workflow.');
+        } elseif ($status === 'delivered' && !$cashCollected) {
+            throw new RuntimeException('Open the order and tick that the cash was collected before you mark it delivered.');
+        }
+    }
+}
+
+if (!function_exists('uthenga_shop_record_cash')) {
+    /** The rider brought back the cash. Recorded against the person who says so. */
+    function uthenga_shop_record_cash(array $order, string $staffId): void {
+        if (dbExecuteAffected("UPDATE shop_orders SET payment_status = 'paid' WHERE id = ? AND payment_method = 'cash_on_delivery' AND payment_status <> 'paid'", [(int) $order['id']]) !== 1) return;
+        dbExecute("UPDATE shop_payments SET payment_status = 'paid', paid_at = NOW(), gateway_payload = ? WHERE order_id = ? AND payment_method = 'cash_on_delivery'", [json_encode(['cash_recorded_by' => $staffId]), (int) $order['id']]);
+        logAction('Shop cash collected', 'Order ' . $order['order_number'] . ': ' . uthenga_shop_money((float) $order['total_amount']) . ', recorded by ' . $staffId);
+    }
+}
+
 if (!function_exists('uthenga_shop_restore_stock')) {
     // Reverses the atomic decrement made at order-creation time when a "Pay
     // Online" order's payment never clears — mirrors the accommodation hold
@@ -1395,7 +1444,7 @@ if (!function_exists('uthenga_shop_confirm_payment')) {
         }
 
         if (!empty($order['user_id'])) {
-            uthenga_shop_notify_user((string) (int) $order['user_id'], 'shop', 'Payment Confirmed', 'Your order ' . ($order['order_number'] ?? '') . ' has been paid successfully.');
+            uthenga_shop_notify_user((string) $order['user_id'], 'shop', 'Payment Confirmed', 'Your order ' . ($order['order_number'] ?? '') . ' has been paid successfully.');
         }
         uthenga_shop_notify_admins('Shop Payment Confirmed', 'Payment for order ' . ($order['order_number'] ?? '') . ' has been confirmed.');
     }
@@ -1546,14 +1595,12 @@ if (!function_exists('uthenga_shop_create_order_from_cart')) {
                     ]
                 );
 
-                dbExecute(
-                    'UPDATE shop_products SET stock_quantity = GREATEST(stock_quantity - ?, 0), status = CASE WHEN stock_quantity - ? <= 0 THEN "out_of_stock" ELSE status END WHERE id = ?',
-                    [
-                        (int) ($item['quantity'] ?? 1),
-                        (int) ($item['quantity'] ?? 1),
-                        (int) ($item['id'] ?? 0),
-                    ]
-                );
+                // Two people can want the last bottle. Only one of these updates can succeed.
+                $wanted = (int) ($item['quantity'] ?? 1);
+                if (dbExecuteAffected('UPDATE shop_products SET stock_quantity = stock_quantity - ? WHERE id = ? AND stock_quantity >= ?', [$wanted, (int) ($item['id'] ?? 0), $wanted]) !== 1) {
+                    throw new UthengaShopShortage('Someone just bought some of the ' . ($item['name'] ?? 'drinks') . ' and there is not enough left. Check your cart and try again.');
+                }
+                dbExecute('UPDATE shop_products SET status = "out_of_stock" WHERE id = ? AND stock_quantity <= 0', [(int) ($item['id'] ?? 0)]);
             }
 
             dbExecute(
@@ -1595,6 +1642,9 @@ if (!function_exists('uthenga_shop_create_order_from_cart')) {
                 'payment_method'   => $paymentMethod,
                 'requires_payment' => $paymentMethod === 'pay_online',
             ];
+        } catch (UthengaShopShortage $e) {
+            if ($GLOBALS['pdo']->inTransaction()) $GLOBALS['pdo']->rollBack();
+            return ['success' => false, 'error' => $e->getMessage()];
         } catch (Throwable $e) {
             if (!empty($GLOBALS['pdo']) && $GLOBALS['pdo'] instanceof PDO && $GLOBALS['pdo']->inTransaction()) {
                 $GLOBALS['pdo']->rollBack();
@@ -1996,16 +2046,15 @@ if (!function_exists('uthenga_shop_cancel_order')) {
         if (!in_array($status, ['pending', 'confirmed', 'preparing'], true)) {
             return ['ok' => false, 'message' => 'This order can no longer be cancelled.'];
         }
+        // Cancelling does not send money back by itself, so a paid order needs a person.
+        if (strtolower((string) $order['payment_status']) === 'paid') {
+            return ['ok' => false, 'message' => 'You have paid for this order. Contact us to cancel it, so that we can send your money back.'];
+        }
 
-        dbExecute(
-            "UPDATE shop_orders
-             SET order_status = 'cancelled',
-                 fulfillment_status = 'cancelled',
-                 payment_status = CASE WHEN payment_status = 'paid' THEN 'refunded' ELSE payment_status END,
-                 cancelled_at = NOW()
-             WHERE id = ?",
-            [$orderId]
-        );
+        if (dbExecuteAffected("UPDATE shop_orders SET order_status = 'cancelled', fulfillment_status = 'cancelled', cancelled_at = NOW() WHERE id = ? AND order_status IN ('pending','confirmed','preparing')", [$orderId]) !== 1) {
+            return ['ok' => false, 'message' => 'This order can no longer be cancelled.'];
+        }
+        uthenga_shop_restore_stock($orderId);
 
         if (!empty($order['user_id'])) {
             uthenga_shop_notify_user((string) $order['user_id'], 'shop', 'Order Cancelled', 'Your order ' . ($order['order_number'] ?? '') . ' has been cancelled.');

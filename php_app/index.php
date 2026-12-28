@@ -44,16 +44,27 @@ foreach (['Karonga', 'Mzuzu', 'Kasungu', 'Lilongwe', 'Mangochi', 'Zomba', 'Blant
 }
 $places = array_column($stops, 'city');
 
+$posters = uthenga_hero_posters(5);
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<section class="ut-hero">
+<section class="ut-hero<?= $posters ? ' ut-hero--posters' : '' ?>" data-posters>
+  <?php if ($posters): ?><div class="ut-hero__wash" aria-hidden="true"><?php foreach ($posters as $i => $poster): ?><img src="<?= e(uthenga_shop_asset_url((string) $poster['image_url'])) ?>" alt="" <?= $i ? 'loading="lazy"' : 'class="is-on"' ?>><?php endforeach; ?></div><?php endif; ?>
   <div class="ut-wrap ut-hero__grid">
     <div class="ut-hero__copy">
       <h1>Malawi is closer than you think.</h1>
       <p>Book the bus, the taxi, the show and the room in one place.</p>
     </div>
-    <img class="ut-hero__host" src="<?= BASE_URL ?>assets/images/uthenga-hero-host.webp?v=<?= uthenga_asset_version('assets/images/uthenga-hero-host.webp') ?>" alt="Smiling Uthenga host in a branded T-shirt" width="869" height="1000" fetchpriority="high">
+    <?php if ($posters): ?>
+    <div class="ut-bill">
+      <ol class="ut-bill__stage"><?php foreach ($posters as $i => $poster): ?>
+        <li<?= $i ? ' hidden' : ' class="is-on"' ?>><a href="<?= e(BASE_URL . marketplace_detail_url(['type' => $poster['listing_type'], 'id' => $poster['id']])) ?>"><img src="<?= e(uthenga_shop_asset_url((string) $poster['image_url'])) ?>" alt="<?= e($poster['title']) ?>" <?= $i ? 'loading="lazy"' : 'fetchpriority="high"' ?>></a>
+          <a class="btn btn-primary ut-bill__buy" href="<?= e(BASE_URL . marketplace_detail_url(['type' => $poster['listing_type'], 'id' => $poster['id']])) ?>"><?= $poster['listing_type'] === 'event' ? 'Buy tickets' : 'Book now' ?><span class="sr-only">: <?= e($poster['title']) ?></span></a>
+          <p><strong><?= e($poster['title']) ?></strong><span><?= e((string) $poster['location']) ?><?= !empty($poster['date']) ? ', ' . date('j F', strtotime($poster['date'])) : '' ?></span><?php if ($poster['boosted']): ?><small>Promoted</small><?php endif; ?></p></li>
+      <?php endforeach; ?></ol>
+      <?php if (count($posters) > 1): ?><div class="ut-bill__pick" role="group" aria-label="Choose a poster"><?php foreach ($posters as $i => $poster): ?><button type="button" aria-pressed="<?= $i ? 'false' : 'true' ?>"><img src="<?= e(uthenga_shop_asset_url((string) $poster['image_url'])) ?>" alt="<?= e($poster['title']) ?>"></button><?php endforeach; ?></div><?php endif; ?>
+    </div>
+    <?php endif; ?>
   </div>
   <div class="ut-wrap ut-hero__finder"><?php ut_finder('bus', $places); ?></div>
 </section>

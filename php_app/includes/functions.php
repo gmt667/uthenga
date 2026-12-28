@@ -286,7 +286,8 @@ if (!function_exists('uthenga_finance_commission_rate')) {
     function uthenga_finance_commission_rate(string $listingType): float {
         $rule = uthenga_finance_active_fee_rule($listingType);
         if ($rule !== null) {
-            return max(0.0, (float) $rule['commission_rate']);
+            // Everything taken from a sale: the platform fee and the tax.
+            return max(0.0, (float) $rule['commission_rate'] + (float) ($rule['tax_rate'] ?? 0));
         }
         // Defensive fallback only — every real category is seeded by migration 075.
         $rate = getSetting(uthenga_finance_commission_rate_key($listingType), null);
@@ -315,16 +316,19 @@ if (!function_exists('uthenga_finance_split_amounts')) {
     function uthenga_finance_split_amounts(float $grossAmount, string $listingType): array {
         $grossAmount = max(0.0, round($grossAmount, 2));
         $rule = uthenga_finance_active_fee_rule($listingType);
-        $commissionRate = $rule !== null ? (float) $rule['commission_rate'] : uthenga_finance_commission_rate($listingType);
+        $commissionRate = uthenga_finance_commission_rate($listingType);
+        $taxRate = (float) ($rule['tax_rate'] ?? 0);
         $serviceFee = $rule !== null ? (float) $rule['service_fee'] : uthenga_finance_service_fee($listingType);
         $commissionAmount = round(($grossAmount * $commissionRate) / 100, 2);
         $vendorNetAmount = round(max(0.0, $grossAmount - $commissionAmount), 2);
-        $platformRevenue = round($commissionAmount + $serviceFee, 2);
+        $taxAmount = round(($grossAmount * $taxRate) / 100, 2);
+        $platformRevenue = round($commissionAmount - $taxAmount + $serviceFee, 2);
 
         return [
             'gross_amount' => $grossAmount,
             'commission_rate' => $commissionRate,
             'commission_amount' => $commissionAmount,
+            'sales_tax_amount' => $taxAmount,
             'service_fee' => $serviceFee,
             'vendor_net_amount' => $vendorNetAmount,
             'platform_revenue' => $platformRevenue,

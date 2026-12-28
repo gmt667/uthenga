@@ -125,9 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             if (strtolower($paymentStatus) !== strtolower((string) $order['payment_status'])) {
                 throw new RuntimeException('Payment status is provider-controlled and cannot be changed from Admin order management.');
             }
-            if (in_array($status, ['confirmed', 'preparing', 'assigned_to_rider', 'out_for_delivery', 'delivered'], true) && strtolower((string) $order['payment_status']) !== 'paid') {
-                throw new RuntimeException('An unpaid order cannot be fulfilled. Verify payment through the authorised payment workflow.');
-            }
+            uthenga_shop_check_move($order, $status, !empty($_POST['cash_collected']));
 
             $updates = [
                 'order_status = ?',
@@ -159,6 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
                 array_merge($params, [$orderId])
             );
 
+            if ($status === 'cancelled' && $order['order_status'] !== 'cancelled') uthenga_shop_restore_stock($orderId);
             if (uthenga_table_exists('shop_deliveries')) {
                 $deliveryStatus = match ($status) {
                     'confirmed' => 'assigned',
@@ -346,6 +345,7 @@ $section = trim((string) ($_GET['section'] ?? 'overview'));
       <p class="text-muted">Manage the shop catalog, deliveries, orders, and pricing settings.</p>
     </div>
     <div class="dashboard-head-meta">
+      <a href="<?= BASE_URL ?>admin/shop-prices.php" class="btn btn-primary btn-sm">Prices, stock and photos</a>
       <a href="<?= BASE_URL ?>shop.php" class="btn btn-secondary btn-sm">View Shop</a>
       <a href="<?= BASE_URL ?>shop-orders.php" class="btn btn-secondary btn-sm">My Orders</a>
     </div>

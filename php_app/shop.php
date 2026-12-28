@@ -35,7 +35,7 @@ $pageStyles = ['assets/css/workspace.css'];
 require __DIR__ . '/includes/header.php';
 ?>
 <section class="ut-lead sh-lead"><div class="ut-wrap">
-  <div class="ut-lead__top"><h1>Drinks, brought to your door</h1><a href="<?= BASE_URL ?>shop-orders.php">Cart<?= $cart ? ' (' . array_sum(array_column($cart, 'quantity')) . ')' : '' ?></a></div>
+  <div class="ut-lead__top"><h1>Drinks, brought to your door</h1></div>
   <p>Beer, wine, spirits and soft drinks from Uthenga. Delivery is <?= uthenga_shop_money((float) $settings['delivery_fee_mwk']) ?><?= (float) $settings['free_delivery_threshold_mwk'] > 0 ? ', and free over ' . uthenga_shop_money((float) $settings['free_delivery_threshold_mwk']) : '' ?>.</p>
   <form class="ut-search" method="get"><label class="sr-only" for="sh-q">Search the shop</label><input class="form-control" id="sh-q" type="search" name="q" value="<?= e($query) ?>" placeholder="What are you drinking?"><button class="btn btn-primary">Search</button></form>
 </div></section>
@@ -45,16 +45,16 @@ require __DIR__ . '/includes/header.php';
   <?php if ($slug !== ''): ?>
     <p><a href="<?= BASE_URL ?>shop.php">All drinks</a></p>
     <?php if (!$product): ?><p class="ut-empty">We do not have that one.</p>
-    <?php else: $photo = uthenga_shop_product_image_urls($product)[0] ?? ''; $left = (int) $product['stock_quantity']; ?>
+    <?php else: $photo = uthenga_shop_product_image_urls($product, false)[0] ?? ''; $left = (int) $product['stock_quantity']; ?>
       <div class="sh-one">
-        <div class="sh-stand"><?= ut_bottle($product) ?><?php if ($photo !== ''): ?><img src="<?= e($photo) ?>" alt="<?= e($product['name']) ?>" onload="this.previousElementSibling.remove()" onerror="this.remove()"><?php endif; ?></div>
+        <div><div class="sh-stand"><?= ut_bottle($product) ?><?php if ($photo !== ''): ?><img src="<?= e($photo) ?>" alt="<?= e($product['name']) ?>" onload="this.previousElementSibling.remove()" onerror="this.remove()"><?php endif; ?></div>
+        <?php if (str_contains($photo, 'commons.wikimedia.org') && !empty($product['image_credit_url'])): ?><p class="sh-credit">Photo: <a href="<?= e($product['image_credit_url']) ?>" target="_blank" rel="noopener"><?= e(trim((string) ($product['image_credit'] ?? '')) !== '' ? $product['image_credit'] . ', ' : '') ?>Wikimedia Commons</a></p><?php endif; ?></div>
         <div>
           <h2><?= e($product['name']) ?></h2>
-          <p class="py-total"><?= uthenga_shop_money((float) $product['price']) ?></p>
+          <p class="py-total"><?= uthenga_shop_money((float) $product['price']) ?></p><?php if (uthenga_usd_rate() > 0): ?><p class="cx-none">About <?= uthenga_usd(uthenga_usd_from_mwk((float) $product['price'])) ?></p><?php endif; ?>
           <p><?= e((string) ($product['description'] ?: $product['short_description'])) ?></p>
           <p class="cx-none"><?= e((string) $product['unit_label']) ?>. <?= $left <= 0 ? 'Sold out.' : ($left <= (int) $product['low_stock_threshold'] ? "Only $left left." : 'In stock.') ?><?= uthenga_shop_has_alcohol([$product]) ? ' For people aged 18 or over.' : '' ?></p>
-          <?php if ($left > 0): ?><form class="sh-buy" method="post" action="<?= BASE_URL ?>shop-cart.php"><?= $csrf ?><input type="hidden" name="action" value="add"><input type="hidden" name="product_id" value="<?= (int) $product['id'] ?>"><input type="hidden" name="return_to" value="<?= e((string) $_SERVER['REQUEST_URI']) ?>">
-            <label class="form-label" for="sh-n">How many</label><input class="form-control" id="sh-n" type="number" name="quantity" min="1" max="<?= $left ?>" value="1"><button class="btn btn-primary">Add to cart</button></form><?php endif; ?>
+          <?php if ($left > 0): ?><?php ut_cart_control($product); ?><?php endif; ?>
         </div>
       </div>
     <?php endif; ?>
@@ -67,6 +67,9 @@ require __DIR__ . '/includes/header.php';
     <?php if (!empty($shelves['other'])): ?><section class="sh-shelf"><h2>More</h2><ul><?php foreach ($shelves['other'] as $p) ut_product($p); ?></ul></section><?php endif; ?>
   <?php endif; ?>
 </div>
+<?php $sum = uthenga_shop_cart_summary(); ?>
+<aside class="sh-bar" aria-label="Your cart"<?= $sum['count'] ? '' : ' hidden' ?>><div class="ut-wrap"><p><strong data-cart="label"><?= e($sum['label']) ?></strong> <span><b data-cart="subtotal"><?= e($sum['subtotal']) ?></b> <span data-cart="delivery"><?= e($sum['delivery']) ?></span></span></p><a href="<?= BASE_URL ?>shop-orders.php">See cart</a><a class="btn btn-primary" href="<?= BASE_URL ?>shop-checkout.php">Go to payment</a></div></aside>
+<script src="<?= BASE_URL ?>assets/js/shop.js?v=<?= uthenga_asset_version('assets/js/shop.js') ?>" defer></script>
 <?php if ($adult === null): ?>
 <dialog class="ws-dialog sh-age" id="age" aria-labelledby="age-title"><form method="post"><?= $csrf ?><h2 id="age-title">Are you 18 or older?</h2><p>We sell alcohol, and our riders check ID. Under 18s can still order water, juice and soft drinks.</p><div><button class="btn btn-secondary" name="adult" value="no">I am under 18</button><button class="btn btn-primary" name="adult" value="yes">I am 18 or older</button></div></form></dialog>
 <script>(function () { var d = document.getElementById('age'); d.addEventListener('cancel', function (e) { e.preventDefault(); }); d.showModal(); })();</script>
