@@ -1,7 +1,6 @@
 <?php
 /** Contact form. A message becomes a request our team sees next to all the others. */
 require_once __DIR__ . '/includes/info_page.php';
-require_once __DIR__ . '/includes/brand_icons.php';
 $sent = $error = '';
 $in = ['name' => (string) ($_SESSION['user_name'] ?? ''), 'email' => (string) ($_SESSION['user_email'] ?? ''), 'subject' => ($_GET['about'] ?? '') === 'work' ? 'Working at Uthenga' : '', 'message' => ''];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -35,7 +34,7 @@ uthenga_info_start('Talk to us');
   </form>
   <aside>
     <section><h2>Call or write</h2><ul class="in-line"><li><?= $call(SUPPORT_CONTACT['phone']) ?></li><?php if (SUPPORT_CONTACT['phone_alt'] !== ''): ?><li><?= $call(SUPPORT_CONTACT['phone_alt']) ?></li><?php endif; ?><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li><?php if (SUPPORT_CONTACT['email_alt'] !== ''): ?><li><a href="mailto:<?= e(SUPPORT_CONTACT['email_alt']) ?>"><?= e(SUPPORT_CONTACT['email_alt']) ?></a></li><?php endif; ?></ul></section>
-    <section><h2>Follow us</h2><p><a class="ut-fb" href="<?= e(FACEBOOK_PAGE_URL) ?>" target="_blank" rel="noopener"><?= uthenga_brand_icon_svg('facebook') ?>Uthenga on Facebook</a></p></section>
+    <section><h2>Follow us</h2><p><a class="ut-fb" href="<?= e(FACEBOOK_PAGE_URL) ?>" target="_blank" rel="noopener" aria-label="Uthenga on Facebook" title="Uthenga on Facebook"><img src="<?= BASE_URL ?>assets/images/facebook.svg" alt="" width="40" height="40"></a></p></section>
     <section><h2>Find us</h2><ul class="in-line"><?php foreach (SUPPORT_CONTACT['places'] as $place): ?><li><?= e($place) ?></li><?php endforeach; ?></ul></section>
     <section><h2>About a booking?</h2><p class="in-line">The <a href="<?= BASE_URL ?>support.php">help centre</a> is quicker, because we can see your booking there.</p></section>
   </aside>
