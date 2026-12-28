@@ -14,6 +14,11 @@ if ($tab === 'settings') redirect(BASE_URL . 'profile.php');
 if ($tab === 'shop') redirect(BASE_URL . 'shop-orders.php');
 if (!in_array($tab, ['overview', 'payments', 'saved', 'support'], true)) $tab = 'overview';
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['read']) && validateCsrf()) {
+    dbExecute('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [$userId]);
+    redirect(BASE_URL . 'dashboard.php');
+}
+
 $firstName = explode(' ', trim((string) ($_SESSION['user_name'] ?? '')))[0];
 $kindLabels = ['event' => 'Event', 'tour' => 'Tour', 'accommodation' => 'Stay', 'transport' => 'Bus', 'taxi' => 'Taxi'];
 
@@ -32,7 +37,7 @@ function cx_trip(array $trip, array $kindLabels): void
         <span class="tag tag-<?= e($trip['state']) ?>"><?= e($trip['status']) ?></span>
         <strong><?= $trip['amount'] > 0 ? formatMWK($trip['amount']) : '' ?></strong>
         <?php if ($trip['pay_url'] !== ''): ?><a class="btn btn-primary btn-sm" href="<?= e($trip['pay_url']) ?>">Pay now</a><?php endif; ?>
-        <?php if ($trip['state'] === 'past' && $trip['listing_id'] !== ''): ?><a href="<?= BASE_URL ?>event-details.php?id=<?= e($trip['listing_id']) ?>&amp;type=<?= e($trip['kind']) ?>#submit-review-form">Write a review</a><?php endif; ?>
+        <?php if ($trip['state'] === 'past' && $trip['listing_id'] !== ''): ?><a href="<?= BASE_URL ?>event-details.php?id=<?= e($trip['listing_id']) ?>&amp;type=<?= e($trip['kind']) ?>#reviews">Write a review</a><?php endif; ?>
         <?php if ($trip['cancellable']): ?>
           <form data-api="cancel_booking" data-confirm="<?= e($trip['paid'] ? 'Cancel this booking? We will open a refund request for ' . formatMWK($trip['amount']) . '. Refunds are reviewed by our team.' : 'Cancel this booking? You have not paid for it.') ?>">
             <input type="hidden" name="booking_id" value="<?= e($trip['id']) ?>"><button class="ut-link" type="submit">Cancel booking</button>
@@ -76,6 +81,10 @@ if ($tab === 'overview'):
   </div>
 </section>
 <div class="ut-wrap cx-page">
+  <?php if ($news = dbQuery('SELECT id, title, message FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC LIMIT 5', [$userId])): ?>
+    <section class="cx-news"><h2>News for you</h2><ul><?php foreach ($news as $n): ?><li><strong><?= e($n['title']) ?></strong><p><?= nl2br(e($n['message'])) ?></p></li><?php endforeach; ?></ul>
+      <form method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="ut-link" name="read" value="1">I have read these</button></form></section>
+  <?php endif; ?>
   <?php if (!$trips): ?><p class="cx-none">Everything you book or buy is kept here, with its ticket.</p><?php endif; ?>
   <?php foreach ($groups as $state => $label): $list = $state === 'upcoming' ? $upcoming : uthenga_trips_in_state($trips, $state); if (!$list) continue; ?>
     <?php if ($state === 'closed'): ?><details class="cx-closed"><summary><?= e($label) ?> (<?= count($list) ?>)</summary><?php else: ?><section><h2><?= e($label) ?></h2><?php endif; ?>

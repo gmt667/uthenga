@@ -77,7 +77,7 @@
     show('', 'Ready', open ? 'Scan a ticket, or type its number.' : 'This is not today, so practice mode is on.');
     refresh();
   }
-  function refresh() { if (!document.hidden) fetch(location.pathname + '?count=1&door=' + encodeURIComponent(door.value), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(count).catch(function () {}); }
+  function refresh() { if (!document.hidden) fetch(location.pathname + '?count=1&for=' + encodeURIComponent((form.elements['for'] || {}).value || '') + '&door=' + encodeURIComponent(door.value), { credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(count).catch(function () {}); }
   door.addEventListener('change', function () { $('g-practice').checked = false; pick(); });
   pick();
   setInterval(refresh, 10000); // other gates are scanning too

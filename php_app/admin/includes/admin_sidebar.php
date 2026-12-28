@@ -19,6 +19,7 @@ $menuGroups = [
         ['key' => 'admin-events', 'label' => 'Events', 'href' => 'admin/listings.php?type=event', 'icon' => 'calendar'],
         ['key' => 'admin-stays', 'label' => 'Accommodation', 'href' => 'admin/stays.php', 'icon' => 'home'],
         ['key' => 'admin-transport', 'label' => 'Transport', 'href' => 'admin/transport.php', 'icon' => 'transport'],
+        ['key' => 'admin-rides', 'label' => 'Drivers and cars', 'href' => 'admin/rides.php', 'icon' => 'transport'],
         ['key' => 'admin-shop', 'label' => 'Shop', 'href' => 'admin/shop.php', 'icon' => 'cart'],
         ['key' => 'admin-tours', 'label' => 'Tourism', 'href' => 'admin/listings.php?type=tour', 'icon' => 'map'],
         ['key' => 'admin-promotions', 'label' => 'Pop-ups', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
@@ -49,7 +50,7 @@ if ($activeNav === 'admin-shop-global') $activeNav = 'admin-shop';
 $itemPermissions = [
     'super-dashboard' => 'overview.view', 'admin-dashboard' => 'overview.view', 'admin-users' => 'admins.view',
     'admin-vendors' => 'vendors.view', 'admin-events' => 'events.view', 'admin-tours' => 'events.view', 'admin-stays' => 'stays.view',
-    'admin-transport' => 'transport.view', 'admin-shop' => 'shop.view', 'admin-shop-global' => 'shop.view',
+    'admin-transport' => 'transport.view', 'admin-rides' => 'transport.view', 'admin-shop' => 'shop.view', 'admin-shop-global' => 'shop.view',
     'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view',
     'admin-reconciliation' => 'payments.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
     'admin-promotions' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',

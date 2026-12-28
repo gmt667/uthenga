@@ -35,6 +35,7 @@ $documentStarted = !empty($documentStarted);
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <?php if (!empty($pageDescription)): ?><meta name="description" content="<?= e($pageDescription) ?>"><?php endif; ?>
   <meta name="description" content="Book bus tickets, taxis, events and places to stay across Malawi.">
   <meta name="theme-color" content="<?= $themePreference === 'dark' ? '#04202f' : '#ffffff' ?>">
   <meta name="color-scheme" content="dark light">

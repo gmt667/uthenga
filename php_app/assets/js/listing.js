@@ -65,6 +65,7 @@
       post(stay ? 'api/accommodation/checkout.php' : 'request_api.php', fields).then(function (data) {
         var ref = data.booking_id || (data.booking && data.booking.id);
         if (!data.success || !ref) { button.disabled = false; say(book, data.message || data.error || 'That did not work. Please try again.'); if (window.UthengaLeft) window.UthengaLeft(); return; }
+        if (data.booking && data.booking.requires_payment === false) { location.href = base + 'tickets/ticket.php?id=' + encodeURIComponent(ref); return; }
         location.href = base + 'pay.php?type=' + kind + '&id=' + encodeURIComponent(ref);
       }).catch(function () { button.disabled = false; say(book, lost); });
     });

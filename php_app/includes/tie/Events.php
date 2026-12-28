@@ -173,7 +173,7 @@ final class UthengaEventsService
     public function workspace(string $vendorId): array
     {
         $stmt = $this->db->prepare(
-            "SELECT e.*, l.is_active AS listing_active, v.name AS venue_name, v.city AS venue_city,
+            "SELECT e.*, l.is_active AS listing_active, COALESCE(v.name, l.location) AS venue_name, v.city AS venue_city,
                 (SELECT COALESCE(SUM(t.total_quantity),0) FROM ticket_types t WHERE t.listing_id=e.listing_id) AS tickets_total,
                 (SELECT COALESCE(SUM(t.total_quantity - t.remaining_quantity),0) FROM ticket_types t WHERE t.listing_id=e.listing_id) AS tickets_sold,
                 (SELECT COALESCE(SUM((t.total_quantity - t.remaining_quantity) * t.price),0) FROM ticket_types t WHERE t.listing_id=e.listing_id) AS revenue,
@@ -395,6 +395,7 @@ final class UthengaEventsService
         $totalQuantity = UthengaEventsContracts::integer($input['total_quantity'] ?? 0, 0, 1000000, 'total_quantity');
         $saleStart = UthengaEventsContracts::nullableText($input['sale_start'] ?? null, 25);
         $saleEnd = UthengaEventsContracts::nullableText($input['sale_end'] ?? null, 25);
+        if ($saleEnd !== null && strlen($saleEnd) === 10) $saleEnd .= ' 23:59:59'; // the whole of that last day
         $accessScope = UthengaEventsContracts::nullableText($input['access_scope'] ?? null, 80);
         $tier = in_array($input['tier'] ?? null, ['standard', 'vip', 'other'], true) ? $input['tier'] : 'other';
         $category = (string) ($input['category'] ?? '');

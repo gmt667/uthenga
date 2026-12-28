@@ -12,7 +12,7 @@ $hasRideSharingTables = uthenga_table_exists('ride_sharing_trips');
 $params = [];
 $trips = [];
 if ($hasRideSharingTables) {
-    $sql = "SELECT * FROM ride_sharing_trips WHERE status = 'open' AND departure_datetime >= NOW()";
+    $sql = "SELECT * FROM ride_sharing_trips WHERE status = 'open' AND departure_datetime >= DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)";
     if ($pickup !== '') {
         $sql .= " AND pickup_location LIKE ?";
         $params[] = '%' . $pickup . '%';

@@ -246,7 +246,7 @@ function adminPagePermission(?string $path = null): ?string {
     $path = str_replace('\\', '/', $path ?? ($_SERVER['SCRIPT_NAME'] ?? ''));
     foreach ([
         'dashboard.php' => 'overview.view', 'users.php' => 'admins.view', 'vendors.php' => 'vendors.view',
-        'events.php' => 'events.view', 'stays.php' => 'stays.view', 'transport.php' => 'transport.view',
+        'events.php' => 'events.view', 'stays.php' => 'stays.view', 'transport.php' => 'transport.view', 'rides.php' => 'transport.view',
         'shop.php' => 'shop.view', 'shop-product.php' => 'shop.view', 'shop-order.php' => 'shop.view',
         'bookings.php' => 'bookings.view', 'payments.php' => 'payments.view', 'transactions.php' => 'payments.view',
         'reconciliation.php' => 'payments.view', 'settlements.php' => 'settlements.review',

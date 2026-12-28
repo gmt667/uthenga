@@ -24,8 +24,6 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Bus Operations Control Center — Uthenga Vendor</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/bus-ticket-templates.css?v=<?= uthenga_asset_version('assets/css/bus-ticket-templates.css') ?>">
   <style>
     
@@ -150,7 +148,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       font-size: 0.95rem;
     }
 
-    .boc-search-wrap { position: relative; width: 380px; }
+    .boc-search-wrap { position: relative; width: 380px; max-width: 100%; }
     .boc-search-input {
       width: 100%; height: 36px; background: var(--boc-bg); border: 1px solid var(--boc-border);
       border-radius: 8px; color:var(--boc-text); font-size: 0.8rem; padding: 0 4.5rem 0 2.2rem;
@@ -743,7 +741,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <a href="<?= BASE_URL ?>vendor/portal.php" class="boc-nav-item">
         <span class="boc-nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span> Dashboard
       </a>
-      <a href="<?= BASE_URL ?>ai.php#/driver" class="boc-nav-item">
+      <a href="<?= BASE_URL ?>vendor/taxi.php" class="boc-nav-item">
         <span class="boc-nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span> Quick Taxi
       </a>
     </div>
@@ -811,13 +809,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     </div>
   </nav>
 
-  <div class="boc-sidebar-footer">
-    <div style="display:flex;align-items:center;gap:0.5rem;">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      <span>Help &amp; Support</span>
-    </div>
-    <span>▾</span>
-  </div>
+  <a class="boc-sidebar-footer" href="<?= BASE_URL ?>support.php" style="text-decoration:none">Help and support</a>
 </aside>
 
 <!-- ════════════════════════════════════════════════════════════════════
@@ -832,11 +824,6 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
         <span>Bus Operations</span>
       </div>
 
-      <div class="boc-search-wrap">
-        <svg class="boc-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="search" class="boc-search-input" placeholder="Search trips, tickets, passengers...">
-        <span class="boc-search-kbd">Ctrl + K</span>
-      </div>
     </div>
 
     <div class="boc-top-actions">
@@ -844,22 +831,6 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
           <svg id="boc-theme-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <span id="boc-theme-text">Dark Mode</span>
         </button>
-      <button class="boc-icon-btn" title="Alerts">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <span class="boc-badge-num">8</span>
-      </button>
-
-      <button class="boc-icon-btn" title="Messages">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-        <span class="boc-badge-num" style="background:var(--boc-blue);">15</span>
-      </button>
-
-      <div class="boc-wallet-pill">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--boc-primary)" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
-        <span>+ Wallet</span>
-        <span style="font-size:0.65rem;color:var(--boc-text-muted);">▾</span>
-      </div>
-
       <div class="boc-user-pill">
         <div class="boc-avatar" style="display:flex;align-items:center;justify-content:center;background:var(--boc-bg);font-weight:800;"><?= e(mb_substr((string) ($vendor['name'] ?? 'U'), 0, 1)) ?></div>
         <div>
@@ -880,16 +851,15 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <div class="boc-title-bar" style="margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
         <div>
           <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.25rem;">
-            <h1 class="boc-main-title" style="font-size:1.8rem;font-weight:900;">Good morning, <?= e((string) ($vendor['name'] ?? 'there')) ?>.</h1>
-            <span class="boc-tag tag-boarding" style="padding:0.25rem 0.6rem;font-size:0.72rem;">● System Operational</span>
+            <h1 class="boc-main-title" style="font-size:1.8rem;font-weight:900;">Hello, <?= e((string) ($vendor['name'] ?? 'there')) ?>.</h1>
           </div>
           <p class="boc-main-sub" style="color:var(--boc-text-muted);font-size:0.85rem;" id="ov-header-sub">Loading your operations summary…</p>
         </div>
 
-        <div style="display:flex;align-items:center;gap:0.75rem;">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.75rem;">
           <div class="boc-search-wrap" style="width:260px;">
             <svg class="boc-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="text" id="ov-global-search" class="boc-search-input" placeholder="Search trips, tickets, passengers..." onkeydown="if(event.key==='Enter'){switchSubTab('trips');}">
+            <input type="text" id="ov-global-search" class="boc-search-input" placeholder="Find a passenger" onkeydown="if(event.key==='Enter'){document.getElementById('tix-filter-passenger').value=this.value;switchSubTab('tickets');}">
           </div>
           <button class="boc-btn-primary" type="button" onclick="BusOps.openDepartureModal()">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -1252,13 +1222,11 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
           <div>
             <label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Report Category</label>
             <select id="rpt-type-select" class="boc-search-input" style="padding-left:0.75rem;width:100%;">
-              <option value="trips">Trip Operational Manifest</option>
-              <option value="tickets">Ticket Sales &amp; Revenue</option>
-              <option value="passengers">Passenger Manifest History</option>
-              <option value="boarding">Boarding Check-in Verification</option>
-              <option value="fleet">Fleet Assets &amp; Availability</option>
-              <option value="drivers">Driver Duty &amp; Hours Log</option>
-              <option value="maintenance">Vehicle Maintenance &amp; Service</option>
+              <option value="trips">Trips</option>
+              <option value="tickets">Tickets sold</option>
+              <option value="passengers">Passengers</option>
+              <option value="fleet">Buses</option>
+              <option value="maintenance">Repairs and service</option>
             </select>
           </div>
           <div>
@@ -3238,43 +3206,38 @@ var BusOps = (function () {
 
   // ── Reports ──────────────────────────────────────────
   function loadReports() {
-    var today = new Date().toISOString().slice(0, 10);
-    var dFrom = document.getElementById('rpt-from-date');
-    var dTo = document.getElementById('rpt-to-date');
-    if (dFrom && !dFrom.value) dFrom.value = today;
-    if (dTo && !dTo.value) dTo.value = today;
+    var dFrom = document.getElementById('rpt-from-date'), dTo = document.getElementById('rpt-to-date');
+    var day = function (offset) { return new Date(Date.now() + offset * 864e5).toISOString().slice(0, 10); };
+    if (dFrom && !dFrom.value) dFrom.value = day(-30);
+    if (dTo && !dTo.value) dTo.value = day(30);
     generateReport();
   }
 
   function generateReport() {
-    var typeEl = document.getElementById('rpt-type-select');
-    var head = document.getElementById('rpt-table-head');
-    var body = document.getElementById('rpt-table-body');
-    var title = document.getElementById('rpt-title');
-    if (!typeEl || !head || !body || !title) return;
-    var type = typeEl.value;
-
-    if (type === 'trips') {
-      title.textContent = 'Trip Operational Manifest Report';
-      head.innerHTML = '<tr><th>Departure</th><th>Route</th><th>Bus</th><th>Driver</th><th>Occupancy</th><th>Status</th></tr>';
-      body.innerHTML = state.departures.map(function (d) {
-        var sold = d.seat_classes.reduce(function (s, c) { return s + (c.total_seats - c.remaining_seats); }, 0);
-        var total = d.seat_classes.reduce(function (s, c) { return s + c.total_seats; }, 0);
-        return '<tr><td>' + fmtDate(d.departure_at) + '</td><td>' + esc(d.origin) + ' → ' + esc(d.destination) + '</td><td>' + (d.vehicle ? esc(d.vehicle.reg_number) : '—') + '</td><td>' + (d.driver ? esc(d.driver.name) : '—') + '</td><td>' + sold + '/' + total + '</td><td>' + esc(d.status) + '</td></tr>';
-      }).join('') || '<tr><td colspan="6" style="color:var(--boc-text-muted);">No trips recorded.</td></tr>';
-    } else if (type === 'tickets') {
-      title.textContent = 'Ticket Sales & Revenue Report';
-      head.innerHTML = '<tr><th>Ticket ID</th><th>Passenger</th><th>Route</th><th>Departure</th><th>Status</th><th>Fare</th></tr>';
-      body.innerHTML = (state.tickets || []).map(function (t) {
-        return '<tr><td>' + esc(t.ticket_id || t.id) + '</td><td>' + esc(t.passenger_name || '—') + '</td><td>' + esc(t.origin || '') + ' → ' + esc(t.destination || '') + '</td><td>' + fmtDate(t.departure_at) + '</td><td>' + esc(t.status) + '</td><td>' + money(t.fare || 0) + '</td></tr>';
-      }).join('') || '<tr><td colspan="6" style="color:var(--boc-text-muted);">No ticket data available. Load tickets in Tickets tab first.</td></tr>';
-    } else {
-      title.textContent = 'Operational Report Summary';
-      head.innerHTML = '<tr><th>Metric</th><th>Value</th><th>Status</th></tr>';
-      body.innerHTML = '<tr><td>Total Active Routes</td><td>' + state.routes.length + '</td><td>Active</td></tr>' +
-        '<tr><td>Total Scheduled Trips</td><td>' + state.departures.length + '</td><td>Operational</td></tr>' +
-        '<tr><td>System Status</td><td>Connected &amp; Verified</td><td>Normal</td></tr>';
-    }
+    var type = document.getElementById('rpt-type-select').value;
+    var from = document.getElementById('rpt-from-date').value, to = document.getElementById('rpt-to-date').value;
+    var head = document.getElementById('rpt-table-head'), body = document.getElementById('rpt-table-body'), title = document.getElementById('rpt-title');
+    var within = function (when) { var day = String(when || '').slice(0, 10); return (!from || day >= from) && (!to || day <= to); };
+    var show = function (name, columns, rows) {
+      title.textContent = name;
+      head.innerHTML = '<tr>' + columns.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr>';
+      body.innerHTML = rows.length ? rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + (c == null || c === '' ? '-' : esc(c)) + '</td>'; }).join('') + '</tr>'; }).join('') : '<tr><td colspan="' + columns.length + '">Nothing to show for those dates.</td></tr>';
+    };
+    body.innerHTML = '<tr><td>Loading…</td></tr>';
+    var tickets = function () { return getJson(ticketsApi + '?action=search&date_from=' + encodeURIComponent(from) + '&date_to=' + encodeURIComponent(to)).then(function (r) { return r.tickets; }); };
+    var way = function (t) { return (t.origin || '') + ' to ' + (t.destination || ''); };
+    var reports = {
+      trips: function () { return getJson(departuresApi).then(function (r) {
+        show('Trips', ['Leaves', 'Route', 'Bus', 'Driver', 'Seats sold', 'Status'], r.departures.filter(function (d) { return within(d.departure_at); }).map(function (d) {
+          var all = 0, left = 0; d.seat_classes.forEach(function (c) { all += c.total_seats; left += c.remaining_seats; });
+          return [fmtDate(d.departure_at), way(d), d.vehicle && d.vehicle.reg_number, d.driver && d.driver.name, (all - left) + ' of ' + all, d.status];
+        })); }); },
+      tickets: function () { return tickets().then(function (list) { show('Tickets sold', ['Ticket', 'Passenger', 'Route', 'Leaves', 'Fare', 'Status'], list.map(function (t) { return [t.ticket_id, t.passenger_name, way(t), fmtDate(t.departure_at), t.fare == null ? '' : money(t.fare), t.status]; })); }); },
+      passengers: function () { return tickets().then(function (list) { show('Passengers', ['Passenger', 'Route', 'Leaves', 'Seat', 'Boarded'], list.map(function (t) { return [t.passenger_name, way(t), fmtDate(t.departure_at), t.seat_label, t.boarded_at ? fmtDate(t.boarded_at) : 'Not yet']; })); }); },
+      fleet: function () { return getJson(fleetApi + '?action=vehicles').then(function (r) { show('Buses', ['Number plate', 'Bus', 'Seats', 'Status'], r.vehicles.map(function (v) { return [v.reg_number, v.make_model, v.capacity, v.status]; })); }); },
+      maintenance: function () { return getJson(fleetApi + '?action=maintenance').then(function (r) { show('Repairs and service', ['Bus', 'Work', 'Date', 'Cost'], r.items.filter(function (m) { return within(m.serviced_at); }).map(function (m) { return [m.reg_number, m.service_type, m.serviced_at, m.cost == null ? '' : money(m.cost)]; })); }); }
+    };
+    reports[type]().catch(function (error) { body.innerHTML = '<tr><td>' + esc(error.message || 'That report could not be made.') + '</td></tr>'; });
   }
 
   function exportReport(format) {
@@ -3690,5 +3653,6 @@ var BusOps = (function () {
 
 
 
+<script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
 </body>
 </html>

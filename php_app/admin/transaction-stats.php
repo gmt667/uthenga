@@ -329,7 +329,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 <?php endif; ?>
 
 <!-- Chart.js Scripts -->
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<script src="<?= BASE_URL ?>assets/js/vendor/chart.min.js"></script>
 <script>
 (function() {
     const isDark  = document.body.classList.contains('dark') || document.documentElement.getAttribute('data-theme') === 'dark';

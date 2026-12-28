@@ -357,7 +357,8 @@ final class UthengaTicketsService
             $saleStart = date('Y-m-d H:i:s', strtotime((string) $input['sale_start'])) ?: null;
         }
         if (!empty($input['sale_end'])) {
-            $saleEnd = date('Y-m-d H:i:s', strtotime((string) $input['sale_end'])) ?: null;
+            // A date on its own means the whole of that last day.
+            $saleEnd = date('Y-m-d H:i:s', strtotime((string) $input['sale_end'] . (strlen(trim((string) $input['sale_end'])) === 10 ? ' 23:59:59' : ''))) ?: null;
         }
         if ($saleStart && $saleEnd && $saleEnd < $saleStart) $errors['sale_end'] = 'Sales end must be after sales start.';
 
@@ -766,6 +767,9 @@ final class UthengaTicketsService
     public function resendTicket(string $listingId, string $vendorId, array $user, string $ticketId): array
     {
         $t = $this->ticketRow($listingId, $ticketId);
+        require_once dirname(__DIR__) . '/tell.php';
+        $booking = dbQueryOne('SELECT customer_id, listing_title FROM bookings WHERE id = ?', [$t['booking_id']]);
+        if (!$booking || (string) $booking['customer_id'] === $vendorId || !uthenga_tell((string) $booking['customer_id'], 'event', 'Your ticket for ' . $booking['listing_title'], 'Open your ticket and show its code at the gate.', 'tickets/ticket.php?id=' . rawurlencode((string) $t['booking_id']))) throw UthengaTieErrors::validation(['ticket_id' => 'This ticket has no customer account to send to.']);
         $this->db->prepare('UPDATE event_tickets SET last_sent_at=NOW() WHERE id=?')->execute([$ticketId]);
         $this->audit($listingId, $user['id'], 'ticket.resent', ['ticket_id' => $ticketId, 'holder_name' => $t['holder_name']], (int) $t['ticket_type_id'], $ticketId, $t['booking_id']);
         return $this->ticketDetail($listingId, $vendorId, $ticketId);

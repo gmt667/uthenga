@@ -411,7 +411,7 @@ $filterQs = array_filter([
   <p class="text-xs text-muted" style="text-align:center;margin-top:1rem;">Showing <?= count($txns) ?> of <?= number_format($totalCount) ?> transactions</p>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="<?= BASE_URL ?>assets/js/vendor/chart.min.js"></script>
 <script>
 (() => {
   const el = document.getElementById('txnDailyChart');

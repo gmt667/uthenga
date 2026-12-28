@@ -142,8 +142,7 @@ final class UthengaStaffService
     private function fmtDate(?string $dt): ?string
     {
         if (!$dt) return null;
-        $ts = strtotime($dt . ' UTC');
-        return $ts === false ? null : gmdate('Y-m-d H:i', $ts);
+        return uthenga_local_time($dt, 'Y-m-d H:i');
     }
 
     /* ── roles: baseline + persistence ──────────────────────────────── */
@@ -703,6 +702,10 @@ final class UthengaStaffService
         $scopeType = in_array($requestedScopeType, ['organization', 'events'], true) ? $requestedScopeType : 'organization';
         $eventIds = $this->validatedEventIds($vendorId, $input['event_ids'] ?? [], $scopeType);
 
+        $start = $this->parseDate($input['access_start_at'] ?? '');
+        $end = $this->parseDate($input['access_end_at'] ?? '');
+        if ($start && $end && $end < $start) throw UthengaTieErrors::validation(['access_end_at' => 'Access end must be after access start.']);
+
         $existingUser = $this->userIdByEmail($email);
         if ($existingUser) {
             $s = $this->db->prepare('SELECT COUNT(*) FROM tie_staff WHERE vendor_id=? AND user_id=?');
@@ -720,18 +723,69 @@ final class UthengaStaffService
         $id = $this->uuid();
         $token = $this->newToken();
         $expiry = gmdate('Y-m-d H:i:s', time() + self::INVITE_EXPIRY_DAYS * 86400);
-        $this->db->prepare('INSERT INTO tie_staff_invitations (id, vendor_id, email, first_name, last_name, role_id, scope_type, event_ids, token, status, sent_at, expires_at, created_by)
-                            VALUES (?,?,?,?,?,?,?,?,?,\'pending\',UTC_TIMESTAMP(),?,?)')
+        $this->db->prepare('INSERT INTO tie_staff_invitations (id, vendor_id, email, first_name, last_name, role_id, scope_type, event_ids, token, status, sent_at, expires_at, created_by, access_start_at, access_end_at)
+                            VALUES (?,?,?,?,?,?,?,?,?,\'pending\',UTC_TIMESTAMP(),?,?,?,?)')
             ->execute([$id, $vendorId, $email, $firstName, $lastName, $role['id'], $scopeType,
-                json_encode($eventIds), $token, $expiry, (string) ($actor['name'] ?? '')]);
+                json_encode($eventIds), $token, $expiry, (string) ($actor['name'] ?? ''), $start, $end]);
         $this->audit($vendorId, $actor, 'invited', null, null, 'staff', true, [
             'invitation_id' => $id, 'email' => $email, 'name' => trim("$firstName $lastName"),
             'role' => $role['name'], 'scope_type' => $scopeType, 'event_ids' => $eventIds,
         ]);
         return [
             'invitation_id' => $id, 'email' => $email, 'status' => 'pending',
-            'expires_at' => $expiry, 'invite_url' => BASE_URL . 'app/account/invite.php?token=' . $token,
+            'expires_at' => $expiry, 'invite_url' => self::inviteUrl($token), 'emailed' => $this->emailInvitation($vendorId, $email, $firstName, (string) $role['name'], $eventIds, $token),
         ];
+    }
+
+    private static function inviteUrl(string $token): string
+    {
+        return PUBLIC_BASE_URL . 'staff-invite.php?token=' . $token;
+    }
+
+    private function emailInvitation(string $vendorId, string $email, string $firstName, string $role, array $eventIds, string $token): bool
+    {
+        require_once __DIR__ . '/../tell.php';
+        require_once __DIR__ . '/../dashboard_shell.php';
+        $from = uthenga_vendor_business_name($vendorId);
+        $where = $eventIds ? implode(', ', array_filter(array_map(fn($id) => $this->eventTitle((string) $id, $vendorId), $eventIds))) : 'all their events';
+        return uthenga_mail_note($email, $from . ' wants you on their event team', "Hello $firstName,\n\n$from has asked you to join their team as $role, for $where.\n\nThe link works for " . self::INVITE_EXPIRY_DAYS . ' days. You need an Uthenga account with this email address.', 'staff-invite.php?token=' . $token);
+    }
+
+    /** What the person holding this link is being asked to do, or null when it no longer works. */
+    public function invitationByToken(string $token): ?array
+    {
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) return null;
+        $s = $this->db->prepare("SELECT i.*, r.name AS role_name, r.description AS role_about FROM tie_staff_invitations i JOIN tie_staff_roles r ON r.id=i.role_id
+                                 WHERE i.token=? AND i.status IN ('pending','accepted') LIMIT 1");
+        $s->execute([$token]);
+        $inv = $s->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($inv) || ($inv['status'] === 'pending' && strtotime($inv['expires_at'] . ' UTC') < time())) return null;
+        $inv['events'] = array_values(array_filter(array_map(fn($id) => $this->eventTitle((string) $id, (string) $inv['vendor_id']), json_decode((string) $inv['event_ids'], true) ?: [])));
+        return $inv;
+    }
+
+    /**
+     * Where a person may scan tickets for somebody else, by business. Only active
+     * staff whose role runs check-in, and only events inside their access dates.
+     * @return array<string,array{all:bool,listings:list<string>}>
+     */
+    public function gateDuties(string $userId): array
+    {
+        $s = $this->db->prepare("SELECT st.id, st.vendor_id, st.all_events, r.permissions FROM tie_staff st JOIN tie_staff_roles r ON r.id=st.role_id
+                                 JOIN users v ON v.id COLLATE utf8mb4_general_ci = st.vendor_id COLLATE utf8mb4_general_ci AND v.is_approved=1
+                                 WHERE st.user_id=? AND st.status='active'");
+        $s->execute([$userId]);
+        $duties = [];
+        foreach ($s->fetchAll(PDO::FETCH_ASSOC) ?: [] as $st) {
+            $perms = json_decode((string) $st['permissions'], true) ?: [];
+            if ((self::LEVEL_RANK[(string) ($perms['checkin'] ?? 'none')] ?? 0) < self::LEVEL_RANK['create']) continue;
+            $a = $this->db->prepare("SELECT e.listing_id FROM tie_staff_assignments a JOIN tie_events_events e ON e.id = a.event_id COLLATE utf8mb4_general_ci
+                                     WHERE a.staff_id=? AND a.status IN ('active','scheduled') AND e.listing_id IS NOT NULL
+                                       AND (a.access_start_at IS NULL OR a.access_start_at <= UTC_TIMESTAMP()) AND (a.access_end_at IS NULL OR a.access_end_at > UTC_TIMESTAMP())");
+            $a->execute([$st['id']]);
+            $duties[(string) $st['vendor_id']] = ['all' => (int) $st['all_events'] === 1, 'listings' => array_map('strval', $a->fetchAll(PDO::FETCH_COLUMN) ?: [])];
+        }
+        return $duties;
     }
 
     private function validatedEventIds(string $vendorId, mixed $eventIds, string $scopeType): array
@@ -762,7 +816,9 @@ final class UthengaStaffService
             ->execute([$token, $expiry, $inv['id'], $vendorId]);
         $this->audit($vendorId, $actor, 'invitation_resent', null, null, 'staff', true,
             ['invitation_id' => $inv['id'], 'email' => $inv['email']]);
-        return ['invitation_id' => $inv['id'], 'expires_at' => $expiry, 'invite_url' => BASE_URL . 'app/account/invite.php?token=' . $token];
+        $role = $this->roleById($vendorId, (string) $inv['role_id']);
+        return ['invitation_id' => $inv['id'], 'expires_at' => $expiry, 'invite_url' => self::inviteUrl($token),
+            'emailed' => $this->emailInvitation($vendorId, (string) $inv['email'], (string) $inv['first_name'], (string) $role['name'], json_decode((string) $inv['event_ids'], true) ?: [], $token)];
     }
 
     public function invitationRevoke(array $actor, array $input): array
@@ -817,14 +873,15 @@ final class UthengaStaffService
             $this->db->prepare('UPDATE tie_staff SET status=\'active\', role_id=? WHERE id=? AND vendor_id=?')
                 ->execute([$inv['role_id'], $staffId, $inv['vendor_id']]);
         }
+        $this->db->prepare('UPDATE tie_staff SET all_events=? WHERE id=?')->execute([$inv['scope_type'] === 'organization' ? 1 : 0, $staffId]);
         $eventIds = json_decode((string) $inv['event_ids'], true) ?: [];
         foreach ($eventIds as $eventId) {
             $ok = $this->db->prepare('SELECT COUNT(*) FROM tie_staff_assignments WHERE staff_id=? AND event_id=?');
             $ok->execute([$staffId, $eventId]);
             if ((int) $ok->fetchColumn() === 0) {
-                $this->db->prepare('INSERT INTO tie_staff_assignments (id, vendor_id, staff_id, event_id, role_id, status, assigned_by)
-                                    VALUES (?,?,?,?,?,\'active\',\'invitation\')')
-                    ->execute([$this->uuid(), $inv['vendor_id'], $staffId, $eventId, $inv['role_id']]);
+                $this->db->prepare('INSERT INTO tie_staff_assignments (id, vendor_id, staff_id, event_id, role_id, status, assigned_by, access_start_at, access_end_at)
+                                    VALUES (?,?,?,?,?,\'active\',\'invitation\',?,?)')
+                    ->execute([$this->uuid(), $inv['vendor_id'], $staffId, $eventId, $inv['role_id'], $inv['access_start_at'], $inv['access_end_at']]);
             }
         }
         $this->db->prepare("UPDATE tie_staff_invitations SET status='accepted', accepted_at=UTC_TIMESTAMP(), accepted_user_id=?
@@ -922,6 +979,7 @@ foreach ($rs->fetchAll(PDO::FETCH_ASSOC) ?: [] as $r) {
     {
         $scopeType = (string) ($input['scope_type'] ?? '') === 'organization' ? 'organization' : 'events';
         $eventIds = $this->validatedEventIds($vendorId, $input['event_ids'] ?? [], $scopeType);
+        if (isset($input['scope_type'])) $this->db->prepare('UPDATE tie_staff SET all_events=? WHERE id=? AND vendor_id=?')->execute([$scopeType === 'organization' ? 1 : 0, $staffId, $vendorId]);
         if (!$eventIds) return 0;
         $start = $this->parseDate($input['access_start_at'] ?? '');
         $end = $this->parseDate($input['access_end_at'] ?? '');
@@ -1107,7 +1165,8 @@ foreach ($rs->fetchAll(PDO::FETCH_ASSOC) ?: [] as $r) {
     {
         $v = trim($v);
         if ($v === '') return null;
-        $ts = strtotime($v . (preg_match('/[Zz]|[+-]\d{2}:?\d{2}$/', $v) ? '' : ' UTC'));
+        // People type Malawi time; it is stored in UTC.
+        $ts = strtotime($v . (preg_match('/T.*(?:[Zz]|[+-]\d{2}:?\d{2})$/', $v) ? '' : ' +0200'));
         return $ts === false ? null : gmdate('Y-m-d H:i:s', $ts);
     }
 

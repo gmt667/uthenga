@@ -21,3 +21,7 @@ body.dashboard-page :is(.glass-panel, .card) { height: auto !important; }
 body.dashboard-page .admin-content svg:not([width]) { max-width: 1.3em; max-height: 1.3em; }
 body.dashboard-page { background: var(--clr-surface2) !important; }
 body.dashboard-page .admin-overview__link { color: var(--clr-cyan) !important; }
+.adm-tabs { display: flex; gap: .4rem; margin-bottom: 1.25rem; } .adm-tabs a { padding: .55rem 1rem; border-radius: 8px; color: var(--clr-text); font-weight: 600; } .adm-tabs [aria-current] { background: #06283d; color: #fff; }
+.adm-ride { display: grid; grid-template-columns: 1.2fr 1fr 1.2fr; gap: 1.5rem; padding: 1.1rem !important; margin-bottom: .8rem; line-height: 1.55; } .adm-ride label, .adm-car label { display: block; font-weight: 600; margin-bottom: .5rem; } .adm-ride form { margin: 0; }
+.adm-car { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .6rem 1.2rem; padding: 1.2rem !important; align-items: end; } .adm-check { align-self: center; }
+@media (max-width: 900px) { .adm-ride { grid-template-columns: 1fr; } }

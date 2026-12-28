@@ -670,16 +670,24 @@ class UthengaAttendeesService
         $body = trim((string) ($input['body'] ?? ''));
         $ticketIds = array_slice($ticketIds, 0, 500);
 
-        $meta = $this->db->prepare('SELECT ticket_type_id, booking_id, holder_name FROM event_tickets WHERE id=? AND listing_id=? LIMIT 1');
+        if ($body === '') throw UthengaTieErrors::validation(['body' => 'Write the message first.']);
+        require_once dirname(__DIR__) . '/tell.php';
+        $eventName = (string) (dbQueryOne('SELECT title FROM listings WHERE id = ?', [$listingId])['title'] ?? 'your event');
+        $reached = []; // one message each, however many tickets they hold
+        $meta = $this->db->prepare('SELECT t.ticket_type_id, t.booking_id, t.holder_name, b.customer_id FROM event_tickets t LEFT JOIN bookings b ON b.id = t.booking_id WHERE t.id=? AND t.listing_id=? LIMIT 1');
         foreach ($ticketIds as $tid) {
             $meta->execute([(string) $tid, $listingId]);
             $row = $meta->fetch();
             if (is_array($row)) {
+                $buyer = (string) ($row['customer_id'] ?? '');
+                if ($buyer === '' || $buyer === $vendorId) continue; // sold at the gate: no account to reach
+                if (!isset($reached[$buyer]) && !uthenga_tell($buyer, 'event', $subject, $eventName . "\n\n" . mb_substr($body, 0, 2000))) continue;
+                $reached[$buyer] = true;
                 $this->audit($listingId, $user['id'], 'attendee.message_sent', [
                     'subject' => $subject, 'body' => mb_substr($body, 0, 120), 'ticket_id' => $tid, 'recipient' => $row['holder_name'],
                 ], (int) ($row['ticket_type_id'] ?? 0), (string) $tid, (string) ($row['booking_id'] ?? ''));
             }
         }
-        return ['sent' => count($ticketIds), 'channel' => 'Uthenga Notification (Messages hub fails over to Email/SMS)'];
+        return ['sent' => count($reached), 'channel' => 'Uthenga account and email'];
     }
 }

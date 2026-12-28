@@ -56,7 +56,7 @@ if ($kind === 'event') {
     $lastDay = strtotime((string) ($record['end_date'] ?? '')) ?: $start;
     $over = $lastDay !== null && date('Y-m-d', $lastDay) < date('Y-m-d');
     $programme = array_filter((array) ($meta['programme'] ?? $meta['schedule'] ?? []), 'is_array');
-    foreach (dbQuery('SELECT id, name, description, price, remaining_quantity, min_qty, max_per_customer, sale_start, (sale_start IS NOT NULL AND sale_start > NOW()) AS early, (sale_end IS NOT NULL AND sale_end < NOW()) AS late FROM ticket_types WHERE listing_id = ? AND is_active = 1 ORDER BY sort_order, id', [$id]) as $t) {
+    foreach (dbQuery('SELECT id, name, description, price, remaining_quantity, min_qty, max_per_customer, sale_start, (sale_start IS NOT NULL AND sale_start > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS early, (sale_end IS NOT NULL AND sale_end < DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS late FROM ticket_types WHERE listing_id = ? AND is_active = 1 ORDER BY sort_order, id', [$id]) as $t) {
         $left = (int) $t['remaining_quantity'];
         $tickets[] = ['id' => (int) $t['id'], 'name' => $t['name'], 'about' => (string) $t['description'], 'price' => (float) $t['price'], 'min' => max(1, (int) $t['min_qty']),
             'max' => min($left, (int) $t['max_per_customer'] ?: 20, 20),

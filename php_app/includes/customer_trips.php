@@ -5,6 +5,8 @@
  * all read from here so a booking never shows two different states.
  */
 
+require_once __DIR__ . '/ride_requests.php';
+
 /** The day a booking is for, or null when it has none. */
 function uthenga_booking_dates(array $booking, array $meta): array
 {
@@ -21,7 +23,7 @@ function uthenga_booking_dates(array $booking, array $meta): array
             return [$start, $start ? date('Y-m-d', strtotime($start . ' +' . ($days - 1) . ' days')) : null];
         })(),
         'accommodation' => [$day($details['check_in_date'] ?? $details['checkIn'] ?? null), $day($details['check_out_date'] ?? $details['checkOut'] ?? null)],
-        default => [$day($details['travel_date'] ?? null), $day($details['travel_date'] ?? null)],
+        default => [$day($details['travel_date'] ?? $details['pickup_date'] ?? $details['pickup_datetime'] ?? null), $day($details['travel_date'] ?? $details['return_date'] ?? $details['pickup_datetime'] ?? null)],
     };
 }
 
@@ -34,7 +36,7 @@ function uthenga_booking_state(array $booking, ?string $lastDay): array
     if ($status === 'cancelled') return ['key' => 'closed', 'label' => $payment === 'paid' ? 'Cancelled, refund requested' : 'Cancelled'];
     if ($payment === 'failed' || $status === 'expired') return ['key' => 'closed', 'label' => 'Not paid'];
     if ($payment !== 'paid') return ['key' => 'unpaid', 'label' => 'Waiting for payment'];
-    if ($status === 'completed' || ($lastDay !== null && $lastDay < date('Y-m-d'))) return ['key' => 'past', 'label' => 'Completed'];
+    if ($status === 'completed' || ($lastDay !== null && $lastDay < uthenga_malawi('Y-m-d'))) return ['key' => 'past', 'label' => 'Completed'];
     return ['key' => 'upcoming', 'label' => 'Confirmed'];
 }
 
@@ -66,31 +68,32 @@ function uthenga_customer_trips(string $userId): array
             $time = 'Leaves ' . uthenga_local_time($departs, 'H:i');
         }
         $state = uthenga_booking_state($b, $to ?? $from);
+        $ride = in_array(substr((string) $b['id'], 0, 3), ['AP-', 'CR-'], true) ? UthengaRides::find((string) $b['id']) : null;
+        if ($ride && $state['key'] === 'unpaid') $state['label'] = UthengaRides::state($ride, $b) === 'confirmed' ? 'Confirmed, waiting for payment' : 'We are arranging this';
         $count = max(1, (int) ($b['quantity'] ?? $details['quantity'] ?? 1));
         $unit = ['event' => ['ticket', 'tickets'], 'tour' => ['person', 'people'], 'accommodation' => ['room', 'rooms'], 'transport' => ['seat', 'seats']][$b['listing_type']] ?? ['item', 'items'];
         $trips[] = [
             'id' => (string) $b['id'], 'kind' => (string) $b['listing_type'], 'title' => (string) $b['listing_title'],
             'image' => (string) ($b['live_image'] ?: $b['listing_image']), 'place' => (string) ($b['location'] ?? ''), 'provider' => (string) ($b['vendor_name'] ?? ''),
             'from' => $from, 'to' => $to, 'time' => $time, 'state' => $state['key'], 'status' => $state['label'],
-            'quantity' => $count, 'quantity_label' => $count . ' ' . $unit[$count === 1 ? 0 : 1],
+            'quantity' => $count, 'quantity_label' => $ride ? $ride['about'] : $count . ' ' . $unit[$count === 1 ? 0 : 1],
             'option' => (string) ($details['ticket_type'] ?? ''), 'amount' => (float) $b['total_price'], 'paid' => strtolower((string) $b['payment_status']) === 'paid',
-            'booked_at' => (string) $b['created_at'], 'url' => BASE_URL . 'tickets/ticket.php?id=' . rawurlencode((string) $b['id']),
+            'booked_at' => (string) $b['created_at'], 'url' => BASE_URL . ($ride ? 'ride.php?id=' : 'tickets/ticket.php?id=') . rawurlencode((string) $b['id']),
             'listing_id' => (string) $b['listing_id'],
-            'pay_url' => $state['key'] === 'unpaid' && in_array($b['listing_type'], ['event', 'tour', 'accommodation'], true) ? BASE_URL . 'pay.php?type=' . $b['listing_type'] . '&id=' . rawurlencode((string) $b['id']) : '',
+            'pay_url' => $ride ? ($state['key'] === 'unpaid' && UthengaRides::state($ride, $b) === 'confirmed' ? BASE_URL . 'pay.php?type=' . $ride['kind'] . '&id=' . rawurlencode((string) $b['id']) : '') : ($state['key'] === 'unpaid' && in_array($b['listing_type'], ['event', 'tour', 'accommodation'], true) ? BASE_URL . 'pay.php?type=' . $b['listing_type'] . '&id=' . rawurlencode((string) $b['id']) : ''),
             'cancellable' => in_array($state['key'], ['upcoming', 'unpaid'], true) && $b['listing_type'] !== 'transport',
         ];
     }
-    if (uthenga_table_exists('tie_trips')) {
-        foreach (dbQuery('SELECT * FROM tie_trips WHERE passenger_user_id = ? ORDER BY requested_at DESC LIMIT 100', [$userId]) as $t) {
-            $when = $t['scheduled_at'] ?: $t['requested_at'];
-            $status = strtolower((string) $t['status']);
-            $key = $t['cancelled_at'] ? 'closed' : ($t['completed_at'] ? 'past' : 'upcoming');
+    if (uthenga_column_exists('ride_sharing_bookings', 'boarded_at')) {
+        foreach (dbQuery('SELECT b.*, t.pickup_location, t.destination, t.departure_datetime, t.driver_name, t.image_url, t.status AS trip_status FROM ride_sharing_bookings b INNER JOIN ride_sharing_trips t ON t.id = b.trip_id WHERE b.passenger_id = ? ORDER BY b.created_at DESC LIMIT 100', [$userId]) as $t) {
+            $day = substr((string) $t['departure_datetime'], 0, 10);
+            $key = $t['status'] === 'cancelled' ? 'closed' : ($t['boarded_at'] || $t['trip_status'] === 'completed' || strtotime((string) $t['departure_datetime']) < uthenga_malawi_now() - 21600 ? 'past' : 'upcoming');
             $trips[] = [
-                'id' => (string) $t['trip_code'], 'kind' => 'taxi', 'title' => $t['pickup_location'] . ' to ' . $t['destination_location'], 'image' => '',
-                'place' => (string) $t['vehicle_label'], 'provider' => '', 'from' => uthenga_local_time($when, 'Y-m-d'), 'to' => uthenga_local_time($when, 'Y-m-d'), 'time' => uthenga_local_time($when, 'H:i'),
-                'state' => $key, 'status' => $key === 'closed' ? 'Cancelled' : ($key === 'past' ? 'Completed' : ucfirst(str_replace('_', ' ', $status))),
-                'quantity' => 1, 'quantity_label' => 'Taxi', 'option' => '', 'amount' => (float) ($t['final_fare'] ?? $t['estimated_fare'] ?? 0), 'paid' => $t['payment_status'] === 'paid',
-                'booked_at' => (string) $t['requested_at'], 'url' => BASE_URL . 'ai.php#/trips', 'listing_id' => '', 'pay_url' => '', 'cancellable' => false,
+                'id' => (string) $t['id'], 'kind' => 'taxi', 'title' => $t['pickup_location'] . ' to ' . $t['destination'], 'image' => (string) $t['image_url'],
+                'place' => 'With ' . $t['driver_name'], 'provider' => (string) $t['driver_name'], 'from' => $day, 'to' => $day, 'time' => 'Leaves ' . substr((string) $t['departure_datetime'], 11, 5),
+                'state' => $key, 'status' => ['closed' => 'Cancelled', 'past' => 'Completed', 'upcoming' => 'Pay the driver'][$key],
+                'quantity' => (int) $t['seats_booked'], 'quantity_label' => $t['seats_booked'] . ((int) $t['seats_booked'] === 1 ? ' seat' : ' seats'), 'option' => '', 'amount' => (float) $t['total_price'], 'paid' => false,
+                'booked_at' => (string) $t['created_at'], 'url' => BASE_URL . 'mbanda/seat.php?id=' . rawurlencode((string) $t['id']), 'listing_id' => '', 'pay_url' => '', 'cancellable' => false,
             ];
         }
     }

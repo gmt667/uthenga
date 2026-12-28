@@ -28,8 +28,8 @@ try {
             'main_dashboard' => BASE_URL . 'dashboard.php',
             'customer_workspace' => BASE_URL . 'quick-travel.php',
             'vendor_workspace' => BASE_URL . 'vendor/dashboard.php',
-            'driver_workspace' => BASE_URL . 'ai.php#/driver',
-            'admin_workspace' => BASE_URL . 'ai.php#/admin',
+            'driver_workspace' => BASE_URL . 'vendor/taxi.php',
+            'admin_workspace' => BASE_URL . 'admin/dashboard.php',
         ],
         // A Maps JavaScript API key is intentionally a browser key. It is not
         // a server/provider secret and must be restricted in Google Cloud to

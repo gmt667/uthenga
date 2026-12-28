@@ -32,7 +32,7 @@ function dashboard_vendor_services(string $vendorId, string $role): array
         'accommodation' => ['Rooms and stays', 'bed', 'vendor/accommodation-control-center.php'],
         'tour' => ['Tours', 'map', 'vendor/tours-control-center.php'],
         'bus' => ['Buses', 'vehicle', 'vendor/bus-control-center.php'],
-        'transport' => ['Taxi driving', 'vehicle', 'ai.php#/driver'],
+        'transport' => ['Taxi trips', 'vehicle', 'vendor/taxi.php'],
     ];
     $active = match ($role) {
         ROLE_EVENT_ORG => ['event'], ROLE_HOTEL_MGR => ['accommodation'], ROLE_TOUR_OP => ['tour'], ROLE_TRANSPORT => ['bus', 'transport'], default => [],
@@ -56,7 +56,9 @@ function dashboard_vendor_kind(string $vendorId, string $role): string
 
 function dashboard_customer_tabs(): array
 {
-return ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders', 'profile.php' => 'Account'];
+    // Someone an organiser put on their team also gets the way to the gate.
+    $works = uthenga_table_exists('tie_staff') && dbCount("SELECT COUNT(*) FROM tie_staff WHERE user_id = ? AND status = 'active'", [(string) ($_SESSION['user_id'] ?? '')]) > 0;
+    return ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders'] + ($works ? ['gate-duty.php' => 'Gate duty'] : []) + ['profile.php' => 'Account'];
 }
 
 /** @param array{title?:string,active?:string,actions?:string} $options */
@@ -94,7 +96,7 @@ function renderDashboardChromeStart(array $options = []): void
     $links = [
         'vendor/portal.php' => [$words[0], $words[1]], 'vendor/scan-tickets.php' => [$words[3], 'shield'], 'vendor/tickets.php' => [$words[2], 'ticket'],
         'vendor/portal.php?tab=bookings' => [$words[4], 'list'], 'vendor/portal.php?tab=customers' => [$words[5], 'users'],
-        'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
+        'vendor/get-paid.php' => ['Scan to pay', 'qr'], ...(in_array($kind, ['event', 'tour'], true) ? ['vendor/promo-codes.php' => ['Promo codes', 'star']] : []), 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
     ];
     $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys($services['mine']))), [$kind]);
     $link = static function (string $href, string $label, string $icon) use ($active): string {

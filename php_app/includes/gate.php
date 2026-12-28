@@ -76,19 +76,19 @@ final class UthengaGate
     /** What a vendor can open the gate for, soonest first. */
     public static function doors(string $vendorId): array
     {
-        $today = date('Y-m-d');
+        $today = uthenga_malawi('Y-m-d');
         $doors = [];
         foreach (dbQuery("SELECT l.*, e.start_date, COALESCE(e.end_date, e.start_date) AS end_date FROM listings l LEFT JOIN tie_events_events e ON e.listing_id = l.id WHERE l.vendor_id = ? AND l.listing_type IN ('event', 'tour', 'accommodation') AND (l.is_active = 1 OR EXISTS (SELECT 1 FROM event_tickets t WHERE t.listing_id = l.id))", [$vendorId]) as $l) {
             $meta = json_decode((string) $l['meta'], true) ?: [];
             if ($l['listing_type'] === 'event') {
                 $from = (string) ($l['start_date'] ?: ($meta['date'] ?? ''));
                 $to = (string) ($l['end_date'] ?: $from);
-                if ($to !== '' && $to < date('Y-m-d', strtotime('-1 day'))) continue;
+                if ($to !== '' && $to < uthenga_malawi('Y-m-d', '-1 day')) continue;
                 $doors[] = ['id' => $l['id'], 'title' => $l['title'], 'kind' => 'event', 'when' => $from, 'open' => $from !== '' && $from <= $today && $today <= $to];
             } elseif ($l['listing_type'] === 'tour') {
                 $days = (int) ($meta['durationDays'] ?? 1);
                 foreach ((array) ($meta['datesAvailable'] ?? []) as $date) {
-                    if ($date < $today || $date > date('Y-m-d', strtotime('+30 days'))) continue;
+                    if ($date < $today || $date > uthenga_malawi('Y-m-d', '+30 days')) continue;
                     $doors[] = ['id' => $l['id'] . '@' . $date, 'title' => $l['title'], 'kind' => 'tour', 'when' => $date, 'open' => $date === $today];
                 }
             } else {
@@ -99,6 +99,10 @@ final class UthengaGate
             $day = uthenga_local_time($d['departure_at'], 'Y-m-d');
             $doors[] = ['id' => 'bus:' . $d['id'], 'title' => $d['title'] . ', ' . uthenga_local_time($d['departure_at'], 'H:i'), 'kind' => 'transport', 'when' => $day, 'open' => $day === $today];
         }
+        if (uthenga_column_exists('ride_sharing_bookings', 'boarded_at')) foreach (dbQuery("SELECT id, pickup_location, destination, departure_datetime FROM ride_sharing_trips WHERE driver_id = ? AND status IN ('open', 'full') AND departure_datetime > DATE_SUB(UTC_TIMESTAMP(), INTERVAL 4 HOUR) AND departure_datetime < DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY) LIMIT 40", [$vendorId]) as $t) {
+            $day = substr((string) $t['departure_datetime'], 0, 10);
+            $doors[] = ['id' => 'taxi:' . $t['id'], 'title' => $t['pickup_location'] . ' to ' . $t['destination'] . ', ' . substr((string) $t['departure_datetime'], 11, 5), 'kind' => 'transport', 'when' => $day, 'open' => $day === $today];
+        }
         usort($doors, static fn(array $a, array $b): int => [$b['open'], $a['when']] <=> [$a['open'], $b['when']]);
         return $doors;
     }
@@ -106,11 +110,13 @@ final class UthengaGate
     /** @return array{sold:int,in:int} */
     public static function count(string $doorId): array
     {
-        if (str_starts_with($doorId, 'bus:')) {
+        if (str_starts_with($doorId, 'taxi:')) {
+            $row = dbQueryOne("SELECT COALESCE(SUM(seats_booked), 0) AS sold, COALESCE(SUM(IF(boarded_at IS NULL, 0, seats_booked)), 0) AS used FROM ride_sharing_bookings WHERE trip_id = ? AND status <> 'cancelled'", [substr($doorId, 5)]);
+        } elseif (str_starts_with($doorId, 'bus:')) {
             $row = dbQueryOne("SELECT COUNT(*) AS sold, SUM(status = 'boarded') AS used FROM tie_bus_tickets WHERE departure_id = ? AND status <> 'cancelled'", [substr($doorId, 4)]);
         } else {
             [$listingId, $date] = array_pad(explode('@', $doorId, 2), 2, null);
-            $today = date('Y-m-d');
+            $today = uthenga_malawi('Y-m-d');
             $row = dbQueryOne(
                 "SELECT COUNT(*) AS sold, SUM(t.checked_in_at IS NOT NULL) AS used FROM event_tickets t INNER JOIN bookings b ON b.id = t.booking_id
                  WHERE t.listing_id = ? AND t.status NOT IN ('CANCELLED', 'REFUNDED') AND LOWER(b.booking_status) <> 'cancelled'
@@ -136,7 +142,20 @@ final class UthengaGate
         if (!$door) return ['ok' => false, 'title' => 'Choose what you are checking first', 'detail' => '', 'holder' => '', 'practice' => $practice, 'sold' => 0, 'in' => 0];
         if (!$door['open'] && !$practice) return $answer(false, 'Not open today', 'This is for ' . date('l j F', strtotime($door['when'])) . '. Turn on practice mode to test tickets before then.');
         $code = trim($code);
+        if (str_starts_with($doorId, 'taxi:')) {
+            require_once __DIR__ . '/shared_taxi.php';
+            try {
+                $seat = UthengaTaxi::board(substr($doorId, 5), $vendorId, $code, $practice);
+                return $answer(true, $practice ? 'Valid ticket' : 'Let them on', $seat['seats_booked'] . ((int) $seat['seats_booked'] === 1 ? ' seat' : ' seats') . '. ' . ($practice ? 'Not used up: this was practice.' : 'Collect ' . formatMWK((float) $seat['total_price']) . '.'), (string) $seat['passenger_name']);
+            } catch (PDOException $problem) { throw $problem; } catch (RuntimeException $problem) { return $answer(false, $problem->getMessage()); }
+        }
         return str_starts_with($doorId, 'bus:') ? self::scanBus($pdo, $vendorId, substr($doorId, 4), $code, $practice, $answer) : self::scanTicket($pdo, $vendorId, $door, $code, $gate, $practice, $answer);
+    }
+
+    /** The person holding the scanner: the owner, or someone they put on the gate. */
+    private static function who(string $vendorId): string
+    {
+        return (string) ($_SESSION['user_id'] ?? '') ?: $vendorId;
     }
 
     private static function scanTicket(PDO $db, string $vendorId, array $door, string $code, string $gate, bool $practice, callable $answer): array
@@ -147,7 +166,7 @@ final class UthengaGate
         $log = static function (string $decision, ?string $reason) use ($listingId, $id, $t, $gate, $vendorId, $practice): void {
             if ($practice) return;
             dbExecute("INSERT INTO checkin_scans (request_id, listing_id, ticket_id, booking_id, decision, reason_code, gate, operator_id, operator_name, source, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scan', '{}')",
-                [bin2hex(random_bytes(12)), $listingId, mb_substr($id, 0, 64), $t['booking_id'] ?? null, $decision, $reason, mb_substr($gate, 0, 40), $vendorId, (string) ($_SESSION['user_name'] ?? '')]);
+                [bin2hex(random_bytes(12)), $listingId, mb_substr($id, 0, 64), $t['booking_id'] ?? null, $decision, $reason, mb_substr($gate, 0, 40), self::who($vendorId), (string) ($_SESSION['user_name'] ?? '')]);
         };
         // A QR code has to carry the ticket's own secret, or it is a copy of a number.
         if (!$t || ($secret !== null && !hash_equals(strtolower((string) $t['qr_token']), $secret))) { $log('DENY', $t ? 'SIGNATURE_MISMATCH' : 'TICKET_NOT_FOUND'); return $answer(false, 'Not a valid ticket', $t ? 'The code does not match our records. It may be forged.' : 'We have no ticket with this code.'); }
@@ -157,7 +176,7 @@ final class UthengaGate
         if ($date !== null && ($details['tour_date'] ?? '') !== $date) { $log('DENY', 'WRONG_DATE'); return $answer(false, 'Wrong date', 'This ticket is for ' . (empty($details['tour_date']) ? 'another date' : date('l j F', strtotime($details['tour_date']))) . '.', $holder); }
         if ($door['kind'] === 'accommodation' && !$practice) {
             $in = (string) ($details['check_in_date'] ?? ''); $out = (string) ($details['check_out_date'] ?? '');
-            if ($in > date('Y-m-d') || $out <= date('Y-m-d')) { $log('DENY', 'WRONG_DATE'); return $answer(false, 'Wrong date', 'This stay is from ' . date('j F', strtotime($in)) . ' to ' . date('j F', strtotime($out)) . '.', $holder); }
+            if ($in > uthenga_malawi('Y-m-d') || $out <= uthenga_malawi('Y-m-d')) { $log('DENY', 'WRONG_DATE'); return $answer(false, 'Wrong date', 'This stay is from ' . date('j F', strtotime($in)) . ' to ' . date('j F', strtotime($out)) . '.', $holder); }
         }
         $what = trim((string) ($t['type_name'] ?? '')) ?: ['tour' => 'Tour place', 'accommodation' => 'Room'][$door['kind']] ?? 'Ticket';
         $used = static fn(array $row): string => 'Used at ' . uthenga_local_time((string) $row['checked_in_at'], 'H:i, j M') . ($row['checked_in_gate'] ? ', ' . $row['checked_in_gate'] : '') . '.';
@@ -165,7 +184,7 @@ final class UthengaGate
             if (in_array(strtoupper((string) $t['status']), ['CANCELLED', 'REFUNDED'], true) || strtolower((string) $t['booking_status']) === 'cancelled') return $answer(false, 'Cancelled ticket', '', $holder);
             return $t['checked_in_at'] ? $answer(false, 'Already used', $used($t), $holder) : $answer(true, 'Valid ticket', $what . '. Not used up: this was practice.', $holder);
         }
-        $reason = self::admit($db, $id, $vendorId, $gate);
+        $reason = self::admit($db, $id, self::who($vendorId), $gate);
         $log($reason === '' ? 'ALLOW' : 'DENY', $reason === '' ? null : $reason);
         if ($reason === '') return $answer(true, 'Let them in', $what, $holder);
         $t = dbQueryOne('SELECT checked_in_at, checked_in_gate FROM event_tickets WHERE id = ?', [$id]);

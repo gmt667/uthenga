@@ -44,7 +44,7 @@ if ($token !== '') {
         try {
             $payable = UthengaPaymentEngine::resolvePayable($customerId, $type, $orderId);
             $booking = $type === 'shop' ? null : dbQueryOne('SELECT b.listing_title, l.vendor_name FROM bookings b LEFT JOIN listings l ON l.id = b.listing_id WHERE b.id = ?', [$orderId]);
-            $bill = ['payee' => $booking ? (string) $booking['vendor_name'] : 'Uthenga Shop', 'for' => $booking ? (string) $booking['listing_title'] : 'Order ' . $orderId, 'amount' => $payable['amount'], 'service' => $type, 'id' => $orderId];
+            $bill = ['payee' => $booking ? ((string) $booking['vendor_name'] ?: 'Uthenga') : 'Uthenga Shop', 'for' => $booking ? (string) $booking['listing_title'] : 'Order ' . $orderId, 'amount' => $payable['amount'], 'service' => $type, 'id' => $orderId];
         } catch (UthengaPaymentRejected $error) { $problem = $error->getMessage(); }
     }
 } else {

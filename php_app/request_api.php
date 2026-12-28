@@ -181,7 +181,7 @@ try {
                 $ticketTypeId = (int) (dbQueryOne('SELECT id FROM ticket_types WHERE listing_id = ? AND is_active = 1 AND UPPER(name) = UPPER(?) LIMIT 1', [$listingId, $ticketType])['id'] ?? 0);
             }
             if ($ticketTypeId > 0 && $listingType === 'event') {
-                $ticketRule = dbQueryOne('SELECT name, max_per_customer, min_qty, sale_start, sale_end, (sale_start IS NOT NULL AND sale_start > NOW()) AS too_early, (sale_end IS NOT NULL AND sale_end < NOW()) AS too_late FROM ticket_types WHERE id = ? AND listing_id = ? AND is_active = 1', [$ticketTypeId, $listingId]);
+                $ticketRule = dbQueryOne('SELECT name, max_per_customer, min_qty, sale_start, sale_end, (sale_start IS NOT NULL AND sale_start > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS too_early, (sale_end IS NOT NULL AND sale_end < DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS too_late FROM ticket_types WHERE id = ? AND listing_id = ? AND is_active = 1', [$ticketTypeId, $listingId]);
                 $problem = '';
                 if (!$ticketRule) $problem = 'That ticket is no longer on sale.';
                 elseif ($ticketRule['too_early']) $problem = 'Sales for this ticket have not opened yet.';
@@ -264,7 +264,11 @@ try {
                 }
             }
 
-            if ($unitPrice <= 0) {
+            // An organiser may give tickets away; nothing else is ever free by accident.
+            $freeTicket = $listingType === 'event' && $ticketTypeId > 0 && isset($ticketRow['price']) && (float) $ticketRow['price'] === 0.0;
+            if ($freeTicket) $unitPrice = 0.0;
+            if ($freeTicket && $qty > 10) { echo json_encode(['success' => false, 'message' => 'You can take up to 10 free tickets.']); break; }
+            if ($unitPrice <= 0 && !$freeTicket) {
                 echo json_encode(['success' => false, 'message' => 'Unable to determine booking price.']);
                 break;
             }
@@ -276,21 +280,14 @@ try {
 
             // Apply coupon discount
             $discount = 0;
-            if ($couponCode) {
-                $coupon = dbQueryOne('SELECT * FROM coupons WHERE code = ? AND is_active = 1 AND expiry_date >= CURDATE()', [$couponCode]);
-                if (!$coupon || ($coupon['min_spend'] !== null && $grossTotal < (float) $coupon['min_spend'])) {
-                    echo json_encode(['success' => false, 'message' => $coupon
-                        ? 'This coupon needs a minimum spend of ' . formatMWK((float) $coupon['min_spend']) . '.'
-                        : 'This coupon is not valid or has expired.']);
+            $promo = null;
+            if ($couponCode !== '') {
+                require_once __DIR__ . '/includes/promo.php';
+                try { $promo = UthengaPromo::price($couponCode, $listing, $grossTotal); } catch (RuntimeException $problem) {
+                    echo json_encode(['success' => false, 'message' => $problem->getMessage()]);
                     break;
                 }
-                if ($coupon) {
-                    if ($coupon['discount_type'] === 'percentage') {
-                        $discount = ($grossTotal * $coupon['value']) / 100;
-                    } else {
-                        $discount = (float)$coupon['value'];
-                    }
-                }
+                $discount = $promo['discount'];
             }
 
             $netAmount = max(0, round($grossTotal - $discount, 2));
@@ -298,7 +295,7 @@ try {
             $commission = (float)($split['commission_amount'] ?? 0);
             $serviceFee = (float)($split['service_fee'] ?? 0);
             $vendorNet = (float)($split['vendor_net_amount'] ?? 0);
-            $totalPrice = (float)($split['customer_total'] ?? $netAmount);
+            $totalPrice = $netAmount > 0 ? (float)($split['customer_total'] ?? $netAmount) : 0.0;
             $bookingRef   = 'BKG-' . strtoupper(bin2hex(random_bytes(3)));
             $txnRef       = 'TXN-' . strtoupper(bin2hex(random_bytes(4)));
             $receiptNum   = 'REC-CT-' . rand(1000000, 9999999);
@@ -320,6 +317,13 @@ try {
             }
 
             $pdo->beginTransaction();
+            if (!empty($promo['own'])) {
+                try { UthengaPromo::claim($promo['code'], (string) $listing['vendor_id']); } catch (RuntimeException $problem) {
+                    $pdo->rollBack();
+                    echo json_encode(['success' => false, 'message' => $problem->getMessage()]);
+                    break;
+                }
+            }
 
             // ── Inventory Decrement (atomic — prevents overselling) ─────────────
             if ($listingType === 'event') {
@@ -604,8 +608,17 @@ try {
                 logAction('Authorized Payment', "Paid " . formatMWK($totalPrice) . " via $gatewayLabel for {$listing['title']}. Ref: $bookingRef");
             }
 
+            if ($promo) dbExecute('UPDATE bookings SET promo_code = ?, discount_amount = ? WHERE id = ?', [$promo['code'], $discount, $bookingInsertId]);
+            $nothingToPay = $isPaymentEnginePending && $totalPrice <= 0 && in_array($listingType, ['event', 'tour'], true);
+            if ($nothingToPay) dbExecute("UPDATE bookings SET payment_status = 'Paid', booking_status = 'confirmed', confirmed_at = NOW() WHERE id = ?", [$bookingInsertId]);
+
             // Commit before answering: the client starts payment on this response.
             $pdo->commit();
+            if ($nothingToPay) {
+                require_once __DIR__ . '/includes/tie/bootstrap.php';
+                try { UthengaTicketsService::issueOnCommit($pdo, (string) $bookingInsertId); } catch (Throwable $error) { error_log('[Booking] ' . $error->getMessage()); }
+                $isPaymentEnginePending = false;
+            }
             uthenga_cache_invalidate();
             echo json_encode([
                 'success' => true,
@@ -892,28 +905,6 @@ try {
             echo json_encode(['success' => true, 'message' => 'Coupon code deleted successfully.']);
             break;
 
-        // ── Validate Coupon ───────────────────────────────────────────────────
-        case 'validate_coupon':
-            $code  = strtoupper(trim($_POST['code'] ?? ''));
-            $spend = (float)($_POST['spend'] ?? 0);
-            $coupon = dbQueryOne('SELECT * FROM coupons WHERE code = ? AND is_active = 1 AND expiry_date >= CURDATE()', [$code]);
-            if (!$coupon) {
-                echo json_encode(['valid' => false, 'message' => 'Coupon not found or expired.']);
-                break;
-            }
-            if ($coupon['min_spend'] && $spend < $coupon['min_spend']) {
-                echo json_encode(['valid' => false, 'message' => 'Minimum spend of ' . formatMWK($coupon['min_spend']) . ' required.']);
-                break;
-            }
-            $discount = $coupon['discount_type'] === 'percentage'
-                ? ($spend * $coupon['value']) / 100
-                : (float)$coupon['value'];
-            echo json_encode([
-                'valid'       => true,
-                'discount'    => $discount,
-                'description' => ($coupon['discount_type'] === 'percentage' ? $coupon['value'] . '% off' : formatMWK($coupon['value']) . ' off') . " ({$coupon['code']})"
-            ]);
-            break;
 
         // ── Reply Support Ticket ──────────────────────────────────────────────
         case 'reply_ticket':

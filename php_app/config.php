@@ -48,7 +48,8 @@ if (!function_exists('uthenga_load_env_file')) {
                 continue;
             }
 
-            $hashPos = strpos($value, ' #');
+            // A # inside quotes is part of the value, as in a password.
+            $hashPos = $value !== '' && ($value[0] === '"' || $value[0] === "'") && substr($value, -1) === $value[0] ? false : strpos($value, ' #');
             if ($hashPos !== false) {
                 $value = trim(substr($value, 0, $hashPos));
             }
@@ -324,12 +325,15 @@ function uthenga_enforce_site_boundary(): void {
         exit('Not found.');
     }
     // Endpoints the admin screens themselves use.
-    $shared = ['request_api.php', 'logout.php', 'change_password.php', 'auth/2fa-verify.php', '404.php', 'api/gate_api.php', 'api/notifications.php'];
+    $shared = ['request_api.php', 'logout.php', 'change_password.php', 'reset_password.php', 'auth/2fa-verify.php', '404.php', 'api/gate_api.php', 'api/notifications.php'];
     if ($isAdminPage || in_array($page, $shared, true)) return;
     header('Location: ' . BASE_URL . 'admin/login.php', true, 302);
     exit;
 }
 uthenga_enforce_site_boundary();
+
+// Everything is stored and compared in UTC, whatever the server's own clock is set to.
+date_default_timezone_set('UTC');
 
 // Error reporting
 error_reporting(E_ALL);
@@ -504,6 +508,14 @@ function uthenga_demo_content_enabled(): bool {
     return APP_ENV === 'development'
         && in_array(strtolower((string) uthenga_env('UTHENGA_DEMO_CONTENT', 'false')), ['1', 'true', 'yes', 'on'], true);
 }
+
+/** Malawi's own clock and calendar, for anything a person typed as a local time: "today", when a taxi leaves, when sales open. */
+function uthenga_malawi(string $format, string $when = 'now'): string {
+    return (new DateTimeImmutable($when, new DateTimeZone('Africa/Blantyre')))->format($format);
+}
+
+/** Malawi's clock as a number that compares with strtotime() of a stored local time. */
+function uthenga_malawi_now(): int { return (int) strtotime(uthenga_malawi('Y-m-d H:i:s')); }
 
 /** Format a UTC timestamp in Malawi time, which is what travellers read on a ticket. */
 function uthenga_local_time(string $utc, string $format): string {

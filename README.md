@@ -19,7 +19,7 @@ email before they can sign in. A business is then approved by an administrator.
 
 ## Set up
 
-Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MySQL 8 or MariaDB 10.6 or newer.
+Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MariaDB 10.6 or newer (the updates use MariaDB-only commands).
 
 1. Copy `php_app/.env.example` to `php_app/.env` and fill it in.
 2. Run `php php_app/run_migrations.php`. It is safe to run again after every update.
@@ -30,7 +30,9 @@ Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MySQL 8 or MariaDB 10.6 
 5. Set `UTHENGA_SMTP_*`. Without a mail server nobody receives a sign-up code.
 6. Set `UTHENGA_TICKET_SIGNATURE_SECRET` once and keep it. Changing it breaks tickets already sold.
 
-`setup.sql` creates starter administrator accounts. Change their passwords before going live.
+Set `UTHENGA_SUPER_ADMIN_EMAIL`, `UTHENGA_SUPER_ADMIN_PASSWORD`, `UTHENGA_ADMIN_EMAIL` and `UTHENGA_ADMIN_PASSWORD` in
+`.env`. The super admin and admin sign in with exactly those, and no page can change them. Once they are set,
+the starter administrator accounts from `setup.sql` stop working.
 
 ## Payments are off
 
@@ -52,8 +54,14 @@ Samples can be booked only when `UTHENGA_ENV=development`.
   lets each ticket in once, and never admits more than were sold.
 - **Scan to pay**: `includes/scan_to_pay.php` makes the codes, `pay.php` is where they lead.
 - **Rooms**: `includes/stay_setup.php` gives each room its nightly price and stock, so it can be booked.
-- **Ask Amai**: the React app in `frontend/`. After changing it, run `npm run build` with
-  `VITE_BASE=./` and copy `frontend/dist/` over `php_app/frontend/`.
+- **Ask Amai**: `includes/amai.php` reads the question, searches what is on sale and answers with it.
+  A Gemini key in `.env` only improves the wording. `trip-planner.php` adds up a whole trip.
+- **Shared taxis**: `includes/shared_taxi.php`. Drivers work from `vendor/taxi.php`, passengers from `mbanda/`.
+- **Helpers on the gate**: an organiser invites someone (`staff-invite.php`), who then scans from `gate-duty.php`,
+  only for the events they were given.
+- **Staff passwords**: set the `UTHENGA_SUPER_ADMIN_*` and `UTHENGA_ADMIN_*` lines in `.env`.
+- **Time**: everything is stored in UTC and shown in Malawi time, with the helpers in `config.php`.
+- **`frontend/`**: the earlier React app, kept for reference. The site no longer uses it; `ai.php` forwards its old links.
 
 ## Tests
 

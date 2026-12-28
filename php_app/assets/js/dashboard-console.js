@@ -203,7 +203,6 @@ window.DashboardConsole = (function () {
     var insights = d.insights || [];
 
     var h = new Date().getHours();
-    var emoji = h < 12 ? '☀️' : h < 17 ? '👋' : '🌙';
 
     var name = window.__eccUserName || '';
 
@@ -215,7 +214,7 @@ window.DashboardConsole = (function () {
           /* Header */
           '<div class="dsh-header">' +
             '<div class="dsh-header-left">' +
-              '<h1 class="dsh-greeting">' + greeting() + ', <span class="dsh-greeting-name">' + esc(name) + '</span> ' + emoji + '</h1>' +
+              '<h1 class="dsh-greeting">' + greeting() + ', <span class="dsh-greeting-name">' + esc(name) + '</span></h1>' +
               '<p class="dsh-subtitle">Here\'s what\'s happening with your events today.</p>' +
             '</div>' +
           '</div>' +

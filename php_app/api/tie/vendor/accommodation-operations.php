@@ -12,6 +12,6 @@ echo json_encode([
         'message' => 'Accommodation operations API v1 has been retired. Refresh the enterprise accommodation workspace.',
     ],
     'replacement' => BASE_URL . 'api/tie/vendor/accommodation/',
-    'workspace' => BASE_URL . 'ai.php#/accommodation',
+    'workspace' => BASE_URL . 'vendor/accommodation-control-center.php',
 ], JSON_UNESCAPED_SLASHES);
 exit;

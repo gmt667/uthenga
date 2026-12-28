@@ -607,8 +607,6 @@ const observer = new IntersectionObserver((entries) => {
 document.querySelectorAll('.card, .stat-card').forEach(el => observer.observe(el));
 
 
-console.log('%cUthenga Marketplace', 'color:#f59e0b;font-size:1.5rem;font-weight:bold;');
-console.log('%cMalawi\'s Premier Marketplace Platform', 'color:#7c7c9a;font-size:0.9rem;');
 
 // Theme Persistence
 (function () {

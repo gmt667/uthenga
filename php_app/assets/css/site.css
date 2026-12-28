@@ -61,7 +61,8 @@ html[data-theme="dark"] {
   --clr-cyan2: #7cc8fb;
 }
 
-body { background: var(--clr-page-bg); font-family: var(--font-main); font-size: 1rem; line-height: 1.55; }
+body { margin: 0; background: var(--clr-page-bg); font-family: var(--font-main); font-size: 1rem; line-height: 1.55; }
+button, input, select, textarea { font-family: inherit; }
 body.navbar-no-hero, body.navbar-has-hero { padding-top: 0; }
 h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -.02em; line-height: 1.12; text-wrap: balance; }
 h1 { font-weight: 700; }
@@ -182,6 +183,7 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-field--small { flex: 0 0 104px; }
 .ut-field span { display: block; font-size: .9rem; color: #2c4c60; }
 .ut-field input, .ut-field select { width: 100%; padding: .25rem 0; border: 0; background: transparent; color: var(--ut-ink); font: 650 1.12rem var(--font-main); color-scheme: light; }
+.ut-field :is(input, select) { padding-inline: 0 !important; }
 .ut-field input::placeholder { color: #7b93a4; font-weight: 500; }
 .ut-field :is(input, select):focus { outline: 0; box-shadow: 0 2px 0 var(--ut-red); }
 .ut-ticket__stub { position: relative; flex: none; padding: 0 clamp(1.5rem, 3vw, 2.6rem); border: 0; border-radius: 0 12px 12px 0; background: var(--ut-red); color: #fff; font: 700 1.15rem var(--font-display); cursor: pointer; -webkit-mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top/100% 51% no-repeat, radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom/100% 51% no-repeat; mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top/100% 51% no-repeat, radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom/100% 51% no-repeat; }
@@ -255,3 +257,12 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 @media (max-width: 860px) { .ut-ask { grid-template-columns: minmax(0, 1fr); gap: 0; } .ut-stub { position: static; } }
 
 .ut-lead p { color: #06283d !important; max-width: 60ch; }
+.ut-auth--staff { min-height: 100vh; background: var(--ut-ink, #06283d); } .ut-auth--staff .ut-auth__card > :is(a, div, span, img):first-child { display: block; margin-bottom: 1.25rem; }
+.ut-code { font-size: 1.4rem; letter-spacing: .15em; } .ut-auth__card > .btn { width: 100%; justify-content: center; }
+.ut-facts { margin: 0 0 1.25rem; } .ut-facts div { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--clr-border); } .ut-facts dd { margin: 0; font-weight: 600; text-align: right; }
+.tx-page { padding-block: 2rem 5rem; } .tx-page h1 { font-size: clamp(2rem, 5vw, 3.2rem); margin: .25rem 0 .5rem; } .tx-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 2.5rem; align-items: start; } .tx-when { font-size: 1.15rem; margin: 0 0 1.25rem; } .tx-photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; margin-bottom: 1.25rem; }
+.tx-book { background: var(--clr-surface2); border-radius: 14px; padding: 1.5rem; } .tx-book form { display: grid; gap: .5rem; } .tx-book .btn { width: 100%; justify-content: center; margin-top: .5rem; } .tx-fare { margin: 0; } .tx-fare b { font: 750 2rem/1.1 var(--font-display); } .tx-pay { margin: .9rem 0 0; color: var(--clr-text-soft); }
+@media (max-width: 820px) { .tx-grid { grid-template-columns: 1fr; } }
+
+/* Hidden labels in a wide table must not widen the page itself. */
+th, td { position: relative; }

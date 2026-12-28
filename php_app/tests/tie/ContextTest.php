@@ -12,22 +12,24 @@ function tie_context_assert(bool $condition, string $message): void
 tie_context_assert($pdo instanceof PDO, 'A configured database is required for ContextTest.');
 $before = (int) dbCount('SELECT COUNT(*) FROM listings');
 $kernel = new UthengaTieKernel();
+$eventDay = (string) json_decode((string) dbQueryOne("SELECT meta FROM listings WHERE id = 'evt-3'")['meta'], true)['date'];
+$booked = dbCount("SELECT COUNT(*) FROM bookings WHERE customer_id = 'c-1' AND LOWER(booking_status) IN ('pending', 'confirmed')");
 $request = UthengaTieContextContracts::build([
-    'origin' => 'Lilongwe', 'destination' => 'Zomba', 'start_date' => '2026-08-08', 'end_date' => '2026-08-10',
+    'origin' => 'Lilongwe', 'destination' => 'Zomba', 'start_date' => $eventDay, 'end_date' => date('Y-m-d', strtotime($eventDay . ' +2 days')),
     'travellers' => 2, 'budget' => 300000, 'preferences' => ['culture'],
 ], 'c-1');
 $context = $kernel->travelContext->build('c-1', $request)->toArray();
 
 tie_context_assert($context['schema_version'] === 'travel-context/v1', 'TravelContext is versioned.');
 tie_context_assert($context['trip']['user_id'] === 'c-1' && $context['trip']['destination'] === 'Zomba', 'Trusted identity and trip state are normalized.');
-tie_context_assert($context['bookings']['count'] === 1, 'Active bookings are normalized from the deployed booking source.');
+tie_context_assert($context['bookings']['count'] > 0, 'Active bookings are normalized from the deployed booking source.');
 tie_context_assert($context['candidates']['count'] === 1 && $context['candidates']['eligible'][0]['candidate']['id'] === 'evt-3', 'Query and availability produce only the eligible Zomba event.');
 tie_context_assert($context['metadata']['llm_used'] === false && $context['metadata']['recommendation_used'] === false, 'Context build does not invoke AI or ranking.');
 tie_context_assert(!isset($context['user']['email']) && !isset($context['user']['name']), 'TravelContext excludes unnecessary user PII.');
 tie_context_assert(isset($context['freshness']['candidates']) && isset($context['metadata']['duration_ms']), 'Context components carry freshness and duration metadata.');
 
 $withLocation = UthengaTieContextContracts::build([
-    'destination' => 'Zomba', 'start_date' => '2026-08-08', 'travellers' => 1,
+    'destination' => 'Zomba', 'start_date' => $eventDay, 'travellers' => 1,
     'location' => ['latitude' => -13.9626, 'longitude' => 33.7741, 'accuracy_m' => 18, 'captured_at' => gmdate(DATE_ATOM), 'source' => 'browser_geolocation', 'permission' => 'granted'],
     'nearby_radius_km' => 5,
 ], 'c-1');

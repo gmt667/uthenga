@@ -1,4 +1,6 @@
-# Uthenga React frontend
+# Uthenga React frontend (retired)
+
+The website does not use this any more. Its screens are PHP pages now. Kept for reference.
 
 This is the incremental React/Vite/Tailwind presentation layer. PHP remains
 the authority for the session cookie, CSRF, marketplace data, inventory,

@@ -1,31 +1,11 @@
 <?php
-require_once __DIR__ . '/config.php';
-
-$pageTitle = 'Terms & Conditions';
-$activeNav = '';
+require_once __DIR__ . '/includes/info_page.php';
+uthenga_info_start('Terms');
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="base-url" content="<?= BASE_URL ?>">
-  <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-</head>
-<body>
-<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
-<section class="section">
-  <div class="container" style="max-width:900px;">
-    <h1>Terms & Conditions</h1>
-    <div class="glass-panel" style="padding:1.5rem;margin-top:1.5rem;">
-      <p class="text-sm">Users must provide accurate account details and follow platform rules.</p>
-      <p class="text-sm">Bookings and vendor approvals may be reviewed for security and compliance.</p>
-      <p class="text-sm">We may suspend accounts that violate platform rules or abuse the service.</p>
-      <p class="text-sm">By using Uthenga, you agree to the platform policies and booking requirements.</p>
-    </div>
-  </div>
-</section>
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
-</body>
-</html>
+<div class="in-text">
+  <h2>Your account</h2><p>Give us correct details and follow the rules of the site. We may suspend an account that breaks them or abuses the service.</p>
+  <h2>Bookings and businesses</h2><p>We may review bookings, and the approval of any business, for security and to meet the law.</p>
+  <h2>Agreeing to this</h2><p>By using Uthenga you agree to these terms and to the conditions shown when you book.</p>
+  <h2>Questions</h2><p>Write to <a href="mailto:<?= e(SUPPORT_EMAIL) ?>"><?= e(SUPPORT_EMAIL) ?></a>.</p>
+</div>
+<?php uthenga_info_end();

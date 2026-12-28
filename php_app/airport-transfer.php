@@ -126,7 +126,7 @@ require __DIR__ . '/includes/header.php';
 ?>
 <section class="ut-lead"><div class="ut-wrap"><h1>A driver waiting when you land</h1><p>One price for the whole car, agreed before you fly.</p></div></section>
 <div class="ut-wrap">
-  <?php if ($successMsg !== ''): ?><div class="ut-notice" role="status"><strong>We have your request, <?= e($bookingCode) ?>.</strong> You have not paid yet. We will confirm your driver first. <a href="<?= BASE_URL ?>dashboard.php">See it in my tickets</a></div>
+  <?php if ($successMsg !== ''): ?><div class="ut-notice" role="status"><strong>We have your request, <?= e($bookingCode) ?>.</strong> You have not paid yet. We will confirm your driver first. <a href="<?= BASE_URL ?>ride.php?id=<?= e(rawurlencode((string) $bookingId)) ?>">Follow this request</a></div>
   <?php elseif ($errorMsg !== ''): ?><div class="ut-notice is-bad" role="alert"><?= e($errorMsg) ?></div><?php endif; ?>
   <div class="ut-ask"><form method="post" action="airport-transfer.php">
     <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">

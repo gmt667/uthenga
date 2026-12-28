@@ -1,201 +1,41 @@
 <?php
-/**
- * Uthenga — Contact Us Page
- */
-require_once __DIR__ . '/config.php';
-require_once __DIR__ . '/db.php';
-
-$pageTitle = 'Contact Us';
-$activeNav = '';
-
-$successMsg = '';
-$errorMsg   = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_message'])) {
-    if (!validateCsrf()) {
-        $errorMsg = 'Security validation failed. Please refresh and try again.';
-    } else {
-        $name    = trim($_POST['name'] ?? '');
-        $email   = trim($_POST['email'] ?? '');
-        $message = trim($_POST['message'] ?? '');
-        $subject = trim($_POST['subject'] ?? 'General Inquiry');
-        
-        if (empty($name) || empty($email) || empty($message)) {
-            $errorMsg = 'Please fill in all required fields.';
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $errorMsg = 'Please enter a valid email address.';
-        } else {
-            // Save to support tickets or simulate mailing
-            $ticketId = 'MSG-' . strtoupper(bin2hex(random_bytes(4)));
-            
-            // If logged in, associate with user_id
-            $userId = $_SESSION['user_id'] ?? null;
-            $userName = $_SESSION['user_name'] ?? $name;
-            
-            try {
-                // We can insert this contact message as a technical support ticket in support_tickets table
-                // so the admin can review it! This is very clever and makes the platform fully integrated!
-                dbExecute(
-                    'INSERT INTO support_tickets (id, customer_id, customer_name, customer_email, subject, message, category, status) VALUES (?,?,?,?,?,?,?,?)',
-                    [$ticketId, $userId, $userName, $email, "[Contact Form] " . $subject, "From: $name ($email)\n\n" . $message, 'Technical', 'open']
-                );
-                $successMsg = 'Thank you! Your message has been sent. Reference ID: #' . $ticketId . '. We will contact you soon.';
-            } catch (Exception $e) {
-                error_log('[Contact] ' . $e->getMessage());
-                $errorMsg = 'Your message was not sent. Please try again, or call us on the number below.';
-            }
-        }
-    }
+/** Contact form. A message becomes a request our team sees next to all the others. */
+require_once __DIR__ . '/includes/info_page.php';
+$sent = $error = '';
+$in = ['name' => (string) ($_SESSION['user_name'] ?? ''), 'email' => (string) ($_SESSION['user_email'] ?? ''), 'subject' => ($_GET['about'] ?? '') === 'work' ? 'Working at Uthenga' : '', 'message' => ''];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    foreach (['name' => 100, 'email' => 180, 'subject' => 150, 'message' => 4000] as $k => $max) $in[$k] = mb_substr(trim(is_string($_POST[$k] ?? null) ? $_POST[$k] : ''), 0, $max);
+    $lately = array_filter((array) ($_SESSION['contact_sent'] ?? []), static fn($at): bool => $at > time() - 3600);
+    if (!validateCsrf()) $error = 'This page has been open a while. Please send it again.';
+    elseif ($in['name'] === '' || $in['subject'] === '' || $in['message'] === '') $error = 'Fill in your name, the subject and your message.';
+    elseif (!filter_var($in['email'], FILTER_VALIDATE_EMAIL)) $error = 'Check your email address, so we can answer.';
+    elseif (count($lately) >= 5) $error = 'You have sent several messages this hour. Please call us, or write again later.';
+    else try {
+        $id = 'MSG-' . strtoupper(bin2hex(random_bytes(4)));
+        dbExecute("INSERT INTO support_tickets (id, customer_id, customer_name, customer_email, subject, message, category, status) VALUES (?, ?, ?, ?, ?, ?, 'Technical', 'open')",
+            [$id, $_SESSION['user_id'] ?? null, $in['name'], $in['email'], '[Contact Form] ' . $in['subject'], "From: {$in['name']} ({$in['email']})\n\n" . $in['message']]);
+        $_SESSION['contact_sent'] = [...$lately, time()];
+        $sent = 'Your message is with us. We will answer by email. Your reference is ' . $id . '.';
+        $in['subject'] = $in['message'] = '';
+    } catch (Throwable $problem) { error_log('[Contact] ' . $problem->getMessage()); $error = 'Your message was not sent. Please try again, or call us.'; }
 }
+$call = static fn(string $n): string => '<a href="tel:' . e(preg_replace('/\(0\)|[^+\d]/', '', $n)) . '">' . e($n) . '</a>';
+uthenga_info_start('Talk to us');
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Contact Uthenga support, sales or vendor relations team. We are here to help you.">
-  <meta name="base-url" content="<?= BASE_URL ?>">
-  <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-  <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-  <style>
-    .contact-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 3rem;
-      margin-top: 3rem;
-      margin-bottom: 4rem;
-    }
-    .info-card {
-      background: var(--clr-surface);
-      border: 1px solid var(--clr-border);
-      border-radius: var(--radius-lg);
-      padding: 2rem;
-      margin-bottom: 1.5rem;
-    }
-    .info-item {
-      display: flex;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-    }
-    .info-icon {
-      font-size: 1.5rem;
-      color: var(--clr-accent);
-    }
-    .info-text h4 {
-      font-size: 1rem;
-      margin-bottom: 0.25rem;
-      color: var(--clr-text);
-    }
-    .info-text p {
-      font-size: 0.875rem;
-      color: var(--clr-text-soft);
-    }
-    @media (max-width: 768px) {
-      .contact-grid { grid-template-columns: 1fr; gap: 2rem; }
-    }
-  </style>
-</head>
-<body>
-<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
-
-<div class="container" style="padding-top: 3rem;">
-  
-  <!-- Breadcrumb -->
-  <nav style="font-size:0.8rem;color:var(--clr-text-muted);margin-bottom:1.5rem;">
-    <a href="<?= BASE_URL ?>index.php">Explore</a>
-    <span style="margin:0 0.4rem;">&gt;</span>
-    <span style="color:var(--clr-text-soft);">Contact Us</span>
-  </nav>
-
-  <div class="page-header">
-    <div>
-      <h1 class="page-title">Contact Our Team</h1>
-      <p class="text-muted">Have questions? We'd love to hear from you. Send us a message.</p>
-    </div>
-  </div>
-
-  <div class="contact-grid">
-    <!-- Left: Contact Form -->
-    <div class="glass-panel" style="padding: 2.5rem;">
-      <h2 style="font-size: 1.3rem; margin-bottom: 1.5rem;">Send a Message</h2>
-      
-      <?php if ($errorMsg): ?>
-        <div class="alert alert-error">- <?= e($errorMsg) ?></div>
-      <?php endif; ?>
-      <?php if ($successMsg): ?>
-        <div class="alert alert-success">+ <?= e($successMsg) ?></div>
-      <?php endif; ?>
-
-      <form method="POST" action="contact.php" id="contact-form">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-        <input type="hidden" name="send_message" value="1">
-
-        <div class="form-group">
-          <label class="form-label" for="contact-name">Your Name</label>
-          <input type="text" id="contact-name" name="name" class="form-control" placeholder="Desire Brown" value="<?= e($_SESSION['user_name'] ?? '') ?>" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="contact-email">Email Address</label>
-          <input type="email" id="contact-email" name="email" class="form-control" placeholder="you@example.com" value="<?= e($_SESSION['user_email'] ?? '') ?>" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="contact-subject">Subject</label>
-          <input type="text" id="contact-subject" name="subject" class="form-control" placeholder="Booking query, partnership, etc." required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="contact-msg">Message</label>
-          <textarea id="contact-msg" name="message" class="form-control" rows="5" placeholder="Write your message here..." required style="resize:vertical;"></textarea>
-        </div>
-
-        <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Send Message</button>
-      </form>
-    </div>
-
-    <!-- Right: Information & FAQ -->
-    <div>
-      <div class="info-card">
-        <h2 style="font-size: 1.3rem; margin-bottom: 1.5rem;">Corporate Headquarters</h2>
-        
-        <div class="info-item">
-          <div class="info-icon">•</div>
-          <div class="info-text">
-            <h4>Location</h4>
-            <p>Uthenga Building, Area 3, Lilongwe, Malawi</p>
-          </div>
-        </div>
-
-        <div class="info-item">
-          <div class="info-icon">•</div>
-          <div class="info-text">
-            <h4>Email Support</h4>
-            <p><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></p>
-          </div>
-        </div>
-
-        <div class="info-item">
-          <div class="info-icon">•</div>
-          <div class="info-text">
-            <h4>Phone Support</h4>
-            <p><a href="tel:<?= e(SUPPORT_CONTACT['phone']) ?>"><?= e(SUPPORT_CONTACT['phone']) ?></a> / <a href="tel:<?= e(SUPPORT_CONTACT['phone_alt']) ?>"><?= e(SUPPORT_CONTACT['phone_alt']) ?></a></p>
-          </div>
-        </div>
-      </div>
-
-      <div class="info-card" style="background: rgba(245,158,11,0.02); border-color: rgba(245,158,11,0.15);">
-        <h4 style="color: var(--clr-accent); margin-bottom: 0.5rem;">Vendor Partnerships</h4>
-        <p class="text-sm">Are you an event organizer, hotel manager, tour operator, or transport provider in Malawi? Apply for a vendor account to start selling tickets or reservations today.</p>
-        <a href="<?= BASE_URL ?>vendor/register.php" class="btn btn-secondary btn-sm" style="margin-top: 1rem;">Join as a Vendor</a>
-      </div>
-    </div>
-  </div>
-
+<div class="in-two">
+  <form method="post" class="in-form">
+    <?php if ($sent): ?><div class="alert alert-success" role="status"><?= e($sent) ?></div><?php elseif ($error): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
+    <div><label class="form-label" for="c-name">Your name</label><input class="form-control" id="c-name" name="name" maxlength="100" autocomplete="name" value="<?= e($in['name']) ?>" required></div>
+    <div><label class="form-label" for="c-email">Email</label><input class="form-control" id="c-email" type="email" name="email" maxlength="180" autocomplete="email" value="<?= e($in['email']) ?>" required></div>
+    <div><label class="form-label" for="c-subject">What is it about?</label><input class="form-control" id="c-subject" name="subject" maxlength="150" value="<?= e($in['subject']) ?>" required></div>
+    <div><label class="form-label" for="c-message">Message</label><textarea class="form-control" id="c-message" name="message" rows="6" maxlength="4000" required><?= e($in['message']) ?></textarea></div>
+    <button class="btn btn-primary">Send message</button>
+  </form>
+  <aside>
+    <section><h2>Call or write</h2><ul class="in-line"><li><?= $call(SUPPORT_CONTACT['phone']) ?></li><li><?= $call(SUPPORT_CONTACT['phone_alt']) ?></li><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li></ul></section>
+    <section><h2>Find us</h2><p>Uthenga Building, Area 3, Lilongwe</p></section>
+    <section><h2>About a booking?</h2><p class="in-line">The <a href="<?= BASE_URL ?>support.php">help centre</a> is quicker, because we can see your booking there.</p></section>
+  </aside>
 </div>
-
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
-</body>
-</html>
-
+<?php uthenga_info_end();

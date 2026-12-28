@@ -18,7 +18,7 @@ function uthenga_places_left(array $listing): array
         // Tickets held by people who never paid go back on sale after 15 minutes.
         if (class_exists('UthengaPaymentEngine')) UthengaPaymentEngine::sweepStaleEventBookings($id);
         $total = 0;
-        foreach (dbQuery('SELECT id, remaining_quantity, (sale_start IS NOT NULL AND sale_start > NOW()) OR (sale_end IS NOT NULL AND sale_end < NOW()) AS shut FROM ticket_types WHERE listing_id = ? AND is_active = 1', [$id]) as $t) {
+        foreach (dbQuery('SELECT id, remaining_quantity, (sale_start IS NOT NULL AND sale_start > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) OR (sale_end IS NOT NULL AND sale_end < DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS shut FROM ticket_types WHERE listing_id = ? AND is_active = 1', [$id]) as $t) {
             $items[(string) $t['id']] = max(0, (int) $t['remaining_quantity']);
             if (!$t['shut']) $total += $items[(string) $t['id']];
         }
