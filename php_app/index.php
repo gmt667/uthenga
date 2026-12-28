@@ -4,6 +4,15 @@
  * Everything listed here is live marketplace data; an empty section says so.
  */
 require_once __DIR__ . '/config.php';
+// The compression rule in .htaccess does not reach "/" itself, so the home page packs its own.
+if (empty($_SERVER['HTTP_ACCEPT_ENCODING']) && str_starts_with((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 'Mozilla/')) {
+    ob_start(static function (string $page, int $phase): string {
+        if ($phase !== (PHP_OUTPUT_HANDLER_START | PHP_OUTPUT_HANDLER_FINAL) || headers_sent() || strlen($page) < 1400) return $page;
+        header('Content-Encoding: gzip');
+        header('Vary: Accept-Encoding, User-Agent', false);
+        return (string) gzencode($page, 6);
+    });
+}
 require_once __DIR__ . '/includes/tie/bootstrap.php';
 require_once __DIR__ . '/includes/public_components.php';
 
