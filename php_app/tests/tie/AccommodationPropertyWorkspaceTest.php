@@ -15,7 +15,7 @@ foreach ([
     [$workspace, 'property.profile_saved'],
     [$migration, 'tie_accommodation_property_profiles'],
     [$migration, 'tie_accommodation_property_media'],
-    [$controlCenter, 'ai.php#/accommodation?section=properties'],
+    [$controlCenter, 'uthenga_prepare_stays'],
 ] as [$source, $needle]) {
     if (!str_contains((string) $source, $needle)) {
         fwrite(STDERR, "Missing Accommodation Properties contract: {$needle}\n");

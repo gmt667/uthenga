@@ -39,10 +39,12 @@ $assetBase = BASE_URL . 'frontend/';
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
-  <title>Uthenga Agent</title>
+  <title>Ask Amai | Uthenga</title>
   <?php foreach (($entry['css'] ?? []) as $stylesheet): ?>
     <link rel="stylesheet" href="<?= htmlspecialchars($assetBase . $stylesheet . '?v=' . time(), ENT_QUOTES) ?>">
   <?php endforeach; ?>
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/assistant-skin.css?v=<?= uthenga_asset_version('assets/css/assistant-skin.css') ?>">
+  <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/favicon.png">
 </head>
 <body>
   <div id="root"></div>

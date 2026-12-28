@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$hasRideSharingTables) {
 
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem; max-width: 680px;">
   <div style="margin-bottom: 2rem;">
-    <a href="index.php" class="text-muted" style="font-size: 0.9rem; text-decoration: none;">➔ Back to Ride Sharing</a>
+    <a href="index.php" class="text-muted" style="font-size: 0.9rem; text-decoration: none;">All rides</a>
     <h1 class="page-title" style="margin-top: 0.5rem;">Offer a Ride</h1>
     <p class="text-muted">Fill in your travel and vehicle details to list your trip.</p>
   </div>

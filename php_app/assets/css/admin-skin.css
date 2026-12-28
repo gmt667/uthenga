@@ -20,3 +20,4 @@ body.dashboard-page :is(.glass-panel, .card) { height: auto !important; }
 .adm-find { display: flex; gap: .6rem; max-width: 560px; margin-bottom: 1.25rem; } .adm-do { white-space: nowrap; text-align: right; } .adm-do form { display: inline; margin: 0; }
 body.dashboard-page .admin-content svg:not([width]) { max-width: 1.3em; max-height: 1.3em; }
 body.dashboard-page { background: var(--clr-surface2) !important; }
+body.dashboard-page .admin-overview__link { color: var(--clr-cyan) !important; }

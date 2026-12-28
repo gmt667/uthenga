@@ -253,3 +253,5 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-stub { position: sticky; top: 96px; background: #06283d; color: #fff; border-radius: 12px; padding: 1.4rem; border-top: 10px solid var(--ut-sky); } .ut-stub b { display: block; font: 750 2.3rem/1.05 var(--font-display); letter-spacing: -.04em; margin: .2rem 0 .8rem; } .ut-stub p { margin: 0 0 1rem; color: #cfe3ef; } .ut-stub .btn { width: 100%; justify-content: center; min-height: 50px; } .ut-stub a:not(.btn) { color: #fff; }
 .ut-notice { padding: 1rem 1.2rem; border-radius: 10px; margin: 1.5rem 0 0; background: var(--clr-surface2); } .ut-notice.is-bad { background: #fdeaec; color: #7d0a14; }
 @media (max-width: 860px) { .ut-ask { grid-template-columns: minmax(0, 1fr); gap: 0; } .ut-stub { position: static; } }
+
+.ut-lead p { color: #06283d !important; max-width: 60ch; }

@@ -1,27 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
 
-if (!function_exists('mbanda_trip_image')) {
-    function mbanda_trip_image(array $trip): string {
-        $seed = strtolower(trim(
-            ($trip['vehicle_make'] ?? '') . ' ' .
-            ($trip['vehicle_model'] ?? '') . ' ' .
-            ($trip['pickup_location'] ?? '') . ' ' .
-            ($trip['destination'] ?? '')
-        ));
-
-        if (strpos($seed, 'bus') !== false || strpos($seed, 'coach') !== false) {
-            return 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=1200&fit=crop&q=80';
-        }
-        if (strpos($seed, 'minivan') !== false || strpos($seed, 'hiace') !== false) {
-            return 'https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=1200&fit=crop&q=80';
-        }
-        if (strpos($seed, 'suv') !== false || strpos($seed, '4x4') !== false) {
-            return 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1200&fit=crop&q=80';
-        }
-        return 'https://images.unsplash.com/photo-1502877338535-766e1452684a?w=1200&fit=crop&q=80';
-    }
-}
 
 $tripId = trim($_GET['id'] ?? '');
 if ($tripId === '') {
@@ -168,7 +147,7 @@ if ($isDriver) {
 
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem; max-width: 900px;">
   <div style="margin-bottom: 2rem;">
-    <a href="index.php" class="text-muted" style="text-decoration: none;">➔ Back to Ride Sharing</a>
+    <a href="index.php" class="text-muted" style="text-decoration: none;">All rides</a>
     <h1 class="page-title" style="margin-top: 0.5rem;"><?= e($trip['pickup_location']) ?> to <?= e($trip['destination']) ?></h1>
   </div>
 
@@ -183,17 +162,6 @@ if ($isDriver) {
       <?= e($success) ?> Keep this tab open or check <a href="my_bookings.php" style="font-weight: bold; color: inherit;">My Booked Seats</a> for details.
     </div>
   <?php endif; ?>
-
-  <div class="glass-panel" style="padding:0; overflow:hidden; margin-bottom:1.5rem; border:1px solid var(--clr-border);">
-    <div style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,0.9fr);align-items:stretch;">
-      <div style="padding:1.5rem;">
-        <span class="section-label">QUICK TAXI TRIP</span>
-        <h2 style="font-size:1.6rem;margin:0.5rem 0 0.75rem;"><?= e($trip['pickup_location']) ?> to <?= e($trip['destination']) ?></h2>
-        <p class="text-muted" style="margin:0;">View trip details, passenger seats, and route notes with a visual preview of the ride.</p>
-      </div>
-      <img src="<?= e(mbanda_trip_image($trip)) ?>" alt="<?= e($trip['pickup_location'] . ' to ' . $trip['destination']) ?>" style="width:100%;height:100%;min-height:220px;object-fit:cover;">
-    </div>
-  </div>
 
   <div class="grid grid-cols-3 gap-3">
     <!-- Left details panel -->

@@ -3577,9 +3577,7 @@ $payStatusBadge = [
                    <button class="acc-qa-btn" onclick="openModal('modal-walk-in')"><div class="acc-qa-icon">${ic(I.userPlus, 18)}</div><span>Walk-in Guest</span></button>
                    <button class="acc-qa-btn" onclick="openModal('modal-add-promo')"><div class="acc-qa-icon">${ic(I.tag, 18)}</div><span>New Promotion</span></button>
                    <button class="acc-qa-btn" onclick="openModal('modal-send-msg')"><div class="acc-qa-icon">${ic(I.msg, 18)}</div><span>Send Message</span></button>
-                   <button class="acc-qa-btn" onclick="openModal('modal-create-inv')"><div class="acc-qa-icon">${ic(I.doc, 18)}</div><span>Create Invoice</span></button>
                  </div>
-                 <button class="acc-qa-btn" onclick="openModal('modal-calendar')" style="flex-direction:row;justify-content:center;gap:.5rem;padding:.6rem;margin-top:.7rem"><div class="acc-qa-icon" style="width:26px;height:26px">${ic(I.cal, 15)}</div><span>View Calendar</span></button>
                </div>
              </div>
              <div class="acc-chart-card">
@@ -5793,7 +5791,7 @@ $payStatusBadge = [
               <p>Guest collections processed by the <strong style="color:var(--acc-text);">Uthenga Payment Engine</strong> for <?= e($activeProperty['name']) ?> — gross less engine fees equals vendor net.</p>
             </div>
             <div class="acc-actions">
-              <button class="acc-btn" onclick="alert('Exporting payment ledger to CSV (past 90 days)...')">Export CSV</button>
+              <button class="acc-btn" onclick="accCsv(this, 'payments')">Export CSV</button>
               <button class="acc-btn" onclick="openModal('modal-request-refund')">Request Refund</button>
             </div>
           </div>
@@ -5935,7 +5933,7 @@ $payStatusBadge = [
               <p>Gateway-level collection records and refunds for <strong style="color:var(--acc-text);"><?= e($activeProperty['name']) ?></strong>.</p>
             </div>
             <div class="acc-actions">
-              <button class="acc-btn" onclick="alert('Exporting transaction ledger to CSV...')">Export CSV</button>
+              <button class="acc-btn" onclick="accCsv(this, 'transactions')">Export CSV</button>
             </div>
           </div>
 
@@ -6009,7 +6007,6 @@ $payStatusBadge = [
               <p>Vendor settlement ledger — net earnings queued for transfer to your bank or mobile money account.</p>
             </div>
             <div class="acc-actions">
-              <button class="acc-btn" onclick="alert('Payout schedule: automatic every Monday 09:00 CAT. Manual requests processed within 24h.')">Payout Policy</button>
             </div>
           </div>
 
@@ -7726,7 +7723,7 @@ $payStatusBadge = [
           <div style="padding:1.5rem;background:var(--acc-card);border-radius:12px;border:1px solid var(--acc-border);">
             <h3 style="font-size:1.1rem;font-weight:900;margin-bottom:.5rem;">Active <?= ucfirst($activeTab) ?> Console</h3>
             <p style="font-size:.85rem;color:var(--acc-text-soft);margin-bottom:1rem;">Live operational parameters and backend data filters for <?= e($activeProperty['name']) ?>.</p>
-            <button onclick="alert('Exporting <?= ucfirst($activeTab) ?> report...')" style="padding:.55rem 1.1rem;background:var(--acc-primary);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">
+            <button onclick="accCsv(this, <?= e(json_encode($activeTab)) ?>)" style="padding:.55rem 1.1rem;background:var(--acc-primary);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">
               Export <?= ucfirst($activeTab) ?> Data
             </button>
           </div>
@@ -9548,48 +9545,6 @@ $payStatusBadge = [
     </div>
   </div>
 
-  <!-- Modal: Create Invoice -->
-  <div id="modal-create-inv" class="acc-modal-bg">
-    <div class="acc-modal-content">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-        <h3 style="font-size:1.1rem;font-weight:900;">Generate Guest Invoice</h3>
-        <button onclick="closeModal('modal-create-inv')" style="background:none;border:none;color:var(--acc-text-muted);font-size:1.2rem;cursor:pointer;">✕</button>
-      </div>
-      <form onsubmit="event.preventDefault(); alert('PDF Invoice generated and emailed to guest!'); closeModal('modal-create-inv');">
-        <div style="margin-bottom:0.85rem;">
-          <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Guest Name / Reservation Code</label>
-          <input type="text" required placeholder="e.g. Chisomo Phiri — UTH-8492" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
-        </div>
-        <button type="submit" style="width:100%;padding:0.75rem;background:var(--acc-orange);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Generate Official Invoice</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal: Calendar -->
-  <div id="modal-calendar" class="acc-modal-bg">
-    <div class="acc-modal-content" style="max-width:700px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-        <h3 style="font-size:1.1rem;font-weight:900;">Hotel Reservation Calendar Overview</h3>
-        <button onclick="closeModal('modal-calendar')" style="background:none;border:none;color:var(--acc-text-muted);font-size:1.2rem;cursor:pointer;">✕</button>
-      </div>
-      <div style="background:var(--acc-card);border:1px solid var(--acc-border);border-radius:12px;padding:1rem;font-size:0.8rem;">
-        <div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:0.85rem;border-bottom:1px solid var(--acc-border);padding-bottom:0.5rem;">
-          <span>Room</span><span>Mon 12</span><span>Tue 13</span><span>Wed 14</span><span>Thu 15</span><span>Fri 16</span><span>Sat 17</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid var(--acc-border);">
-          <span>Room 101 (Standard)</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span>Available</span><span>Available</span><span style="color:var(--acc-orange);">Booked</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid var(--acc-border);">
-          <span>Room 204 (Deluxe)</span><span>Available</span><span>Available</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-orange);">Booked</span><span style="color:var(--acc-orange);">Booked</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;">
-          <span>Suite 401 (Executive)</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-orange);">Booked</span><span style="color:var(--acc-orange);">Booked</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-
   <!-- Modal: Room Inspection (housekeeping flow) -->
   <div id="modal-hk-inspect" class="acc-modal-bg" onclick="if(event.target===this)closeModal('modal-hk-inspect')">
     <div class="acc-modal-content acc-wide">
@@ -9854,7 +9809,6 @@ $payStatusBadge = [
       <div class="acc-sec-hd" style="margin-top:1rem;"><h4>Actions</h4></div>
       <div style="display:flex;gap:.6rem;">
         <a class="acc-btn" href="?tab=housekeeping">Open Task Board</a>
-        <button class="acc-btn" onclick="alert('Editing staff profile & permissions...')">Edit Profile</button>
       </div>
     </div>
   </div>
@@ -9864,6 +9818,18 @@ $payStatusBadge = [
        ════════════════════════════════════════════════════════════════════ -->
   <script>
     const baseUrl = <?= json_encode(BASE_URL) ?>;
+
+    // Saves the table on screen as a spreadsheet file.
+    function accCsv(button, name) {
+      let box = button; let table = null;
+      while (box && !(table = box.querySelector('table'))) box = box.parentElement;
+      if (!table) return;
+      const cell = c => { let t = c.innerText.trim().replace(/\s+/g, ' '); if (/^[=+@-]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+      const rows = [...table.rows].filter(r => r.offsetParent).map(r => [...r.cells].map(cell).join(','));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv' }));
+      link.download = name + '-' + new Date().toISOString().slice(0, 10) + '.csv'; link.click();
+    }
 
     // Theme Switcher Logic (Dark / Light)
     function applyAccommodationTheme(theme) {
@@ -10876,8 +10842,6 @@ $payStatusBadge = [
       </div>
       <div style="display:flex;flex-direction:column;gap:.5rem;">
         ${bookingRef ? `<a class="acc-btn" style="text-align:center;" href="?tab=bookings&focus=${encodeURIComponent(bookingRef)}">View Booking</a>` : ''}
-        <button class="acc-btn" onclick="alert('Opening customer profile from payment: ${esc(p.customer)}')">View Customer</button>
-        <button class="acc-btn" onclick="alert('Downloading receipt for ${esc(p.ref)}...')">Download Receipt</button>
         <button class="acc-btn" onclick="closePayDrawer(); openModal('modal-request-refund')">Request Refund</button>
       </div>`;
     document.getElementById('pay-drawer').classList.add('open');
