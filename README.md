@@ -19,7 +19,7 @@ email before they can sign in. A business is then approved by an administrator.
 
 ## Set up
 
-Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MySQL 8 or MariaDB 10.6 or newer.
+Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MariaDB 10.6 or newer (the updates use MariaDB-only commands).
 
 1. Copy `php_app/.env.example` to `php_app/.env` and fill it in.
 2. Run `php php_app/run_migrations.php`. It is safe to run again after every update.

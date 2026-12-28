@@ -5,6 +5,8 @@
  * all read from here so a booking never shows two different states.
  */
 
+require_once __DIR__ . '/ride_requests.php';
+
 /** The day a booking is for, or null when it has none. */
 function uthenga_booking_dates(array $booking, array $meta): array
 {
@@ -21,7 +23,7 @@ function uthenga_booking_dates(array $booking, array $meta): array
             return [$start, $start ? date('Y-m-d', strtotime($start . ' +' . ($days - 1) . ' days')) : null];
         })(),
         'accommodation' => [$day($details['check_in_date'] ?? $details['checkIn'] ?? null), $day($details['check_out_date'] ?? $details['checkOut'] ?? null)],
-        default => [$day($details['travel_date'] ?? null), $day($details['travel_date'] ?? null)],
+        default => [$day($details['travel_date'] ?? $details['pickup_date'] ?? $details['pickup_datetime'] ?? null), $day($details['travel_date'] ?? $details['return_date'] ?? $details['pickup_datetime'] ?? null)],
     };
 }
 
@@ -66,17 +68,19 @@ function uthenga_customer_trips(string $userId): array
             $time = 'Leaves ' . uthenga_local_time($departs, 'H:i');
         }
         $state = uthenga_booking_state($b, $to ?? $from);
+        $ride = in_array(substr((string) $b['id'], 0, 3), ['AP-', 'CR-'], true) ? UthengaRides::find((string) $b['id']) : null;
+        if ($ride && $state['key'] === 'unpaid') $state['label'] = UthengaRides::state($ride, $b) === 'confirmed' ? 'Confirmed, waiting for payment' : 'We are arranging this';
         $count = max(1, (int) ($b['quantity'] ?? $details['quantity'] ?? 1));
         $unit = ['event' => ['ticket', 'tickets'], 'tour' => ['person', 'people'], 'accommodation' => ['room', 'rooms'], 'transport' => ['seat', 'seats']][$b['listing_type']] ?? ['item', 'items'];
         $trips[] = [
             'id' => (string) $b['id'], 'kind' => (string) $b['listing_type'], 'title' => (string) $b['listing_title'],
             'image' => (string) ($b['live_image'] ?: $b['listing_image']), 'place' => (string) ($b['location'] ?? ''), 'provider' => (string) ($b['vendor_name'] ?? ''),
             'from' => $from, 'to' => $to, 'time' => $time, 'state' => $state['key'], 'status' => $state['label'],
-            'quantity' => $count, 'quantity_label' => $count . ' ' . $unit[$count === 1 ? 0 : 1],
+            'quantity' => $count, 'quantity_label' => $ride ? $ride['about'] : $count . ' ' . $unit[$count === 1 ? 0 : 1],
             'option' => (string) ($details['ticket_type'] ?? ''), 'amount' => (float) $b['total_price'], 'paid' => strtolower((string) $b['payment_status']) === 'paid',
-            'booked_at' => (string) $b['created_at'], 'url' => BASE_URL . 'tickets/ticket.php?id=' . rawurlencode((string) $b['id']),
+            'booked_at' => (string) $b['created_at'], 'url' => BASE_URL . ($ride ? 'ride.php?id=' : 'tickets/ticket.php?id=') . rawurlencode((string) $b['id']),
             'listing_id' => (string) $b['listing_id'],
-            'pay_url' => $state['key'] === 'unpaid' && in_array($b['listing_type'], ['event', 'tour', 'accommodation'], true) ? BASE_URL . 'pay.php?type=' . $b['listing_type'] . '&id=' . rawurlencode((string) $b['id']) : '',
+            'pay_url' => $ride ? ($state['key'] === 'unpaid' && UthengaRides::state($ride, $b) === 'confirmed' ? BASE_URL . 'pay.php?type=' . $ride['kind'] . '&id=' . rawurlencode((string) $b['id']) : '') : ($state['key'] === 'unpaid' && in_array($b['listing_type'], ['event', 'tour', 'accommodation'], true) ? BASE_URL . 'pay.php?type=' . $b['listing_type'] . '&id=' . rawurlencode((string) $b['id']) : ''),
             'cancellable' => in_array($state['key'], ['upcoming', 'unpaid'], true) && $b['listing_type'] !== 'transport',
         ];
     }

@@ -26,6 +26,8 @@ if ((string) $_SESSION['user_id'] !== (string) $bk['customer_id'] && !hasRole(AD
     exit;
 }
 
+if (in_array(substr((string) $bk['id'], 0, 3), ['AP-', 'CR-'], true)) redirect(BASE_URL . 'ride.php?id=' . rawurlencode($bookingId));
+
 // Nobody gets in on a ticket that is not paid for, and no code is shown for one.
 if (!in_array(strtolower((string) $bk['payment_status']), ['paid', 'refunded'], true)) {
     $payable = strtolower((string) $bk['payment_status']) === 'pending' && strtolower((string) $bk['booking_status']) !== 'cancelled';

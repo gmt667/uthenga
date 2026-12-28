@@ -182,7 +182,7 @@ require __DIR__ . '/includes/header.php';
     <label class="ut-field"><span>What kind</span><select name="type"><option value="">Any vehicle</option><?php foreach ($allowedTypes as $t): ?><option value="<?= e($t) ?>" <?= $typeFilter === $t ? 'selected' : '' ?>><?= e($t === 'suv' ? 'SUV' : ucfirst($t)) ?></option><?php endforeach; ?></select></label>
   </div><button class="ut-ticket__stub">Search</button></form></div></section>
 <div class="ut-wrap" style="padding-block: 1rem 5rem;">
-  <?php if ($successMsg !== ''): ?><div class="ut-notice" role="status"><strong><?= e($successMsg) ?></strong> You have not paid yet. The owner confirms first. <a href="<?= BASE_URL ?>dashboard.php">See it in my tickets</a></div>
+  <?php if ($successMsg !== ''): ?><div class="ut-notice" role="status"><strong><?= e($successMsg) ?></strong> You have not paid yet. The owner confirms first. <a href="<?= BASE_URL ?>ride.php?id=<?= e(rawurlencode((string) $bookingId)) ?>">Follow this request</a></div>
   <?php elseif ($errorMsg !== ''): ?><div class="ut-notice is-bad" role="alert"><?= e($errorMsg) ?></div><?php endif; ?>
   <?php if (!$cars): ?><p class="ut-empty" style="padding-top:2rem">No cars are listed <?= $locationFilter . $typeFilter !== '' ? 'for that search. <a href="car-rental.php">See every car</a>' : 'yet' ?>. You can <a href="<?= BASE_URL ?>airport-transfer.php">book a driver</a> or <a href="<?= BASE_URL ?>mbanda/index.php">share a taxi</a> instead.</p><?php endif; ?>
   <?php foreach ($cars as $car): $has = array_filter(json_decode((string) $car['features'], true) ?: [], 'is_string'); $open = (int) ($_POST['car_id'] ?? 0) === (int) $car['id'] && $errorMsg !== ''; ?>

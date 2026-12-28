@@ -17,6 +17,7 @@
  * working, tested, real-money code path.
  */
 
+require_once __DIR__ . '/ride_requests.php';
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/payment_schema.php';
@@ -192,6 +193,12 @@ class UthengaPaymentEngine {
         if ($serviceType === 'request') {
             $request = UthengaScanToPay::claim($bookingId, $customerId);
             return ['service_id' => (string) $request['vendor_id'], 'amount' => (float) $request['amount'], 'currency' => (string) $request['currency'], 'fee_category' => (string) $request['fee_category']];
+        }
+
+        if (in_array($serviceType, ['airport', 'car'], true)) {
+            $ride = dbQueryOne('SELECT * FROM bookings WHERE id = ? AND customer_id = ? LIMIT 1', [$bookingId, $customerId]);
+            if (!$ride) throw new UthengaPaymentRejected('Booking not found.');
+            return UthengaRides::payable($ride);
         }
 
         if (!in_array($serviceType, ['accommodation', 'event', 'tour'], true)) {
@@ -921,6 +928,8 @@ class UthengaPaymentEngine {
             }
             if ($intent['service_type'] === 'event') self::notifyBookingConfirmed($intent, 'event ticket');
         }
+
+        if (in_array($intent['service_type'], ['airport', 'car'], true)) self::notifyBookingConfirmed($intent, $intent['service_type'] === 'car' ? 'car' : 'airport driver');
 
         if ($intent['service_type'] === 'tour' && $bookingId !== '') {
             self::notifyBookingConfirmed($intent, 'tour booking');

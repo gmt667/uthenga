@@ -320,9 +320,9 @@ window.AnalyticsControlCenter = (function() {
       '<div class="anl-cust-cell"><b>' + money(c.avg_spend) + '</b><span>Avg spend</span></div>' +
       '</div>';
     var tiers = [
-      { label: 'High (£200k+)', v: c.tiers.high, c: '#10b981' },
-      { label: 'Mid (£50k–200k)', v: c.tiers.mid, c: '#f59e0b' },
-      { label: 'Low (< £50k)', v: c.tiers.low, c: '#6366f1' }
+      { label: 'High (MWK 200k+)', v: c.tiers.high, c: '#10b981' },
+      { label: 'Mid (MWK 50k–200k)', v: c.tiers.mid, c: '#f59e0b' },
+      { label: 'Low (< MWK 50k)', v: c.tiers.low, c: '#6366f1' }
     ];
     var tv = Math.max.apply(null, tiers.map(function(t) { return t.v; })) || 1;
     h += '<div class="anl-tier">';

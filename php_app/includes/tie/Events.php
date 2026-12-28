@@ -173,7 +173,7 @@ final class UthengaEventsService
     public function workspace(string $vendorId): array
     {
         $stmt = $this->db->prepare(
-            "SELECT e.*, l.is_active AS listing_active, v.name AS venue_name, v.city AS venue_city,
+            "SELECT e.*, l.is_active AS listing_active, COALESCE(v.name, l.location) AS venue_name, v.city AS venue_city,
                 (SELECT COALESCE(SUM(t.total_quantity),0) FROM ticket_types t WHERE t.listing_id=e.listing_id) AS tickets_total,
                 (SELECT COALESCE(SUM(t.total_quantity - t.remaining_quantity),0) FROM ticket_types t WHERE t.listing_id=e.listing_id) AS tickets_sold,
                 (SELECT COALESCE(SUM((t.total_quantity - t.remaining_quantity) * t.price),0) FROM ticket_types t WHERE t.listing_id=e.listing_id) AS revenue,

@@ -675,7 +675,7 @@ final class UthengaTieEventFinance
     private function paymentMismatches(string $vendorId): int
     {
         $listings = $this->listingIn($vendorId);
-        $stmt = $this->db->query("SELECT b.id, b.total_price FROM bookings b WHERE b.listing_id IN ($listings) AND b.payment_status='Paid' AND b.transaction_id IS NOT NULL
+        $stmt = $this->db->query("SELECT b.id, b.total_price, b.transaction_id FROM bookings b WHERE b.listing_id IN ($listings) AND b.payment_status='Paid' AND b.transaction_id IS NOT NULL
                                   AND EXISTS (SELECT 1 FROM transactions t WHERE t.id=b.transaction_id)");
         $mismatch = 0;
         foreach ($stmt as $b) {

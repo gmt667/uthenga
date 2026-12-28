@@ -313,7 +313,7 @@ window.ReviewsControlCenter = (function() {
     h += '<div class="rev-overview-kpis">' +
       kpiCard('Overall rating', k.overall_rating.formatted, (k.overall_rating.change ? '<span class="rev-up">&#9650; ' + k.overall_rating.change + '</span> vs prior' : 'across all reviewed events'), 'ReviewsControlCenter.setTab(\'all\')') +
       kpiCard('Total reviews', k.total_reviews.formatted, (k.total_reviews.change_pct != null ? '<span class="' + (num(k.total_reviews.change_pct) >= 0 ? 'rev-up' : 'rev-down') + '">' + (num(k.total_reviews.change_pct) >= 0 ? '&#9650; ' : '&#9660; ') + Math.abs(k.total_reviews.change_pct) + '%</span> vs prior' : 'lifetime'), 'ReviewsControlCenter.setTab(\'all\')') +
-      kpiCard('Response rate', k.response_rate.formatted + '%', k.response_rate.responded + ' answered · ' + k.response_rate.unanswered + ' open', 'ReviewsControlCenter.setTab(\'needs\')') +
+      kpiCard('Response rate', k.response_rate.value + '%', k.response_rate.responded + ' answered · ' + k.response_rate.unanswered + ' open', 'ReviewsControlCenter.setTab(\'needs\')') +
       kpiCard('Awaiting reply', k.unanswered.value, k.unanswered.needs_attention + ' high priority', 'ReviewsControlCenter.setTab(\'needs\')', 'warn') +
       '</div>';
 
