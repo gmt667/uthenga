@@ -36,11 +36,29 @@ foreach (['MX' => [$domain, DNS_MX], 'SPF' => [$domain, DNS_TXT], 'DKIM' => ['de
 foreach (['validate_current_dkims', 'validate_current_spfs'] as $check) foreach ($uapi("EmailAuth {$check} domain={$domain}")['data'] ?? [] as $r) echo $check, ': ', $r['state'] ?? '?', "\n";
 
 echo "\nlast messages\n";
-$rows = $uapi('EmailTrack search success=1 defer=1 failure=1 inprogress=1 api.sort=1 api.sort_column=sendunixtime api.sort_reverse=1 api.paginate=1 api.paginate_size=14');
-if (!empty($rows['errors'])) echo implode(' ', $rows['errors']), "\n";
+$rows = json_decode((string) shell_exec('cpapi2 --output=json EmailTrack search success=1 defer=1 failure=1 inprogress=1 2>/dev/null'), true)['cpanelresult'] ?? [];
+if (!empty($rows['error'])) echo substr((string) $rows['error'], 0, 200), "\n";
+$rows['data'] ??= [];
+usort($rows['data'], static fn($x, $y) => ($y['sendunixtime'] ?? 0) <=> ($x['sendunixtime'] ?? 0));
+$rows['data'] = array_slice($rows['data'], 0, 14);
 foreach ($rows['data'] ?? [] as $r) {
     echo date('d M H:i', (int) ($r['sendunixtime'] ?? 0)), ' ', $r['type'] ?? '', ' ', $hide($r['sender'] ?? ''), ' > ', $hide($r['recipient'] ?? ''), ' | ', $hide(substr((string) ($r['message'] ?? ''), 0, 230)), "\n";
 }
+// A refused message comes back to the account's own mailbox with the reason in it.
+echo "\nreturned messages\n";
+$home = (string) getenv('HOME');
+$files = array_merge(glob($home . '/mail/new/*') ?: [], glob($home . '/mail/cur/*') ?: []);
+usort($files, static fn($x, $y) => filemtime($y) <=> filemtime($x));
+$shown = 0;
+foreach (array_slice($files, 0, 60) as $file) {
+    $text = (string) file_get_contents($file, false, null, 0, 6000);
+    if (!preg_match('/^(X-Failed-Recipients|Auto-Submitted: auto-replied)/mi', $text)) continue;
+    preg_match('/^X-Failed-Recipients:\s*(.+)$/mi', $text, $who);
+    preg_match('/((?:SMTP error|host \S+|all hosts|Unrouteable|retry timeout|Domain \S+ has exceeded)[\s\S]{0,420})/i', $text, $why);
+    echo date('d M H:i', (int) filemtime($file)), ' ', $hide(trim($who[1] ?? '?')), ' | ', $hide(trim(preg_replace('/\s+/', ' ', $why[1] ?? 'no reason given'))), "\n";
+    if (++$shown === 5) break;
+}
+echo $shown ? '' : count($files) . " messages in the mailbox, none returned\n";
 echo "\ncodes asked for, last 3 days\n";
 foreach (dbQuery('SELECT c.created_at, c.channel, c.consumed_at IS NOT NULL AS done, c.attempts, u.email, u.email_verified_at FROM account_verification_codes c JOIN users u ON u.id = c.user_id WHERE c.created_at > DATE_SUB(NOW(), INTERVAL 3 DAY) ORDER BY c.id DESC LIMIT 10') as $r) {
     echo $r['created_at'], ' ', $r['channel'], ' ', $hide($r['email']), ' ', $r['email_verified_at'] ? 'confirmed' : 'not confirmed', "\n";
