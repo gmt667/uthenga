@@ -54,8 +54,14 @@ Samples can be booked only when `UTHENGA_ENV=development`.
   lets each ticket in once, and never admits more than were sold.
 - **Scan to pay**: `includes/scan_to_pay.php` makes the codes, `pay.php` is where they lead.
 - **Rooms**: `includes/stay_setup.php` gives each room its nightly price and stock, so it can be booked.
-- **Ask Amai**: the React app in `frontend/`. After changing it, run `npm run build` with
-  (retired: every page is served by PHP; the source is kept for reference)
+- **Ask Amai**: `includes/amai.php` reads the question, searches what is on sale and answers with it.
+  A Gemini key in `.env` only improves the wording. `trip-planner.php` adds up a whole trip.
+- **Shared taxis**: `includes/shared_taxi.php`. Drivers work from `vendor/taxi.php`, passengers from `mbanda/`.
+- **Helpers on the gate**: an organiser invites someone (`staff-invite.php`), who then scans from `gate-duty.php`,
+  only for the events they were given.
+- **Staff passwords**: set the `UTHENGA_SUPER_ADMIN_*` and `UTHENGA_ADMIN_*` lines in `.env`.
+- **Time**: everything is stored in UTC and shown in Malawi time, with the helpers in `config.php`.
+- **`frontend/`**: the earlier React app, kept for reference. The site no longer uses it; `ai.php` forwards its old links.
 
 ## Tests
 

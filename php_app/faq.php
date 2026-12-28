@@ -1,37 +1,30 @@
 <?php
-require_once __DIR__ . '/config.php';
-
-$pageTitle = 'FAQ';
-$activeNav = '';
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="base-url" content="<?= BASE_URL ?>">
-  <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-</head>
-<body>
-<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
-<section class="section">
-  <div class="container" style="max-width:900px;">
-    <h1>Frequently Asked Questions</h1>
-    <div class="glass-panel" style="padding:1.5rem;margin-top:1.5rem;">
-      <h3>How do bookings work?</h3>
-      <p class="text-sm">Customers sign in before booking so orders, tickets, and payments can be tracked securely.</p>
-      <h3 style="margin-top:1rem;">How do vendors join?</h3>
-      <p class="text-sm">Vendors apply at <a href="<?= BASE_URL ?>vendor/register.php">/vendor/register</a> and wait for approval.</p>
-      <h3 style="margin-top:1rem;">Need more help?</h3>
-      <p class="text-sm">Use the <a href="<?= BASE_URL ?>support.php">Help Centre</a> or <a href="<?= BASE_URL ?>contact.php">Contact Us</a>.</p>
-      <p class="text-sm" style="margin-top:0.75rem;">
-        Email <a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a>
-        or call <a href="tel:<?= e(SUPPORT_CONTACT['phone']) ?>"><?= e(SUPPORT_CONTACT['phone']) ?></a>.
-      </p>
-    </div>
-  </div>
-</section>
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
-</body>
-</html>
+require_once __DIR__ . '/includes/info_page.php';
+$b = BASE_URL;
+$asked = [
+    'Tickets and bookings' => [
+        ['Where is my ticket?', "In your account, under <a href=\"{$b}dashboard.php\">My tickets</a>. Open it on your phone and show the code at the gate. You can also print it."],
+        ['Can I buy tickets for friends?', 'Yes. Each ticket has its own code, so you can arrive at different times. A code lets one person in, once.'],
+        ['Do I need an account?', 'You can look at everything without one. To book, you make an account and confirm it with a code we send you.'],
+        ['How do I know there is really space?', 'The number of tickets, seats and rooms left on each page is counted from the bookings, and it changes while you look.'],
+        ['Can I cancel?', "Open the booking in <a href=\"{$b}dashboard.php\">My tickets</a> and choose Cancel booking. If you have paid, that opens a refund request, which our team reviews. For a bus ticket, <a href=\"{$b}support.php\">ask our team</a>."],
+    ],
+    'Paying' => [
+        ['How do I pay?', 'By mobile money or bank, through PayChangu, our payment company. Prices are in kwacha.'],
+        ['What is scan to pay?', 'A business shows you a code. Scan it with your phone camera, check the amount, and pay. The receipt goes to your account.'],
+        ['I paid but nothing happened.', "Wait a few minutes, then look under <a href=\"{$b}dashboard.php?tab=payments\">Payments</a>. If it is still not there, <a href=\"{$b}support.php\">tell us</a> and do not pay again."],
+    ],
+    'Drinks shop' => [['Who can buy?', 'Adults of 18 and over. We may ask for proof of age when we hand over the order.']],
+    'Selling on Uthenga' => [
+        ['How do I start?', "<a href=\"{$b}vendor/register.php\">Register your business</a> and confirm your account. We check your details, then you can add events, rooms, trips or tours."],
+        ['How do I check tickets at the gate?', 'With any phone. Open Scan at the gate in your account and point the camera at the ticket. You can also put helpers on the gate.'],
+    ],
+];
+uthenga_info_start('Common questions');
+echo '<div class="in-ask">';
+foreach ($asked as $group => $list) {
+    echo '<h2>' . e($group) . '</h2>';
+    foreach ($list as [$q, $a]) echo '<details><summary>' . e($q) . '</summary><p>' . $a . '</p></details>';
+}
+echo '<h2>Still stuck?</h2><p>Use the <a href="' . $b . 'support.php">help centre</a>, write to <a href="mailto:' . e(SUPPORT_CONTACT['email']) . '">' . e(SUPPORT_CONTACT['email']) . '</a> or call <a href="tel:' . e(preg_replace('/\(0\)|[^+\d]/', '', SUPPORT_CONTACT['phone'])) . '">' . e(SUPPORT_CONTACT['phone']) . '</a>.</p></div>';
+uthenga_info_end();

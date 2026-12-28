@@ -152,6 +152,12 @@ final class UthengaGate
         return str_starts_with($doorId, 'bus:') ? self::scanBus($pdo, $vendorId, substr($doorId, 4), $code, $practice, $answer) : self::scanTicket($pdo, $vendorId, $door, $code, $gate, $practice, $answer);
     }
 
+    /** The person holding the scanner: the owner, or someone they put on the gate. */
+    private static function who(string $vendorId): string
+    {
+        return (string) ($_SESSION['user_id'] ?? '') ?: $vendorId;
+    }
+
     private static function scanTicket(PDO $db, string $vendorId, array $door, string $code, string $gate, bool $practice, callable $answer): array
     {
         [$listingId, $date] = array_pad(explode('@', $door['id'], 2), 2, null);
@@ -160,7 +166,7 @@ final class UthengaGate
         $log = static function (string $decision, ?string $reason) use ($listingId, $id, $t, $gate, $vendorId, $practice): void {
             if ($practice) return;
             dbExecute("INSERT INTO checkin_scans (request_id, listing_id, ticket_id, booking_id, decision, reason_code, gate, operator_id, operator_name, source, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scan', '{}')",
-                [bin2hex(random_bytes(12)), $listingId, mb_substr($id, 0, 64), $t['booking_id'] ?? null, $decision, $reason, mb_substr($gate, 0, 40), $vendorId, (string) ($_SESSION['user_name'] ?? '')]);
+                [bin2hex(random_bytes(12)), $listingId, mb_substr($id, 0, 64), $t['booking_id'] ?? null, $decision, $reason, mb_substr($gate, 0, 40), self::who($vendorId), (string) ($_SESSION['user_name'] ?? '')]);
         };
         // A QR code has to carry the ticket's own secret, or it is a copy of a number.
         if (!$t || ($secret !== null && !hash_equals(strtolower((string) $t['qr_token']), $secret))) { $log('DENY', $t ? 'SIGNATURE_MISMATCH' : 'TICKET_NOT_FOUND'); return $answer(false, 'Not a valid ticket', $t ? 'The code does not match our records. It may be forged.' : 'We have no ticket with this code.'); }
@@ -178,7 +184,7 @@ final class UthengaGate
             if (in_array(strtoupper((string) $t['status']), ['CANCELLED', 'REFUNDED'], true) || strtolower((string) $t['booking_status']) === 'cancelled') return $answer(false, 'Cancelled ticket', '', $holder);
             return $t['checked_in_at'] ? $answer(false, 'Already used', $used($t), $holder) : $answer(true, 'Valid ticket', $what . '. Not used up: this was practice.', $holder);
         }
-        $reason = self::admit($db, $id, $vendorId, $gate);
+        $reason = self::admit($db, $id, self::who($vendorId), $gate);
         $log($reason === '' ? 'ALLOW' : 'DENY', $reason === '' ? null : $reason);
         if ($reason === '') return $answer(true, 'Let them in', $what, $holder);
         $t = dbQueryOne('SELECT checked_in_at, checked_in_gate FROM event_tickets WHERE id = ?', [$id]);

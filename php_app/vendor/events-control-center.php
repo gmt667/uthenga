@@ -3285,7 +3285,6 @@ $userRoleLabel = 'Event Organizer';
         self.renderTypes();
         self.renderTypesTable(r.types || []);
         self.renderRecentOrders(r.recent_orders || []);
-        window.eccNotify('Tickets workspace refreshed');
       });
     },
 
@@ -6917,5 +6916,6 @@ save().then(function(res) {
 <script src="<?= BASE_URL ?>assets/js/venues-console.js?v=<?= uthenga_asset_version('assets/js/venues-console.js') ?>"></script>
 <script>DashboardConsole.init();</script>
 <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
 </body>
 </html>

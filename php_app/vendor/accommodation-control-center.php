@@ -11161,5 +11161,6 @@ $payStatusBadge = [
     }));
   });
   </script>
+<script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
 </body>
 </html>

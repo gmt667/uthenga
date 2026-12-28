@@ -1002,12 +1002,18 @@
       event_ids: JSON.stringify(v.event_ids || []),
       access_start_at: v.access_start_at || '', access_end_at: v.access_end_at || ''
     }, { action: 'invite' })).then(function (res) {
-      notify('Invitation sent to ' + v.email);
+      told(res, v.email);
       state.activeId = '';
       state.invite = null;
       closeModal();
       go('invitations');
     }).catch(function (e) { notify(e.message, 'error'); });
+  }
+
+  /* An email that did not leave is said, with the link to pass on by hand. */
+  function told(res, who) {
+    if (res && res.emailed) notify('Invitation emailed to ' + who + '.');
+    else if (res && res.invite_url) window.prompt('The email could not be sent. Copy this link and send it to ' + who + ' yourself:', res.invite_url);
   }
 
   function closeModal() {
@@ -1016,8 +1022,8 @@
   }
 
   function resendInvite(id) {
-    post({ action: 'invitation_resend', invitation_id: id }).then(function () {
-      notify('Invitation resent with a new link.');
+    post({ action: 'invitation_resend', invitation_id: id }).then(function (res) {
+      told(res, 'them');
       renderTab();
     }).catch(function (e) { notify(e.message, 'error'); });
   }

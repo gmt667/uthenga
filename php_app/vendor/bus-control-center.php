@@ -148,7 +148,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       font-size: 0.95rem;
     }
 
-    .boc-search-wrap { position: relative; width: 380px; }
+    .boc-search-wrap { position: relative; width: 380px; max-width: 100%; }
     .boc-search-input {
       width: 100%; height: 36px; background: var(--boc-bg); border: 1px solid var(--boc-border);
       border-radius: 8px; color:var(--boc-text); font-size: 0.8rem; padding: 0 4.5rem 0 2.2rem;
@@ -809,13 +809,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     </div>
   </nav>
 
-  <div class="boc-sidebar-footer">
-    <div style="display:flex;align-items:center;gap:0.5rem;">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      <span>Help &amp; Support</span>
-    </div>
-    <span>▾</span>
-  </div>
+  <a class="boc-sidebar-footer" href="<?= BASE_URL ?>support.php" style="text-decoration:none">Help and support</a>
 </aside>
 
 <!-- ════════════════════════════════════════════════════════════════════
@@ -857,13 +851,12 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <div class="boc-title-bar" style="margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:1rem;">
         <div>
           <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:0.25rem;">
-            <h1 class="boc-main-title" style="font-size:1.8rem;font-weight:900;">Good morning, <?= e((string) ($vendor['name'] ?? 'there')) ?>.</h1>
-            <span class="boc-tag tag-boarding" style="padding:0.25rem 0.6rem;font-size:0.72rem;">● System Operational</span>
+            <h1 class="boc-main-title" style="font-size:1.8rem;font-weight:900;">Hello, <?= e((string) ($vendor['name'] ?? 'there')) ?>.</h1>
           </div>
           <p class="boc-main-sub" style="color:var(--boc-text-muted);font-size:0.85rem;" id="ov-header-sub">Loading your operations summary…</p>
         </div>
 
-        <div style="display:flex;align-items:center;gap:0.75rem;">
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:0.75rem;">
           <div class="boc-search-wrap" style="width:260px;">
             <svg class="boc-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <input type="text" id="ov-global-search" class="boc-search-input" placeholder="Find a passenger" onkeydown="if(event.key==='Enter'){document.getElementById('tix-filter-passenger').value=this.value;switchSubTab('tickets');}">
@@ -3660,5 +3653,6 @@ var BusOps = (function () {
 
 
 
+<script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
 </body>
 </html>

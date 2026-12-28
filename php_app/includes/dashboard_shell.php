@@ -56,7 +56,9 @@ function dashboard_vendor_kind(string $vendorId, string $role): string
 
 function dashboard_customer_tabs(): array
 {
-return ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders', 'profile.php' => 'Account'];
+    // Someone an organiser put on their team also gets the way to the gate.
+    $works = uthenga_table_exists('tie_staff') && dbCount("SELECT COUNT(*) FROM tie_staff WHERE user_id = ? AND status = 'active'", [(string) ($_SESSION['user_id'] ?? '')]) > 0;
+    return ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders'] + ($works ? ['gate-duty.php' => 'Gate duty'] : []) + ['profile.php' => 'Account'];
 }
 
 /** @param array{title?:string,active?:string,actions?:string} $options */

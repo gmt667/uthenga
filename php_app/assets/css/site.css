@@ -263,3 +263,6 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .tx-page { padding-block: 2rem 5rem; } .tx-page h1 { font-size: clamp(2rem, 5vw, 3.2rem); margin: .25rem 0 .5rem; } .tx-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 2.5rem; align-items: start; } .tx-when { font-size: 1.15rem; margin: 0 0 1.25rem; } .tx-photo { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 12px; margin-bottom: 1.25rem; }
 .tx-book { background: var(--clr-surface2); border-radius: 14px; padding: 1.5rem; } .tx-book form { display: grid; gap: .5rem; } .tx-book .btn { width: 100%; justify-content: center; margin-top: .5rem; } .tx-fare { margin: 0; } .tx-fare b { font: 750 2rem/1.1 var(--font-display); } .tx-pay { margin: .9rem 0 0; color: var(--clr-text-soft); }
 @media (max-width: 820px) { .tx-grid { grid-template-columns: 1fr; } }
+
+/* Hidden labels in a wide table must not widen the page itself. */
+th, td { position: relative; }

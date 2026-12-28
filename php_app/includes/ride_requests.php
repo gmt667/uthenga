@@ -12,7 +12,7 @@ final class UthengaRides
         $a = dbQueryOne('SELECT * FROM airport_transfers WHERE booking_id = ? LIMIT 1', [$bookingId]);
         if ($a) {
             $words = ['arrival' => 'From', 'departure' => 'To', 'round_trip' => 'To and from'];
-            return $a + ['kind' => 'airport', 'title' => ($words[$a['transfer_type']] ?? 'To') . ' ' . trim(preg_replace('/\s*\(.*\)/', '', $a['airport'])), 'from' => substr($a['pickup_datetime'], 0, 10), 'to' => substr($a['pickup_datetime'], 0, 10), 'time' => substr($a['pickup_datetime'], 11, 5), 'where' => $a['destination_address'], 'fare' => (float) $a['fare_mwk'], 'about' => (int) $a['passengers'] . ' people, ' . (int) $a['luggage_count'] . ' bags, ' . str_replace(['suv', 'bus'], ['large 4x4', 'small bus'], $a['vehicle_type']), 'driven' => true];
+            return $a + ['kind' => 'airport', 'title' => ($words[$a['transfer_type']] ?? 'To') . ' ' . trim(preg_replace('/\s*\(.*\)/', '', $a['airport'])), 'from' => substr($a['pickup_datetime'], 0, 10), 'to' => substr($a['pickup_datetime'], 0, 10), 'time' => substr($a['pickup_datetime'], 11, 5), 'where' => $a['destination_address'], 'fare' => (float) $a['fare_mwk'], 'about' => (int) $a['passengers'] . ((int) $a['passengers'] === 1 ? ' person, ' : ' people, ') . (int) $a['luggage_count'] . ((int) $a['luggage_count'] === 1 ? ' bag, ' : ' bags, ') . str_replace(['suv', 'bus'], ['large 4x4', 'small bus'], $a['vehicle_type']), 'driven' => true];
         }
         $c = dbQueryOne('SELECT r.*, l.vehicle_name, l.location, l.with_driver, l.image_url, b.details FROM car_rental_bookings r JOIN bookings b ON b.id = r.booking_id LEFT JOIN car_rental_listings l ON l.id = r.car_id WHERE r.booking_id = ? LIMIT 1', [$bookingId]);
         if (!$c) return null;

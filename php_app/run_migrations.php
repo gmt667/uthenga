@@ -181,6 +181,7 @@ $migrations = [
     '091_support_from_visitors.sql'                   => $base . '091_support_from_visitors.sql',
     '092_promo_codes_and_ride_requests.sql'          => $base . '092_promo_codes_and_ride_requests.sql',
     '093_shared_taxi_boarding.sql'          => $base . '093_shared_taxi_boarding.sql',
+    '094_event_staff_access.sql'            => $base . '094_event_staff_access.sql',
     // Only adds columns that a legacy wallet schema (created before 086) lacks.
     '011_vendor_settlement_columns.sql'               => $base . '011_vendor_settlement_columns.sql',
 ];

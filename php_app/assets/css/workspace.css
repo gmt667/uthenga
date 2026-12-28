@@ -175,3 +175,7 @@ body:has(.cx-tabs, .py-page) .wa-fab { display: none; }
 .tx-code { margin: 0 0 2rem; flex-wrap: wrap; max-width: 640px; } .tx-end { display: grid; gap: 1.25rem; justify-items: start; margin-top: 1.5rem; } .tx-end details form { margin-top: .75rem; }
 .tx-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem 2rem; margin: 0 0 1.75rem; } .tx-figures dt, .tx-figures p { margin: 0; color: var(--clr-text-soft); } .tx-figures dd { margin: .1rem 0; font: 750 1.9rem/1.1 var(--font-display); }
 @media (max-width: 560px) { .tx-trips a { grid-template-columns: 48px minmax(0, 1fr); } .tx-seats { grid-column: 2; } }
+.iv { max-width: 620px; margin-bottom: 2.5rem; } .iv-ways { display: flex; flex-wrap: wrap; gap: .6rem 1rem; align-items: center; margin-top: 1rem; }
+.pm-cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: clamp(1.5rem, 5vw, 4rem); align-items: start; } .pm-cols h2 + p { margin-top: 0; } .pm-cols form + h2 { margin-top: 2.25rem; } .pm-row { display: flex; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--clr-border); } .pm-row p { margin: .1rem 0 0; color: var(--clr-text-soft); } .pm-do { display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; }
+.po { max-width: 520px; } .po fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 1rem; } .po fieldset[hidden] { display: none; }
+@media (max-width: 760px) { .pm-cols { grid-template-columns: 1fr; } }
