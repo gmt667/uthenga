@@ -1,27 +1,6 @@
 <?php
 require_once __DIR__ . '/../config.php';
 
-if (!function_exists('mbanda_trip_image')) {
-    function mbanda_trip_image(array $trip): string {
-        $seed = strtolower(trim(
-            ($trip['vehicle_make'] ?? '') . ' ' .
-            ($trip['vehicle_model'] ?? '') . ' ' .
-            ($trip['pickup_location'] ?? '') . ' ' .
-            ($trip['destination'] ?? '')
-        ));
-
-        if (strpos($seed, 'bus') !== false || strpos($seed, 'coach') !== false) {
-            return 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?w=1200&fit=crop&q=80';
-        }
-        if (strpos($seed, 'minivan') !== false || strpos($seed, 'hiace') !== false) {
-            return 'https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=1200&fit=crop&q=80';
-        }
-        if (strpos($seed, 'suv') !== false || strpos($seed, '4x4') !== false) {
-            return 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1200&fit=crop&q=80';
-        }
-        return 'https://images.unsplash.com/photo-1502877338535-766e1452684a?w=1200&fit=crop&q=80';
-    }
-}
 
 $tripId = trim($_GET['id'] ?? '');
 if ($tripId === '') {
@@ -57,7 +36,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_seats'])) {
         $seatsBooked = (int)($_POST['seats_booked'] ?? 1);
         $notes = trim($_POST['notes'] ?? '');
 
-        if ($seatsBooked < 1) {
+        if (uthenga_is_unsellable_sample((string) $trip['driver_id'])) {
+            $error = 'This is a sample ride, so it cannot be booked.';
+        } elseif ($seatsBooked < 1) {
             $error = 'You must book at least 1 seat.';
         } elseif ($seatsBooked > $seatsLeft) {
             $error = 'Only ' . $seatsLeft . ' seats left on this ride.';
@@ -77,6 +58,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_seats'])) {
             $pdo->beginTransaction();
 
             try {
+                // Read the seats again with the ride locked: two people may be taking the last one.
+                $trip = array_merge($trip, dbQueryOne("SELECT booked_seats, available_seats, status, departure_datetime FROM ride_sharing_trips WHERE id = ? FOR UPDATE", [$tripId]) ?: []);
+                $free = (int) $trip['available_seats'] - (int) $trip['booked_seats'];
+                if ($trip['status'] !== 'open' || strtotime((string) $trip['departure_datetime']) <= time()) throw new DomainException('This ride is no longer taking passengers.');
+                if ($seatsBooked > $free) throw new DomainException($free < 1 ? 'Someone has just taken the last seat.' : "Only $free " . ($free === 1 ? 'seat is' : 'seats are') . ' left on this ride.');
                 // Insert booking
                 $sqlInsert = "INSERT INTO ride_sharing_bookings (id, trip_id, passenger_id, passenger_name, passenger_phone, seats_booked, total_price, status, booking_code, notes)
                               VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?)";
@@ -93,9 +79,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_seats'])) {
                 $seatsLeft = (int)$trip['available_seats'] - $newBookedCount;
                 $trip['booked_seats'] = $newBookedCount;
                 $trip['status'] = $newStatus;
+            } catch (DomainException $e) {
+                $pdo->rollBack();
+                $error = $e->getMessage();
             } catch (Exception $e) {
                 $pdo->rollBack();
-                $error = 'Booking failed: ' . $e->getMessage();
+                error_log('[Taxi] ' . $e->getMessage());
+                $error = 'We could not book that. Please try again.';
             }
         }
     }
@@ -157,7 +147,7 @@ if ($isDriver) {
 
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem; max-width: 900px;">
   <div style="margin-bottom: 2rem;">
-    <a href="index.php" class="text-muted" style="text-decoration: none;">➔ Back to Ride Sharing</a>
+    <a href="index.php" class="text-muted" style="text-decoration: none;">All rides</a>
     <h1 class="page-title" style="margin-top: 0.5rem;"><?= e($trip['pickup_location']) ?> to <?= e($trip['destination']) ?></h1>
   </div>
 
@@ -172,17 +162,6 @@ if ($isDriver) {
       <?= e($success) ?> Keep this tab open or check <a href="my_bookings.php" style="font-weight: bold; color: inherit;">My Booked Seats</a> for details.
     </div>
   <?php endif; ?>
-
-  <div class="glass-panel" style="padding:0; overflow:hidden; margin-bottom:1.5rem; border:1px solid var(--clr-border);">
-    <div style="display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,0.9fr);align-items:stretch;">
-      <div style="padding:1.5rem;">
-        <span class="section-label">QUICK TAXI TRIP</span>
-        <h2 style="font-size:1.6rem;margin:0.5rem 0 0.75rem;"><?= e($trip['pickup_location']) ?> to <?= e($trip['destination']) ?></h2>
-        <p class="text-muted" style="margin:0;">View trip details, passenger seats, and route notes with a visual preview of the ride.</p>
-      </div>
-      <img src="<?= e(mbanda_trip_image($trip)) ?>" alt="<?= e($trip['pickup_location'] . ' to ' . $trip['destination']) ?>" style="width:100%;height:100%;min-height:220px;object-fit:cover;">
-    </div>
-  </div>
 
   <div class="grid grid-cols-3 gap-3">
     <!-- Left details panel -->
@@ -292,7 +271,7 @@ if ($isDriver) {
         </div>
       <?php else: ?>
         <div class="card" style="padding: 1.5rem; background: rgba(59,130,246,0.05); border: 1px dashed var(--clr-blue); text-align: center;">
-          <div style="font-size: 2rem; margin-bottom: 0.5rem;">ðŸ”‘</div>
+          <div style="font-size: 2rem; margin-bottom: 0.5rem;"></div>
           <strong>You are the driver</strong>
           <p class="text-muted" style="font-size: 0.85rem; margin-top: 0.5rem;">You are managing this trip. You cannot book seats on your own ride.</p>
         </div>

@@ -154,9 +154,9 @@ final class UthengaEventsImages
 final class UthengaEventsService
 {
     public const CATEGORIES = [
-        'Sports Matches', 'Football Games', 'Basketball Games',
-        'Music Festivals', 'Food Festivals', 'Cultural Festivals',
-        'Conferences', 'Religious Gatherings', 'Entertainment Shows', 'Tourism Events',
+        'Gospel Concerts', 'Religious Gatherings', 'Music Shows', 'Music Festivals', 'Entertainment Shows',
+        'Food Festivals', 'Cultural Festivals', 'Football Games', 'Netball Games', 'Basketball Games',
+        'Sports Matches', 'Conferences', 'Comedy Shows', 'Theatre and Arts', 'Tourism Events',
     ];
     public const EVENT_TYPES = ['Conference', 'Festival', 'Concert', 'Sports Match', 'Exhibition', 'Workshop', 'Networking', 'Religious Gathering', 'Community Event', 'Other'];
     public const REFUND_POLICIES = ['no_refunds', 'refund_before_event', 'custom'];

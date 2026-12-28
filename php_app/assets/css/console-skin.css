@@ -1,0 +1,50 @@
+/*
+ * Gives the working consoles (events, hotels, buses, administration) the same
+ * colours and lettering as the rest of Uthenga. Loaded last on those pages.
+ */
+@font-face { font-family: 'Bricolage Grotesque'; src: url('../fonts/bricolage-grotesque.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: 'Figtree'; src: url('../fonts/figtree.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
+html:root, html:root[data-theme="light"] {
+  --k-bg: #f1f7fc; --k-card: #fff; --k-soft: #e9f4fd; --k-line: #d3e3ee; --k-text: #06283d; --k-text2: #2c4c60; --k-text3: #51697a; --k-red: #d5101f; --k-red2: #a90b18; --k-side: #06283d;
+  --k-green: #0c7a4d; --k-amber: #a65b00; --k-blue: #0a66a8;
+}
+html:root[data-theme="dark"] { --k-bg: #04202f; --k-card: #08293c; --k-soft: #0d3449; --k-line: #1b4359; --k-text: #f3f9fd; --k-text2: #c3d6e2; --k-text3: #9fb9c8; --k-red: #e5303e; --k-red2: #c51f2d; --k-side: #031a27; --k-green: #4bd39a; --k-amber: #ffbf66; --k-blue: #74c4fb; }
+html:root, html:root[data-theme] {
+  --ecc-bg: var(--k-bg); --ecc-sidebar-bg: var(--k-side); --ecc-surface: var(--k-card); --ecc-surface-1: var(--k-card); --ecc-surface-2: var(--k-soft); --ecc-surface-3: var(--k-line); --ecc-border: var(--k-line); --ecc-text: var(--k-text); --ecc-text-dim: var(--k-text2); --ecc-text-muted: var(--k-text3); --ecc-primary: var(--k-red); --ecc-primary-dark: var(--k-red2); --ecc-green: var(--k-green); --ecc-amber: var(--k-amber); --ecc-rose: var(--k-red); --ecc-cyan: var(--k-blue); --ecc-purple: var(--k-blue); --ecc-radius: 10px; --ecc-radius-lg: 12px; --ecc-radius-xl: 12px;
+  --acc-bg: var(--k-bg); --acc-bg-2: var(--k-soft); --acc-sidebar: var(--k-side); --acc-card: var(--k-card); --acc-card-hover: var(--k-soft); --acc-surface-1: var(--k-card); --acc-surface-2: var(--k-soft); --acc-surface-3: var(--k-line); --acc-border: var(--k-line); --acc-border-light: var(--k-line); --acc-border-hover: var(--k-text3); --acc-text: var(--k-text); --acc-text-soft: var(--k-text2); --acc-text-muted: var(--k-text3); --acc-primary: var(--k-red); --acc-primary-hover: var(--k-red2); --acc-primary-rgb: 213, 16, 31; --acc-primary-soft: rgba(213, 16, 31, .1); --acc-primary-glow: transparent; --acc-blue: var(--k-blue); --acc-green: var(--k-green); --acc-purple: var(--k-blue); --acc-orange: var(--k-amber); --acc-red: var(--k-red); --acc-cyan: var(--k-blue); --acc-font: 'Figtree', system-ui, sans-serif; --acc-shadow-sm: none; --acc-shadow: none; --acc-radius: 10px; --acc-radius-md: 10px; --acc-radius-lg: 12px;
+  --boc-bg: var(--k-bg); --boc-sidebar: var(--k-side); --boc-card: var(--k-card); --boc-card-hover: var(--k-soft); --boc-border: var(--k-line); --boc-text: var(--k-text); --boc-text-soft: var(--k-text2); --boc-text-muted: var(--k-text3); --boc-primary: var(--k-red); --boc-primary-hover: var(--k-red2); --boc-primary-rgb: 213, 16, 31; --boc-blue: var(--k-blue); --boc-green: var(--k-green); --boc-purple: var(--k-blue); --boc-orange: var(--k-amber); --boc-red: var(--k-red); --boc-cyan: var(--k-blue); --boc-font: 'Figtree', system-ui, sans-serif;
+}
+html body, html body :is(button, input, select, textarea), body.ecc-page { font-family: 'Figtree', system-ui, sans-serif; }
+html body { background: var(--k-bg); color: var(--k-text); }
+html body :is(h1, h2, h3) { font-family: 'Bricolage Grotesque', 'Figtree', sans-serif; letter-spacing: -.02em; text-transform: none; }
+/* Small capitals everywhere made labels hard to read. */
+html body :is([class*="label"], [class*="eyebrow"], [class*="kicker"], th, [class*="-lbl"], [class*="kpi"], [class*="stat"], [class*="brand-sub"], [class*="pill"], [class*="badge"], [class*="head"]) { text-transform: none !important; letter-spacing: 0 !important; }
+html body :is(th, [class*="label"], [class*="nav-group"]) { font-size: .82rem !important; font-weight: 600 !important; }
+html body :is(td, small) { font-size: max(.82rem, 13px); }
+
+/* The menu is ink in both themes, so it reads the same everywhere. */
+html body :is(.ecc-sidebar, .acc-sidebar, .boc-sidebar) { background: var(--k-side) !important; border-right: 0 !important; }
+html body :is(.ecc-sidebar, .acc-sidebar, .boc-sidebar) :is(a, button, span, small, b, div) { color: #cfe3ef; }
+html body :is(.ecc-nav-group-label, .acc-nav-group, .acc-nav-label, .boc-nav-label) { color: #8fb0c4 !important; }
+html body :is(.ecc-nav-item, .acc-nav-link, .acc-nav-item, .acc-nav a, .boc-nav-item, .boc-nav a) { font-size: .95rem !important; font-weight: 500 !important; border-radius: 8px !important; box-shadow: none !important; }
+html body :is(.ecc-nav-item, .acc-nav-link, .acc-nav-item, .acc-nav a, .boc-nav-item, .boc-nav a):hover { background: rgba(255, 255, 255, .08) !important; color: #fff !important; }
+html body :is(.ecc-nav-item, .acc-nav-link, .acc-nav-item, .acc-nav a, .boc-nav-item, .boc-nav a).active { background: var(--ut-sky, #5cb8fa) !important; color: #06283d !important; font-weight: 650 !important; }
+html body :is(.ecc-nav-item, .acc-nav-link, .acc-nav-item, .acc-nav a, .boc-nav-item, .boc-nav a).active :is(span, svg) { color: #06283d !important; } html body :is(.ecc-nav-item, .acc-nav-link, .acc-nav-item, .boc-nav-item).active::before { display: none !important; }
+
+/* Top bar */
+html[data-theme] body :is(.acc-header, .boc-header, .boc-topbar) { background: var(--k-card) !important; border-bottom: 1px solid var(--k-line) !important; }
+html[data-theme] body :is(.acc-property-select, .acc-search-input, .acc-theme-btn, .acc-tbtn, .acc-icon-btn, .ecc-date-pill, .acc-user-pill) { background: var(--k-card) !important; border-color: var(--k-line) !important; color: var(--k-text) !important; box-shadow: none !important; }
+html[data-theme] body :is(.acc-context-trigger, .acc-context-name, .acc-user-name, .acc-hd-pop-hd b, .acc-notif-item b, .acc-context-row-btn, .acc-context-row-main b) { color: var(--k-text) !important; }
+html[data-theme] body :is(.acc-user-role, .acc-notif-item small, .acc-context-row-main small, .acc-search-icon, .acc-search-kbd) { color: var(--k-text3) !important; }
+html[data-theme] body :is(.acc-hd-pop, .acc-context-menu) { background: var(--k-card) !important; border-color: var(--k-line) !important; }
+html[data-theme] body .acc-header :is(.acc-user-name, .acc-tbtn, .acc-theme-btn) { white-space: nowrap; }
+
+/* Cards are flat: a line, not a glow. */
+html body :is(.ecc-card, .acc-card, .boc-card, .dsh-card, [class*="kpi-card"], [class*="stat-card"], .ev-card, .ecc-ai-card) { background-image: none !important; box-shadow: none !important; }
+html body :is(.ecc-btn-primary, .acc-btn-primary, .boc-btn-primary, .btn-primary) { background: var(--k-red) !important; background-image: none !important; color: #fff !important; box-shadow: none !important; }
+html body :is(.ecc-workspace, .acc-content, .acc-main, .boc-main) { background-color: var(--k-bg) !important; background-image: none !important; }
+html body :is(:focus-visible) { outline: 2px solid var(--k-blue); outline-offset: 2px; }
+html body .boc-sidebar .boc-nav-item { color: #cfe3ef !important; } html body .boc-sidebar .boc-nav-item.active { color: #06283d !important; } html body .boc-nav-item.active { border-left-color: transparent !important; }
+html body .acc-status-pill { background: var(--k-soft) !important; color: var(--k-green) !important; }
+html body :is([class*="kpi"], .acc-dash-hero, [class*="hero"], .acc-chart-card, .acc-qa-btn) { background-image: none !important; }
+html body .acc-content [class*="dash"] > :is(div, section) { background-image: none; }

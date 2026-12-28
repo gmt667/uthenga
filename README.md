@@ -1,488 +1,64 @@
-# UTHENGA
+# Uthenga
 
-## Digital Marketplace, Booking & Ticketing Platform
+Events, rooms, transport, drinks and tours across Malawi, booked in one place.
 
-UTHENGA is a web-based digital marketplace platform designed to connect customers, vendors, event organizers, accommodation providers, transport operators, and tourism service providers through a single centralized system.
+The site has six parts: Home, Events, Accommodation, Transport, Shop and Tourism.
+Customers book, pay, and show a code at the door. Businesses sell and scan.
 
-The platform supports online bookings, ticketing, vendor management, customer management, and administrative operations through a secure and scalable architecture.
+## Who uses what
 
----
+| Person | Where | What they get |
+| --- | --- | --- |
+| Visitor | the public website | Browse everything, with live counts of tickets, seats, rooms and places left |
+| Customer | `dashboard.php` | Tickets, payments, cart and drinks orders, account |
+| Event organiser, transport company, lodge owner, tour guide | `vendor/portal.php` | A different home for each trade, listings and tickets with pictures, the gate scanner, scan to pay, money |
+| Administrator, super administrator | `admin/`, on its own address | Businesses, listings, the Uthenga drinks shop, payments, support, settings |
 
-## Project Status
+Customers and businesses must create an account and enter the code sent to their
+email before they can sign in. A business is then approved by an administrator.
 
-This project is currently undergoing migration to a modular PHP + MySQL architecture.
+## Set up
 
-The objective is to preserve all existing functionality while restructuring the system into independent PHP modules for easier maintenance, debugging, scalability, and deployment.
+Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MySQL 8 or MariaDB 10.6 or newer.
 
----
+1. Copy `php_app/.env.example` to `php_app/.env` and fill it in.
+2. Run `php php_app/run_migrations.php`. It is safe to run again after every update.
+3. Point the web server at `php_app/`. Use HTTPS: phone cameras do not open without it,
+   so neither the gate scanner nor scan to pay would work.
+4. Point a second address, such as `admin.your-domain.com`, at the same folder and set
+   `UTHENGA_ADMIN_URL`. `/admin` then stops answering on the public address.
+5. Set `UTHENGA_SMTP_*`. Without a mail server nobody receives a sign-up code.
+6. Set `UTHENGA_TICKET_SIGNATURE_SECRET` once and keep it. Changing it breaks tickets already sold.
 
-## Architecture Overview
+`setup.sql` creates starter administrator accounts. Change their passwords before going live.
 
-The system is divided into two main sections:
+## Payments are off
 
-### Public Website
+`uthenga_financial_callback_commit_allowed()` in `php_app/includes/financial_controls.php`
+returns false, so no customer can be charged and no withdrawal is sent. Everything up to
+that point works. Turn it on only after testing real PayChangu payments and callbacks.
 
-Accessible by customers, guests, and vendors.
+## Sample content
 
-Examples:
+`php php_app/tools/sample_content.php install` adds invented events, buses, stays, tours,
+taxis and cars, with paid tickets to practise scanning. `remove` takes them all away.
+Samples can be booked only when `UTHENGA_ENV=development`.
 
-```text
-/
-index.php
-login.php
-register.php
-events.php
-hotels.php
-transport.php
-```
+## How the important parts work
 
-Functions:
+- **What is left**: `includes/availability.php` counts tickets, seats, rooms and places.
+  Pages print a count with `ut_left()`, and `assets/js/availability.js` refreshes it every 15 seconds.
+- **The gate**: every scan, from any screen, goes through `includes/gate.php`. It locks the booking,
+  lets each ticket in once, and never admits more than were sold.
+- **Scan to pay**: `includes/scan_to_pay.php` makes the codes, `pay.php` is where they lead.
+- **Rooms**: `includes/stay_setup.php` gives each room its nightly price and stock, so it can be booked.
+- **Ask Amai**: the React app in `frontend/`. After changing it, run `npm run build` with
+  `VITE_BASE=./` and copy `frontend/dist/` over `php_app/frontend/`.
 
-* User registration
-* User authentication
-* Service discovery
-* Event browsing
-* Accommodation browsing
-* Transport browsing
-* Booking management
-* Vendor onboarding
+## Tests
 
----
+- `php php_app/tests/ScanToPayTest.php`, and the other files in `php_app/tests/`
+- `cd frontend && npm test`
+- `python3 php_app/tests/browser/booking.py http://localhost/ customer@example.com password`
 
-### Admin Portal
-
-Accessible only by administrators and super administrators.
-
-Examples:
-
-```text
-/admin/
-/admin/login.php
-/admin/dashboard.php
-/admin/bookings.php
-/admin/users.php
-/admin/vendors.php
-/admin/reports.php
-/admin/settings.php
-```
-
-Functions:
-
-* User management
-* Vendor approval
-* Booking oversight
-* Reporting and analytics
-* System configuration
-* Platform administration
-
----
-
-## Project Structure
-
-```text
-uthenga/
-
-├── index.php
-├── login.php
-├── register.php
-├── booking.php
-├── logout.php
-├── request_api.php
-├── db.php
-├── config.php
-
-├── assets/
-├── includes/
-├── api/
-
-├── admin/
-│   ├── login.php
-│   ├── dashboard.php
-│   ├── bookings.php
-│   ├── users.php
-│   ├── vendors.php
-│   ├── reports.php
-│   ├── settings.php
-│   ├── assets/
-│   └── includes/
-
-└── database/
-```
-
----
-
-## Core Features
-
-### Authentication & User Management
-
-* User registration
-* Secure login
-* Session management
-* Password hashing
-* Role-based access control
-
-Supported roles:
-
-* Super Admin
-* Admin
-* Vendor
-* Customer
-
----
-
-### Vendor Management
-
-* Vendor registration
-* Vendor approval workflow
-* Vendor profile management
-* Service management
-
----
-
-### Booking Management
-
-* Service bookings
-* Reservation tracking
-* Booking status management
-* Customer booking history
-
-Booking statuses:
-
-* Pending
-* Confirmed
-* Cancelled
-
----
-
-### Marketplace Services
-
-The platform is designed to support:
-
-* Event Ticketing
-* Sports Ticketing
-* Festival Ticketing
-* Hotel Bookings
-* Hostel Reservations
-* Lodge Reservations
-* Transport Ticketing
-* Tourism Packages
-
----
-
-## Database
-
-Database technology:
-
-* MySQL
-
-Connection layer:
-
-* PDO
-* Prepared statements
-* Centralized database configuration
-
----
-
-## Security
-
-The system implements:
-
-* Prepared statements
-* Input validation
-* Session protection
-* Password hashing
-* Role-based permissions
-* Secure authentication
-
----
-
-## Development Guidelines
-
-1. Do not rebuild existing functionality from scratch.
-2. Preserve all existing business logic.
-3. Convert existing modules into PHP equivalents.
-4. Maintain independent page architecture.
-5. Keep public and admin systems separated.
-6. Follow modular development practices.
-7. Ensure future scalability.
-
----
-
-## Admin Dashboard Quality Assurance Requirements
-
-The Admin Dashboard must be treated as a production system, not a prototype.
-
-### Critical Requirement
-
-Before implementing new features, perform a complete audit of the existing Admin Dashboard and identify:
-
-* Layout issues
-* Navigation issues
-* UI inconsistencies
-* Broken links
-* Broken buttons
-* Non-functional forms
-* JavaScript errors
-* PHP errors
-* API errors
-* Database query errors
-* Theme switching issues
-* Mobile responsiveness issues
-* Permission issues
-* Dashboard widget issues
-* Report generation issues
-
-Generate a report of all issues found before applying fixes.
-
-### Layout Requirements
-
-The Admin Dashboard must have:
-
-#### Fixed Top Navigation
-
-Contains:
-
-* Logo
-* Search
-* Notifications
-* Profile Menu
-* Theme Toggle
-
-#### Professional Sidebar
-
-Contains:
-
-* Dashboard
-* Users
-* Vendors
-* Events
-* Bookings
-* Stays
-* Transport
-* Advertisements
-* Reports
-* Notifications
-* Support
-* Settings
-* Audit Logs
-
-Requirements:
-
-* Clean spacing
-* Consistent icons
-* Mobile responsive
-* Active page highlighting
-* Proper collapse/expand behavior
-
-### Theme Requirements
-
-Light Mode and Dark Mode must work across the entire Admin Dashboard.
-
-This includes:
-
-* Text
-* Cards
-* Tables
-* Forms
-* Buttons
-* Charts
-* Sidebars
-* Navigation
-* Modals
-
-No hardcoded text colors.
-
-Requirements:
-
-* Light Mode -> readable dark text
-* Dark Mode -> readable light text
-
-All pages must inherit theme settings automatically.
-
-### Dashboard Home Page
-
-The Admin Dashboard landing page must display:
-
-#### Statistics Cards
-
-* Total Users
-* Total Vendors
-* Total Events
-* Total Bookings
-* Active Listings
-* Pending Vendor Approvals
-* Revenue Summary
-* Recent Transactions
-
-#### Recent Activity
-
-* New registrations
-* New bookings
-* Vendor approvals
-* System alerts
-
-#### Quick Actions
-
-* Approve Vendor
-* Create Event
-* View Reports
-* Manage Users
-
-### Table Requirements
-
-All tables must support:
-
-* Search
-* Sorting
-* Pagination
-* Export
-* Filtering
-
-Tables include:
-
-* Users
-* Vendors
-* Events
-* Bookings
-* Listings
-* Transactions
-* Support Tickets
-
-No broken table actions.
-
-### Form Requirements
-
-Every form must:
-
-* Validate inputs
-* Show meaningful error messages
-* Show success messages
-* Prevent duplicate submissions
-* Work in both themes
-
-### Reporting Module
-
-Reports must function correctly.
-
-Supported exports:
-
-* PDF
-* Excel
-* CSV
-
-No 404 errors.
-No missing routes.
-No broken downloads.
-
-### Settings Module
-
-Every setting must save correctly.
-
-Verify:
-
-* Theme settings
-* Site configuration
-* Email settings
-* Notification settings
-* System preferences
-
-No placeholder settings.
-
-### Error Handling
-
-The system must:
-
-* Log PHP errors
-* Log API errors
-* Log database errors
-* Log admin actions
-
-Display user-friendly messages.
-
-Never expose raw system errors to administrators.
-
-### Responsiveness Requirements
-
-Admin Dashboard must work properly on:
-
-* Desktop
-* Laptop
-* Tablet
-* Mobile
-
-No overlapping elements.
-No broken menus.
-No hidden content.
-
-### Final Validation
-
-Before marking any Admin Dashboard task complete:
-
-* Every button works
-* Every link works
-* Every filter works
-* Every form works
-* Every report exports correctly
-* Every route exists
-* Theme switching works everywhere
-* No console errors
-* No PHP errors
-* No API errors
-* No database query errors
-
-The Admin Dashboard should feel like a professional SaaS management system and be ready for real-world deployment.
-
----
-
-## Future Enhancements
-
-Planned future modules include:
-
-* Payment Gateway Integrations
-* SMS Gateway Integration
-* QR Code Ticket Verification
-* Merchant Account Management
-* API Marketplace
-* Mobile Applications
-* Advanced Reporting
-
----
-
-## Deployment
-
-Recommended environment:
-
-* PHP 8+
-* MySQL 8+
-* Apache
-* XAMPP (Development)
-* cPanel/VPS (Production)
-
-### Secure Config Workflow
-
-Use one of these per-environment options:
-
-* `.env` at the project root
-* `php_app/.env`
-* `config.local.php` at the project root
-* `php_app/config.local.php` copied from `php_app/config.local.php.example`
-
-Recommended practice:
-
-1. Keep `php_app/config.php` in Git as the shared bootstrap only.
-2. Store real database credentials outside Git in `.env` or `config.local.php`.
-3. Commit only `.env.example` and `php_app/config.local.php.example`.
-4. On cPanel, create the secret file manually after every fresh deployment if needed.
-5. Never edit tracked bootstrap files on the server.
-
-If credentials change, update the server-side secret file and deploy code separately.
-
----
-
-## Maintainers
-
-GIANTPLUS IT Solutions
-
-Project: UTHENGA
-
-Status: Active Development
+Three older tests in `tests/tie` (Availability, Context and Coordination) fail and did so before this work.

@@ -19,8 +19,6 @@ $posts = dbQuery("SELECT * FROM blog_posts ORDER BY post_date DESC, created_at D
   <meta name="description" content="Read travel guides, cultural tips, local events information and accommodation guides for Malawi on Uthenga.">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .blog-hero {
@@ -102,7 +100,7 @@ $posts = dbQuery("SELECT * FROM blog_posts ORDER BY post_date DESC, created_at D
 
 <section class="blog-hero">
   <div class="container text-center" style="text-align: center;">
-    <h1 style="font-size: 2.5rem; margin-bottom: 0.75rem;"><?= uthenga_public_icon_svg('news') ?> Uthenga Travel Blog</h1>
+    <h1 style="font-size: 2.5rem; margin-bottom: 0.75rem;"><?= uthenga_public_icon_svg('news') ?> Travel stories</h1>
     <p style="color: var(--clr-text-soft); max-width: 600px; margin: 0 auto;">Your ultimate guide to exploring Malawi. Discover hidden attractions, local festivals, packing lists, and cultural travel tips.</p>
   </div>
 </section>

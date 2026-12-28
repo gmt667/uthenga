@@ -7,90 +7,48 @@ $activeNav = $activeNav ?? 'admin-dashboard';
 $isSuperAdmin = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
 require_once __DIR__ . '/admin_icons.php';
 
-$menuGroups = $isSuperAdmin ? [
-    [
-        'label' => 'Core',
-        'items' => [
-            ['key' => 'admin-dashboard', 'label' => 'Overview', 'href' => 'admin/dashboard.php', 'icon' => 'grid'],
-            ['key' => 'admin-users', 'label' => 'Admin Management', 'href' => 'admin/users.php', 'icon' => 'users'],
-            ['key' => 'admin-security', 'label' => 'System Health', 'href' => 'admin/security.php', 'icon' => 'shield'],
-            ['key' => 'admin-system-monitor', 'label' => 'System Monitor', 'href' => 'admin/system-monitor.php', 'icon' => 'activity'],
-            ['key' => 'admin-shop-global', 'label' => 'Global Shop Management', 'href' => 'admin/shop.php', 'icon' => 'cart'],
-        ],
-    ],
-    [
-        'label' => 'Platform',
-        'items' => [
-            ['key' => 'admin-dashboard', 'label' => 'Overview', 'href' => 'admin/dashboard.php', 'icon' => 'grid'],
-            ['key' => 'admin-vendors', 'label' => 'Vendor Management', 'href' => 'admin/vendors.php', 'icon' => 'store'],
-            ['key' => 'admin-bookings', 'label' => 'Bookings', 'href' => 'admin/bookings.php', 'icon' => 'file'],
-            ['key' => 'admin-transactions', 'label' => 'Transactions', 'href' => 'admin/transactions.php', 'icon' => 'credit-card'],
-            ['key' => 'admin-shop', 'label' => 'Shop Management', 'href' => 'admin/shop.php', 'icon' => 'cart'],
-            ['key' => 'admin-settlements', 'label' => 'Vendor Settlements', 'href' => 'admin/finance/settlements.php', 'icon' => 'wallet'],
-            ['key' => 'admin-transaction-stats', 'label' => 'Transaction Stats', 'href' => 'admin/transaction-stats.php', 'icon' => 'chart'],
-            ['key' => 'admin-promotions', 'label' => 'Promotional Popups', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
-            ['key' => 'admin-marketing', 'label' => 'Marketing Control', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
-            ['key' => 'admin-reports', 'label' => 'Reports', 'href' => 'admin/reports.php', 'icon' => 'chart'],
-            ['key' => 'event-analytics', 'label' => 'Event Analytics', 'href' => 'admin/event-organizer-analytics.php', 'icon' => 'chart'],
-        ],
-    ],
-    [
-        'label' => 'Operations',
-        'items' => [
-            ['key' => 'admin-logs', 'label' => 'Audit Logs', 'href' => 'admin/logs.php', 'icon' => 'activity'],
-            ['key' => 'admin-settings', 'label' => 'System Settings', 'href' => 'admin/settings.php', 'icon' => 'settings'],
-            ['key' => 'admin-profile', 'label' => 'Profile', 'href' => 'admin/profile.php', 'icon' => 'user'],
-        ],
-    ],
-] : [
-    [
-        'label' => 'Core',
-        'items' => [
-            ['key' => 'admin-dashboard', 'label' => 'Overview',        'href' => 'admin/dashboard.php',  'icon' => 'grid'],
-            ['key' => 'admin-users',     'label' => 'Users',            'href' => 'admin/users.php',      'icon' => 'users'],
-            ['key' => 'admin-vendors',   'label' => 'Vendors',          'href' => 'admin/vendors.php',    'icon' => 'store'],
-            ['key' => 'admin-bookings',  'label' => 'Bookings',         'href' => 'admin/bookings.php',   'icon' => 'file'],
-            ['key' => 'admin-transactions', 'label' => 'Transactions',      'href' => 'admin/transactions.php', 'icon' => 'credit-card'],
-            ['key' => 'admin-settlements', 'label' => 'Vendor Settlements', 'href' => 'admin/finance/settlements.php', 'icon' => 'wallet'],
-            ['key' => 'admin-transaction-stats', 'label' => 'Txn Statistics', 'href' => 'admin/transaction-stats.php', 'icon' => 'chart'],
-        ],
-    ],
-    [
-        'label' => 'Listings',
-        'items' => [
-            ['key' => 'admin-events',    'label' => 'Events',           'href' => 'admin/listings.php?type=event',   'icon' => 'calendar'],
-            ['key' => 'admin-stays',     'label' => 'Accommodation',    'href' => 'admin/stays.php',      'icon' => 'home'],
-            ['key' => 'admin-transport', 'label' => 'Transport',        'href' => 'admin/transport.php',  'icon' => 'transport'],
-            ['key' => 'admin-tours',     'label' => 'Tours',            'href' => 'admin/listings.php?type=tour',    'icon' => 'map'],
-            ['key' => 'admin-shop',      'label' => 'Shop Management',  'href' => 'admin/shop.php',       'icon' => 'cart'],
-        ],
-    ],
-    [
-        'label' => 'Operations',
-        'items' => [
-            ['key' => 'admin-payments',  'label' => 'Payments',         'href' => 'admin/payments.php',   'icon' => 'credit-card'],
-            ['key' => 'admin-reconciliation', 'label' => 'Reconciliation', 'href' => 'admin/reconciliation.php', 'icon' => 'activity'],
-            ['key' => 'admin-promotions', 'label' => 'Promotional Popups', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
-            ['key' => 'admin-marketing',  'label' => 'Marketing Control', 'href' => 'admin/marketing.php',   'icon' => 'announcement'],
-            ['key' => 'admin-support',   'label' => 'Support Tickets',  'href' => 'admin/support.php',    'icon' => 'help'],
-            ['key' => 'admin-reports',   'label' => 'Reports',          'href' => 'admin/reports.php',    'icon' => 'chart'],
-            ['key' => 'event-analytics', 'label' => 'Event Analytics',   'href' => 'admin/event-organizer-analytics.php', 'icon' => 'chart'],
-            ['key' => 'admin-logs',      'label' => 'Audit Logs',       'href' => 'admin/logs.php',       'icon' => 'activity'],
-            ['key' => 'admin-system-monitor', 'label' => 'System Monitor', 'href' => 'admin/system-monitor.php', 'icon' => 'activity'],
-        ],
-    ],
-    [
-        'label' => 'Settings',
-        'items' => [
-            ['key' => 'admin-profile',  'label' => 'Profile',          'href' => 'admin/profile.php',   'icon' => 'user'],
-            ['key' => 'admin-settings',  'label' => 'Settings',         'href' => 'admin/settings.php',   'icon' => 'settings'],
-        ],
-    ],
+// One menu for every administrator; each person sees what their permissions allow.
+$menuGroups = [
+    ['label' => 'Today', 'items' => [
+        ['key' => 'admin-dashboard', 'label' => 'Overview', 'href' => 'admin/dashboard.php', 'icon' => 'grid'],
+        ['key' => 'admin-bookings', 'label' => 'Bookings', 'href' => 'admin/bookings.php', 'icon' => 'file'],
+        ['key' => 'admin-vendors', 'label' => 'Businesses', 'href' => 'admin/vendors.php', 'icon' => 'store'],
+        ['key' => 'admin-support', 'label' => 'Support', 'href' => 'admin/support.php', 'icon' => 'help'],
+    ]],
+    ['label' => 'On the site', 'items' => [
+        ['key' => 'admin-events', 'label' => 'Events', 'href' => 'admin/listings.php?type=event', 'icon' => 'calendar'],
+        ['key' => 'admin-stays', 'label' => 'Accommodation', 'href' => 'admin/stays.php', 'icon' => 'home'],
+        ['key' => 'admin-transport', 'label' => 'Transport', 'href' => 'admin/transport.php', 'icon' => 'transport'],
+        ['key' => 'admin-shop', 'label' => 'Shop', 'href' => 'admin/shop.php', 'icon' => 'cart'],
+        ['key' => 'admin-tours', 'label' => 'Tourism', 'href' => 'admin/listings.php?type=tour', 'icon' => 'map'],
+        ['key' => 'admin-promotions', 'label' => 'Pop-ups', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
+        ['key' => 'admin-marketing', 'label' => 'Marketing', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
+    ]],
+    ['label' => 'Money', 'items' => [
+        ['key' => 'admin-payments', 'label' => 'Payments', 'href' => 'admin/payments.php', 'icon' => 'credit-card'],
+        ['key' => 'admin-transactions', 'label' => 'Transactions', 'href' => 'admin/transactions.php', 'icon' => 'credit-card'],
+        ['key' => 'admin-settlements', 'label' => 'Paying businesses', 'href' => 'admin/finance/settlements.php', 'icon' => 'wallet'],
+        ['key' => 'admin-reconciliation', 'label' => 'Reconciliation', 'href' => 'admin/reconciliation.php', 'icon' => 'activity'],
+    ]],
+    ['label' => 'Reports', 'items' => [
+        ['key' => 'admin-reports', 'label' => 'Reports', 'href' => 'admin/reports.php', 'icon' => 'chart'],
+        ['key' => 'admin-transaction-stats', 'label' => 'Transaction figures', 'href' => 'admin/transaction-stats.php', 'icon' => 'chart'],
+        ['key' => 'event-analytics', 'label' => 'Event figures', 'href' => 'admin/event-organizer-analytics.php', 'icon' => 'chart'],
+    ]],
+    ['label' => 'System', 'items' => [
+        ['key' => 'admin-users', 'label' => 'Accounts', 'href' => 'admin/users.php', 'icon' => 'users'],
+        ['key' => 'admin-security', 'label' => 'Security', 'href' => 'admin/security.php', 'icon' => 'shield'],
+        ['key' => 'admin-system-monitor', 'label' => 'Health', 'href' => 'admin/system-monitor.php', 'icon' => 'activity'],
+        ['key' => 'admin-logs', 'label' => 'Audit log', 'href' => 'admin/logs.php', 'icon' => 'activity'],
+        ['key' => 'admin-settings', 'label' => 'Settings', 'href' => 'admin/settings.php', 'icon' => 'settings'],
+        ['key' => 'admin-profile', 'label' => 'My profile', 'href' => 'admin/profile.php', 'icon' => 'user'],
+    ]],
 ];
+if ($activeNav === 'admin-shop-global') $activeNav = 'admin-shop';
 
 $itemPermissions = [
     'super-dashboard' => 'overview.view', 'admin-dashboard' => 'overview.view', 'admin-users' => 'admins.view',
-    'admin-vendors' => 'vendors.view', 'admin-events' => 'events.view', 'admin-stays' => 'stays.view',
+    'admin-vendors' => 'vendors.view', 'admin-events' => 'events.view', 'admin-tours' => 'events.view', 'admin-stays' => 'stays.view',
     'admin-transport' => 'transport.view', 'admin-shop' => 'shop.view', 'admin-shop-global' => 'shop.view',
     'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view',
     'admin-reconciliation' => 'payments.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
@@ -100,7 +58,6 @@ $itemPermissions = [
 ];
 foreach ($menuGroups as $groupIndex => $group) {
     $menuGroups[$groupIndex]['items'] = array_values(array_filter($group['items'], static function (array $item) use ($itemPermissions): bool {
-        if (($item['key'] ?? '') === 'admin-tours') return false;
         $permission = $itemPermissions[$item['key'] ?? ''] ?? null;
         return $permission === null || adminHasPermission($permission);
     }));
@@ -108,14 +65,6 @@ foreach ($menuGroups as $groupIndex => $group) {
 $menuGroups = array_values(array_filter($menuGroups, static fn(array $group): bool => !empty($group['items'])));
 ?>
 <aside class="sidebar admin-sidebar" aria-label="Admin navigation">
-  <div class="sidebar-hero">
-    <div class="sidebar-hero-mark"><?php $logoSize = 'sm'; $logoLink = false; require __DIR__ . '/../../includes/logo.php'; ?></div>
-    <div>
-      <div class="sidebar-role-title"><?= $isSuperAdmin ? 'Super Admin' : 'Administrator' ?></div>
-      <div class="sidebar-role-meta">Secure platform controls</div>
-    </div>
-  </div>
-
   <?php foreach ($menuGroups as $group): ?>
     <div class="sidebar-section">
       <div class="sidebar-label"><?= e($group['label']) ?></div>
@@ -130,7 +79,7 @@ $menuGroups = array_values(array_filter($menuGroups, static fn(array $group): bo
   <?php endforeach; ?>
 
   <div class="sidebar-section sidebar-section-footer">
-    <a href="<?= BASE_URL ?>index.php" class="sidebar-link" id="side-home">
+    <a href="<?= PUBLIC_BASE_URL ?>" class="sidebar-link" id="side-home" target="_blank" rel="noopener">
       <span class="sidebar-link-icon" aria-hidden="true"><?= admin_icon_svg('link') ?></span>
       <span class="sidebar-link-copy">View Website</span>
     </a>

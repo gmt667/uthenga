@@ -699,12 +699,25 @@ final class UthengaTicketsService
         $st = $db->prepare('SELECT * FROM bookings WHERE id=? LIMIT 1');
         $st->execute([$bookingId]);
         $booking = $st->fetch();
-        if (!is_array($booking) || $booking['listing_type'] !== 'event') return 0;
+        if (!is_array($booking) || !in_array($booking['listing_type'], ['event', 'tour', 'accommodation'], true)) return 0;
         if ($booking['payment_status'] !== 'Paid' || (int) $booking['quantity'] <= 0) return 0;
         return (new self($db))->issueTickets($booking);
     }
 
     public function issueTickets(array $booking): int
+    {
+        // Two browser tabs opening the same ticket must not both issue it.
+        $own = !$this->db->inTransaction();
+        if ($own) $this->db->beginTransaction();
+        try {
+            $this->db->prepare('SELECT id FROM bookings WHERE id=? FOR UPDATE')->execute([$booking['id']]);
+            $issued = $this->issueLocked($booking);
+            if ($own) $this->db->commit();
+            return $issued;
+        } catch (Throwable $error) { if ($own && $this->db->inTransaction()) $this->db->rollBack(); throw $error; }
+    }
+
+    private function issueLocked(array $booking): int
     {
         $existing = $this->countVal('SELECT COUNT(*) FROM event_tickets WHERE booking_id=?', [$booking['id']]);
         $want = max((int) $booking['quantity'] - $existing, 0);
@@ -724,7 +737,6 @@ final class UthengaTicketsService
         $evtCode = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $listingTitle) ?: 'EVT', 0, 3));
         $digest = strtoupper(substr(hash('crc32b', $booking['listing_id']), 0, 4));
         $typeCode = $type ? strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $type['name']) ?: 'TKT', 0, 3)) : 'TKT';
-        $seqBase = $this->countVal('SELECT COUNT(*) FROM event_tickets WHERE ticket_type_id=?', [(int) ($type['id'] ?? 0)]) + 1;
         $details = json_decode((string) ($booking['details'] ?? '[]'), true) ?: json_decode((string) ($booking['details'] ?? '{}'), true) ?: [];
 
         $insert = $this->db->prepare(
@@ -733,7 +745,8 @@ final class UthengaTicketsService
         );
         $issued = 0;
         for ($i = 0; $i < $want; $i++) {
-            $seq = str_pad((string) ($seqBase + $i), 6, '0', STR_PAD_LEFT);
+            // Random, so nobody can guess another guest's ticket number.
+            $seq = strtoupper(bin2hex(random_bytes(4)));
             $ticketId = 'UTH-' . $evtCode . '-' . $typeCode . '-' . $digest . '-' . $seq;
             $token = bin2hex(random_bytes(24));
             $signature = hash_hmac('sha256', $ticketId . '.' . $token, 'uthenga-tie-ticket-v1');

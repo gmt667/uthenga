@@ -35,12 +35,12 @@ $documentStarted = !empty($documentStarted);
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Uthenga - Malawi's premier marketplace for events, accommodation, tours & transport bookings.">
-  <meta name="theme-color" content="<?= $themePreference === 'dark' ? '#0b1120' : '#f8fafc' ?>">
+  <meta name="description" content="Book bus tickets, taxis, events and places to stay across Malawi.">
+  <meta name="theme-color" content="<?= $themePreference === 'dark' ? '#04202f' : '#ffffff' ?>">
   <meta name="color-scheme" content="dark light">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-  <link rel="icon" type="image/svg+xml" href="<?= BASE_URL ?>assets/images/favicon.svg">
+  <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/favicon.png">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <script>
     (function () {
@@ -56,15 +56,13 @@ $documentStarted = !empty($documentStarted);
 
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
-          meta.setAttribute('content', theme === 'light' ? '#f8fafc' : '#0b1120');
+          meta.setAttribute('content', theme === 'light' ? '#ffffff' : '#04202f');
         }
       } catch (e) {}
     })();
   </script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/site.css?v=<?= uthenga_asset_version('assets/css/site.css') ?>">
   <?php foreach (($pageStyles ?? []) as $pageStyle): ?>
     <?php $pageStylePath = ltrim((string) $pageStyle, '/'); $pageStyleFile = dirname(__DIR__) . '/' . strtok($pageStylePath, '?'); $pageStyleVersion = uthenga_asset_version(strtok($pageStylePath, '?')); $pageStyleJoiner = str_contains($pageStylePath, '?') ? '&' : '?'; ?>
     <link rel="stylesheet" href="<?= BASE_URL ?><?= e($pageStylePath) ?><?= $pageStyleJoiner ?>v=<?= rawurlencode($pageStyleVersion) ?>">
@@ -76,6 +74,7 @@ $documentStarted = !empty($documentStarted);
 </head>
 <body>
 <?php else: ?>
+<link rel="stylesheet" href="<?= BASE_URL ?>assets/css/site.css?v=<?= uthenga_asset_version('assets/css/site.css') ?>">
 <script>if (!document.querySelector('meta[name="csrf-token"]')) { document.head.insertAdjacentHTML('beforeend', '<meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">'); } if (!document.querySelector('meta[name="base-url"]')) { document.head.insertAdjacentHTML('beforeend', '<meta name="base-url" content="<?= BASE_URL ?>">'); }</script>
   <script>
     (function () {
@@ -91,7 +90,7 @@ $documentStarted = !empty($documentStarted);
 
         var meta = document.querySelector('meta[name="theme-color"]');
         if (meta) {
-          meta.setAttribute('content', theme === 'light' ? '#f8fafc' : '#0b1120');
+          meta.setAttribute('content', theme === 'light' ? '#ffffff' : '#04202f');
         }
       } catch (e) {}
     })();

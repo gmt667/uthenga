@@ -450,12 +450,11 @@ if ($viewId !== '') {
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/navbar.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <!-- Hero -->
 <section class="mp-hero">
   <div class="container">
-    <span class="section-label">LOCAL MARKETPLACE</span>
     <h1>Discover Local Businesses</h1>
     <p>Find the best restaurants, tour guides, photographers, curio shops, and more across Malawi.</p>
     <form method="GET" action="<?= BASE_URL ?>marketplace.php" class="mp-search-bar">

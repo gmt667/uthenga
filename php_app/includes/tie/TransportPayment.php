@@ -91,6 +91,8 @@ final class UthengaTieTransportPaymentService
 
     public function start(array $input, string $customerId): array
     {
+        // Never start a charge that cannot be confirmed afterwards.
+        if (!uthenga_financial_callback_commit_allowed()) { uthenga_financial_callback_block('taxi_charge'); throw UthengaTieErrors::validation(['payment' => 'Online payment is temporarily unavailable. You have not been charged.']); }
         $sessionId = UthengaTieTransportPaymentContracts::sessionId($input['session_id'] ?? null);
         $method = UthengaTieTransportPaymentContracts::method($input['method'] ?? null);
         $db = $this->db(); $db->beginTransaction();

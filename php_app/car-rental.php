@@ -1,11 +1,11 @@
 <?php
 /**
- * Uthenga — Car Rental System
+ * Uthenga — Car rental
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
 
-$pageTitle = 'Car Rental System';
+$pageTitle = 'Car rental';
 $activeNav = 'transport';
 
 $isLoggedIn = isLoggedIn();
@@ -25,51 +25,6 @@ if ($typeFilter !== '' && !in_array($typeFilter, $allowedTypes, true)) {
 $cars = [];
 $locations = [];
 $inventoryAvailable = false;
-
-$mockCars = [
-    [
-        'id' => 1,
-        'vehicle_name' => 'Toyota Land Cruiser Prado',
-        'vehicle_type' => '4x4',
-        'location' => 'Lilongwe',
-        'seats' => 7,
-        'transmission' => 'automatic',
-        'fuel_type' => 'diesel',
-        'price_per_day' => 85000,
-        'image_url' => 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&fit=crop&q=80',
-        'features' => json_encode(['4WD Off-Road', 'Air Conditioning', 'Leather Seats', 'USB Port']),
-        'with_driver' => 0,
-        'status' => 'active'
-    ],
-    [
-        'id' => 2,
-        'vehicle_name' => 'Toyota Rav4 SUV',
-        'vehicle_type' => 'suv',
-        'location' => 'Blantyre',
-        'seats' => 5,
-        'transmission' => 'automatic',
-        'fuel_type' => 'petrol',
-        'price_per_day' => 55000,
-        'image_url' => 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=600&fit=crop&q=80',
-        'features' => json_encode(['SUV Height', 'Air Conditioning', 'Large Trunk', 'Bluetooth']),
-        'with_driver' => 0,
-        'status' => 'active'
-    ],
-    [
-        'id' => 3,
-        'vehicle_name' => 'Toyota Corolla Sedan',
-        'vehicle_type' => 'sedan',
-        'location' => 'Lilongwe',
-        'seats' => 5,
-        'transmission' => 'automatic',
-        'fuel_type' => 'petrol',
-        'price_per_day' => 35000,
-        'image_url' => 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=600&fit=crop&q=80',
-        'features' => json_encode(['Fuel Efficient', 'Air Conditioning', 'Comfortable Ride']),
-        'with_driver' => 0,
-        'status' => 'active'
-    ],
-];
 
 if ($carRentalTableExists) {
     try {
@@ -95,31 +50,6 @@ if ($carRentalTableExists) {
     }
 }
 
-// Sample cars are for development only: a visitor could otherwise book one.
-if (!uthenga_demo_content_enabled()) {
-    $mockCars = [];
-}
-if (empty($cars) && $mockCars) {
-    $filteredMockCars = [];
-    foreach ($mockCars as $car) {
-        if ($locationFilter !== '' && stripos($car['location'], $locationFilter) === false) {
-            continue;
-        }
-        if ($typeFilter !== '' && $car['vehicle_type'] !== $typeFilter) {
-            continue;
-        }
-        $filteredMockCars[] = $car;
-    }
-    $cars = $filteredMockCars;
-    $locations = [
-        ['location' => 'Lilongwe'],
-        ['location' => 'Blantyre'],
-        ['location' => 'Zomba'],
-        ['location' => 'Mzuzu'],
-    ];
-    $inventoryAvailable = true;
-}
-
 // Handle Booking Submit
 $successMsg = '';
 $errorMsg = '';
@@ -133,22 +63,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
         $pickupLoc = trim($_POST['pickup_location'] ?? '');
         $withDriver = isset($_POST['driver_option']) ? 1 : 0;
 
-        // Fetch vehicle details from DB or mock
+        // Fetch vehicle details from the database
         $car = null;
         if ($carRentalTableExists) {
             $car = dbQueryOne("SELECT * FROM car_rental_listings WHERE id = ? AND is_available = 1 AND status = 'active'", [$carId]);
         }
-        if (!$car) {
-            foreach ($mockCars as $mc) {
-                if ($mc['id'] === $carId) {
-                    $car = $mc;
-                    break;
-                }
-            }
-        }
         
         if (!$car) {
             $errorMsg = 'Vehicle not found.';
+        } elseif (str_ends_with((string) $car['vehicle_name'], '(sample)') && uthenga_is_unsellable_sample('smp-car')) {
+            $errorMsg = 'This is a sample car, so it cannot be hired.';
         } elseif ($pickupDate === '' || $returnDate === '' || strtotime($pickupDate) === false || strtotime($returnDate) === false) {
             $errorMsg = 'Please specify pickup and return dates.';
         } else {
@@ -173,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
                 $totalFare = $dailyRate * $days;
                 
                 // Generate Booking Code
-                $bookingCode = 'CR-' . strtoupper(substr(uniqid(), 7, 5)) . rand(10, 99);
+                $bookingCode = 'CR-' . strtoupper(bin2hex(random_bytes(4)));
                 $userId = $_SESSION['user_id'];
                 
                 if ($clash > 0) {
@@ -247,290 +171,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
     }
 }
 
+
+$pageTitle = 'Car hire';
+$old = static fn(string $key): string => e((string) ($_POST[$key] ?? ''));
+require __DIR__ . '/includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-  <style>
-    .rental-hero {
-      background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
-      color: #fff;
-      padding: 3rem 0;
-      text-align: center;
-      margin-bottom: 2rem;
-    }
-    .car-card {
-      background: var(--clr-surface);
-      border: 1px solid var(--clr-border);
-      border-radius: var(--radius-lg);
-      overflow: hidden;
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-    }
-    .car-img {
-      width: 100%;
-      height: 200px;
-      object-fit: cover;
-    }
-    .car-body {
-      padding: 1.5rem;
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-    }
-    .car-title {
-      font-size: 1.2rem;
-      font-weight: 700;
-      margin-bottom: 0.5rem;
-    }
-    .car-spec-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 0.5rem;
-      font-size: 0.85rem;
-      color: var(--clr-text-soft);
-      margin-bottom: 1rem;
-    }
-    .car-price {
-      font-size: 1.25rem;
-      font-weight: 800;
-      color: var(--clr-accent);
-      margin-top: auto;
-      margin-bottom: 1rem;
-    }
-    .feature-badge {
-      display: inline-block;
-      padding: 0.15rem 0.5rem;
-      background: rgba(6, 182, 212, 0.1);
-      color: var(--clr-cyan);
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      margin-right: 0.35rem;
-      margin-bottom: 0.35rem;
-    }
-  </style>
-</head>
-<body>
-<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
-
-<section class="rental-hero">
-  <div class="container">
-    <h1 style="font-size: 2.5rem; margin-bottom: 0.5rem;display:flex;align-items:center;gap:0.5rem;"><?= uthenga_public_icon_svg('car') ?> Car Rental System</h1>
-    <p>Rent cars, SUVs, and 4x4 off-roaders in Malawi. Driver and Self-Drive options available.</p>
-  </div>
-</section>
-
-<div class="container" style="padding-bottom: 5rem;">
-  
-  <?php if ($successMsg !== ''): ?>
-    <div class="alert alert-success" style="margin-bottom: 2rem;">
-      <div>
-        <strong>Booking Created!</strong> <?= e($successMsg) ?><br>
-        <span class="text-sm">Check your dashboard to view payment instructions or complete checkout.</span>
-        <div style="margin-top: 1rem;">
-          <a href="<?= BASE_URL ?>dashboard.php" class="btn btn-primary">Go to Dashboard</a>
-        </div>
-      </div>
-    </div>
-  <?php endif; ?>
-
-  <?php if ($errorMsg !== ''): ?>
-    <div class="alert alert-danger" style="margin-bottom: 2rem;">
-      <div><strong>Error:</strong> <?= e($errorMsg) ?></div>
-    </div>
-  <?php endif; ?>
-
-  <!-- Filters Row -->
-  <div class="glass-panel" style="padding: 1.25rem; margin-bottom: 2rem;">
-    <form method="GET" action="car-rental.php" style="display: flex; gap: 1rem; align-items: flex-end; flex-wrap: wrap;">
-      <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 180px;">
-        <label class="form-label">Location</label>
-        <select name="location" class="form-control">
-          <option value="">All Locations</option>
-          <?php foreach ($locations as $loc): ?>
-            <option value="<?= e($loc['location']) ?>" <?= $locationFilter === $loc['location'] ? 'selected' : '' ?>><?= e($loc['location']) ?></option>
-          <?php endforeach; ?>
-        </select>
-      </div>
-      
-      <div class="form-group" style="margin-bottom: 0; flex: 1; min-width: 180px;">
-        <label class="form-label">Vehicle Type</label>
-        <select name="type" class="form-control">
-          <option value="">All Types</option>
-          <option value="sedan" <?= $typeFilter === 'sedan' ? 'selected' : '' ?>>Sedan</option>
-          <option value="suv" <?= $typeFilter === 'suv' ? 'selected' : '' ?>>SUV</option>
-          <option value="4x4" <?= $typeFilter === '4x4' ? 'selected' : '' ?>>4x4 Off-Road</option>
-          <option value="minivan" <?= $typeFilter === 'minivan' ? 'selected' : '' ?>>Minivan</option>
-        </select>
-      </div>
-      
-      <button type="submit" class="btn btn-primary">Apply Filters</button>
-      <a href="car-rental.php" class="btn btn-secondary">Reset</a>
-    </form>
-  </div>
-
-  <!-- Listings Grid -->
-  <?php if (!$inventoryAvailable): ?>
-    <div style="text-align: center; padding: 4rem 0;">
-      <div style="font-size: 3rem; margin-bottom: 1rem;"><?= uthenga_public_icon_svg('car') ?></div>
-      <h3>Car rental inventory is not available yet</h3>
-      <p class="text-muted">The rental listings table is missing or not configured on this server.</p>
-    </div>
-  <?php elseif (empty($cars)): ?>
-    <div style="text-align: center; padding: 4rem 0;">
-      <div style="font-size: 3rem; margin-bottom: 1rem;"><?= uthenga_public_icon_svg('search') ?></div>
-      <h3>No vehicles available</h3>
-      <p class="text-muted">Try selecting a different location or vehicle class, or check back soon for new inventory.</p>
-    </div>
-  <?php else: ?>
-    <div class="grid grid-cols-3 gap-4">
-      <?php foreach ($cars as $car): 
-        $features = json_decode($car['features'], true) ?: [];
-      ?>
-        <div class="car-card">
-          <img src="<?= e($car['image_url']) ?>" alt="<?= e($car['vehicle_name']) ?>" class="car-img">
-          <div class="car-body">
-            <span class="text-xs text-muted" style="text-transform: uppercase; font-weight: bold;"><?= e($car['vehicle_type']) ?></span>
-            <h3 class="car-title"><?= e($car['vehicle_name']) ?></h3>
-            <div class="car-spec-grid">
-              <div><?= uthenga_public_icon_svg('pin') ?> Location: <strong><?= e($car['location']) ?></strong></div>
-              <div><?= uthenga_public_icon_svg('user') ?> Capacity: <strong><?= e($car['seats']) ?> Seats</strong></div>
-              <div><?= uthenga_public_icon_svg('settings') ?> Gearbox: <strong><?= ucfirst(e($car['transmission'])) ?></strong></div>
-              <div>⛽ Fuel: <strong><?= ucfirst(e($car['fuel_type'])) ?></strong></div>
-            </div>
-            
-            <div style="margin-bottom: 1rem;">
-              <?php foreach ($features as $f): ?>
-                <span class="feature-badge"><?= e($f) ?></span>
-              <?php endforeach; ?>
-            </div>
-
-            <div class="car-price">MK <?= number_format($car['price_per_day']) ?> / day</div>
-            
-            <?php if ($isLoggedIn): ?>
-              <button class="btn btn-primary" style="width: 100%;" onclick='openRentalModal(<?= (int)$car["id"] ?>, <?= json_encode((string)$car["vehicle_name"], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?>, <?= (float)$car["price_per_day"] ?>, <?= (int)$car["with_driver"] ?>)'>Rent This Car</button>
-            <?php else: ?>
-              <a href="login.php" class="btn btn-primary" style="width: 100%; text-align: center;">Sign In to Rent</a>
-            <?php endif; ?>
-          </div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  <?php endif; ?>
-
+<section class="ut-lead"><div class="ut-wrap"><h1>Hire a car</h1>
+  <form class="ut-ticket" method="get" action="car-rental.php"><div class="ut-ticket__fields">
+    <label class="ut-field"><span>Where</span><select name="location"><option value="">Anywhere</option><?php foreach ($locations as $l): ?><option <?= $locationFilter === $l['location'] ? 'selected' : '' ?>><?= e($l['location']) ?></option><?php endforeach; ?></select></label>
+    <label class="ut-field"><span>What kind</span><select name="type"><option value="">Any vehicle</option><?php foreach ($allowedTypes as $t): ?><option value="<?= e($t) ?>" <?= $typeFilter === $t ? 'selected' : '' ?>><?= e($t === 'suv' ? 'SUV' : ucfirst($t)) ?></option><?php endforeach; ?></select></label>
+  </div><button class="ut-ticket__stub">Search</button></form></div></section>
+<div class="ut-wrap" style="padding-block: 1rem 5rem;">
+  <?php if ($successMsg !== ''): ?><div class="ut-notice" role="status"><strong><?= e($successMsg) ?></strong> You have not paid yet. The owner confirms first. <a href="<?= BASE_URL ?>dashboard.php">See it in my tickets</a></div>
+  <?php elseif ($errorMsg !== ''): ?><div class="ut-notice is-bad" role="alert"><?= e($errorMsg) ?></div><?php endif; ?>
+  <?php if (!$cars): ?><p class="ut-empty" style="padding-top:2rem">No cars are listed <?= $locationFilter . $typeFilter !== '' ? 'for that search. <a href="car-rental.php">See every car</a>' : 'yet' ?>. You can <a href="<?= BASE_URL ?>airport-transfer.php">book a driver</a> or <a href="<?= BASE_URL ?>mbanda/index.php">share a taxi</a> instead.</p><?php endif; ?>
+  <?php foreach ($cars as $car): $has = array_filter(json_decode((string) $car['features'], true) ?: [], 'is_string'); $open = (int) ($_POST['car_id'] ?? 0) === (int) $car['id'] && $errorMsg !== ''; ?>
+    <article class="bt-trip"><?php if ($car['image_url']): ?><img src="<?= e($car['image_url']) ?>" alt="" loading="lazy"><?php endif; ?>
+      <div class="bt-trip__what" style="grid-column: span <?= $car['image_url'] ? 2 : 1 ?>"><h3><?= e($car['vehicle_name']) ?></h3><p><?= e($car['location']) ?>, <?= (int) $car['seats'] ?> seats, <?= e($car['transmission']) ?>, <?= e($car['fuel_type']) ?></p><?php if ($has): ?><p><?= e(implode(', ', $has)) ?></p><?php endif; ?></div>
+      <p class="bt-trip__fare"><b><?= formatMWK((float) $car['price_per_day']) ?></b> a day</p>
+      <?php if ($isLoggedIn): ?><button type="button" class="btn btn-primary" onclick="openModal('car-<?= (int) $car['id'] ?>')">Choose dates</button><?php else: ?><a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= rawurlencode(BASE_URL . 'car-rental.php') ?>">Sign in to hire</a><?php endif; ?></article>
+    <?php if ($isLoggedIn): ?><div class="modal-overlay <?= $open ? 'open' : '' ?>" id="car-<?= (int) $car['id'] ?>" role="dialog" aria-modal="true" aria-label="Hire <?= e($car['vehicle_name']) ?>"><div class="modal" style="max-width:480px"><div class="modal-header"><h3><?= e($car['vehicle_name']) ?></h3><button type="button" class="modal-close" aria-label="Close" onclick="closeModal('car-<?= (int) $car['id'] ?>')">&times;</button></div>
+      <form method="post" data-day="<?= (float) $car['price_per_day'] ?>"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><input type="hidden" name="car_id" value="<?= (int) $car['id'] ?>"><div class="modal-body">
+        <div class="ut-ask__two"><label class="form-label">From<input class="form-control" type="date" name="pickup_date" min="<?= date('Y-m-d') ?>" required value="<?= $old('pickup_date') ?>"></label><label class="form-label">Until<input class="form-control" type="date" name="return_date" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" required value="<?= $old('return_date') ?>"></label></div>
+        <label class="form-label">Where should we bring it?<input class="form-control" name="pickup_location" required maxlength="200" value="<?= $old('pickup_location') ?>"></label>
+        <?php if (!empty($car['with_driver'])): ?><input type="hidden" name="driver_option" value="1"><p>Comes with a driver, <?= formatMWK(15000) ?> a day.</p><?php else: ?><label><input type="checkbox" name="driver_option" value="1"> Add a driver, <?= formatMWK(15000) ?> a day</label><?php endif; ?>
+      </div><div class="modal-footer"><strong data-sum style="margin-right:auto;align-self:center"></strong><button class="btn btn-primary">Ask for this car</button></div></form></div></div><?php endif; ?>
+  <?php endforeach; ?>
 </div>
-
-<!-- Rental Modal -->
-<?php if ($isLoggedIn): ?>
-<div class="modal-overlay" id="rental-modal" role="dialog" aria-hidden="true" style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); align-items: center; justify-content: center; z-index: 500;">
-  <div class="modal" style="background: var(--clr-surface); padding: 2rem; border-radius: var(--radius-lg); max-width: 500px; width: 90%; max-height: 90vh; overflow-y: auto;">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; border-bottom: 1px solid var(--clr-border); padding-bottom: 0.5rem;">
-      <h3 id="modal-car-title">Rent Vehicle</h3>
-      <button style="background: none; border: none; cursor: pointer; font-size: 1.25rem;" onclick="closeRentalModal()"><?= uthenga_public_icon_svg('x') ?></button>
-    </div>
-    
-    <form method="POST" action="car-rental.php">
-      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-      <input type="hidden" name="car_id" id="modal-car-id">
-      
-      <div class="grid grid-cols-2 gap-4">
-        <div class="form-group">
-          <label class="form-label">Pickup Date *</label>
-          <input type="date" name="pickup_date" id="r-pickup" class="form-control" required min="<?= date('Y-m-d') ?>" onchange="calculateRentalTotal()">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Return Date *</label>
-          <input type="date" name="return_date" id="r-return" class="form-control" required min="<?= date('Y-m-d') ?>" onchange="calculateRentalTotal()">
-        </div>
-      </div>
-      
-      <div class="form-group">
-        <label class="form-label">Pickup / Handover Address *</label>
-        <input type="text" name="pickup_location" class="form-control" required placeholder="e.g. City Centre Mall, Lilongwe or Hotel reception">
-      </div>
-      
-      <div class="form-group" id="driver-option-wrap" style="margin-bottom: 1.5rem;">
-        <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-          <input type="checkbox" name="driver_option" id="r-driver" onchange="calculateRentalTotal()">
-          <span>Add professional chauffeur / driver (+ MK 15,000 / day)</span>
-        </label>
-      </div>
-      
-      <div class="glass-panel" style="padding: 1.25rem; text-align: center; margin-bottom: 1.5rem;">
-        <div class="text-xs text-muted">Total Cost Estimation</div>
-        <div id="rental-total" style="font-size: 1.8rem; font-weight: 800; color: var(--clr-accent);">MK 0</div>
-        <div id="rental-days-calc" class="text-xs text-muted" style="margin-top: 0.25rem;">0 Days at MK 0 / day</div>
-      </div>
-      
-      <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Submit Rental Booking</button>
-    </form>
-  </div>
-</div>
-<?php endif; ?>
-
-<script>
-var activePricePerDay = 0;
-var activeRequiresDriver = 0;
-
-function openRentalModal(id, title, price, driverRequired) {
-  activePricePerDay = price;
-  activeRequiresDriver = driverRequired;
-  
-  document.getElementById('modal-car-id').value = id;
-  document.getElementById('modal-car-title').textContent = 'Rent: ' + title;
-  
-  var driverCheckbox = document.getElementById('r-driver');
-  if (driverRequired === 1) {
-    driverCheckbox.checked = true;
-    driverCheckbox.disabled = true;
-  } else {
-    driverCheckbox.checked = false;
-    driverCheckbox.disabled = false;
-  }
-  
-  document.getElementById('rental-modal').style.display = 'flex';
-  calculateRentalTotal();
-}
-
-function closeRentalModal() {
-  document.getElementById('rental-modal').style.display = 'none';
-}
-
-function calculateRentalTotal() {
-  var pDate = document.getElementById('r-pickup').value;
-  var rDate = document.getElementById('r-return').value;
-  var withDriver = document.getElementById('r-driver').checked;
-  
-  if (!pDate || !rDate) {
-    document.getElementById('rental-total').textContent = 'MK 0';
-    document.getElementById('rental-days-calc').textContent = 'Please select dates';
-    return;
-  }
-  
-  var d1 = new Date(pDate);
-  var d2 = new Date(rDate);
-  var diffTime = d2 - d1;
-  var diffDays = Math.max(1, Math.ceil(diffTime / (1000 * 60 * 60 * 24)));
-  
-  var baseRate = activePricePerDay;
-  if (withDriver) {
-    baseRate += 15000;
-  }
-  
-  var total = baseRate * diffDays;
-  
-  document.getElementById('rental-total').textContent = 'MK ' + total.toLocaleString();
-  document.getElementById('rental-days-calc').textContent = diffDays + ' Day(s) at MK ' + baseRate.toLocaleString() + ' / day';
-}
-</script>
-
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
-</body>
-</html>
+<script>document.querySelectorAll('[data-day]').forEach(function (f) { f.addEventListener('change', function () { var d = Math.round((Date.parse(f.return_date.value) - Date.parse(f.pickup_date.value)) / 864e5), drive = f.driver_option.type === 'hidden' || f.driver_option.checked; f.querySelector('[data-sum]').textContent = d > 0 ? 'MK ' + (d * (+f.dataset.day + (drive ? 15000 : 0))).toLocaleString('en-US') + ' for ' + d + (d === 1 ? ' day' : ' days') : ''; }); });</script>
+<?php require __DIR__ . '/includes/footer.php';

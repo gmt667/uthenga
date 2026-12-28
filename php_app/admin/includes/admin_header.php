@@ -23,11 +23,10 @@ $themePreference = uthenga_theme_preference();
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
   <meta name="theme-color" content="<?= $themePreference === 'dark' ? '#0b1120' : '#f8fafc' ?>">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?> Admin</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/admin.css?v=<?= uthenga_asset_version('assets/css/admin.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/site.css?v=<?= uthenga_asset_version('assets/css/site.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/admin-skin.css?v=<?= uthenga_asset_version('assets/css/admin-skin.css') ?>">
 </head>
 <body class="dashboard-page" data-dashboard-role="admin">
   <?php require_once __DIR__ . '/../../includes/page_loader.php'; ?>
@@ -44,11 +43,6 @@ $themePreference = uthenga_theme_preference();
       <button type="button" class="dashboard-sidebar-toggle" data-dashboard-sidebar-toggle aria-label="Toggle sidebar" aria-expanded="false">
         <?= admin_icon_svg('menu') ?>
       </button>
-
-      <div class="dashboard-search" role="search" aria-label="Admin search unavailable">
-        <?= admin_icon_svg('search') ?>
-        <span>Admin search is not available</span>
-      </div>
 
       <div class="dashboard-topbar-actions">
         <button type="button" class="btn btn-sm btn-secondary btn-icon theme-toggle" data-theme-toggle aria-label="Toggle light and dark mode" aria-pressed="false">

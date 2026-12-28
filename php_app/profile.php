@@ -10,6 +10,9 @@ require_once __DIR__ . '/includes/totp_helper.php';
 require_once __DIR__ . '/includes/malawi_locations.php';
 
 requireLogin();
+if (hasRole(ADMIN_ROLES)) redirect(BASE_URL . 'admin/profile.php');
+require_once __DIR__ . '/includes/account_verification.php';
+require_once __DIR__ . '/includes/dashboard_shell.php';
 
 $userId  = $_SESSION['user_id'];
 $user    = dbQueryOne('SELECT * FROM users WHERE id = ?', [$userId]);
@@ -31,7 +34,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
         $name   = trim((string)($_POST['name'] ?? ''));
         $email  = strtolower(trim((string)($_POST['email'] ?? '')));
         $phone  = trim((string)($_POST['phone'] ?? ''));
-        $avatar = trim((string)($_POST['avatar'] ?? ''));
 
         if (strlen($name) < 2) {
             $profileError = 'Name must be at least 2 characters.';
@@ -56,19 +58,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_profile'])) {
             } elseif ($existingPhone) {
                 $profileError = 'Another account already uses that phone number.';
             } else {
-                dbExecute(
-                    'UPDATE users SET name = ?, email = ?, phone = ?, avatar = ? WHERE id = ?',
-                    [$name, $email, $phone, $avatar !== '' ? $avatar : ($user['avatar'] ?? null), $userId]
-                );
-                $_SESSION['user_name']  = $name;
-                $_SESSION['user_email'] = $email;
-                if ($avatar !== '') {
-                    $_SESSION['user_avatar'] = $avatar;
+                // A new phone number has not been proved yet.
+                dbExecute('UPDATE users SET name = ?, phone_verified_at = IF(phone <=> ?, phone_verified_at, NULL), phone = ? WHERE id = ?', [$name, $phone, $phone, $userId]);
+                $_SESSION['user_name'] = $name;
+                logAction('Profile Updated', 'User updated their name or phone number.');
+                $profileSuccess = 'Saved.';
+                // The address on an account can reset its password, so a new one
+                // counts only once a code sent there comes back.
+                if ($email !== strtolower((string) $user['email'])) {
+                    $profileSuccess = '';
+                    if (!password_verify((string) ($_POST['confirm_with_password'] ?? ''), (string) $user['password_hash'])) {
+                        $profileError = 'To change your email address, enter your current password as well.';
+                    } else {
+                        $sent = UthengaAccountVerification::send(array_merge($user, ['email' => $email, 'name' => $name]));
+                        if ($sent['sent'] || isset($sent['dev_code'])) {
+                            $_SESSION['pending_email'] = $email;
+                            $profileSuccess = 'We sent a code to ' . $email . '. Enter it below to finish.' . (isset($sent['dev_code']) ? ' (Development code: ' . $sent['dev_code'] . ')' : '');
+                        } else $profileError = $sent['message'];
+                    }
                 }
                 $user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$userId]);
-                logAction('Profile Updated', 'User updated their profile identity and contact details.');
-                $profileSuccess = 'Profile updated successfully!';
             }
+        }
+    }
+}
+
+// ─── Confirm a new email address ─────────────────────────────────────────────
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['confirm_email']) && !empty($_SESSION['pending_email'])) {
+    $pendingEmail = (string) $_SESSION['pending_email'];
+    if (!validateCsrf()) {
+        $profileError = 'Security error. Please refresh.';
+    } elseif (isset($_POST['forget'])) {
+        unset($_SESSION['pending_email']);
+    } else {
+        $result = UthengaAccountVerification::verify($user, (string) ($_POST['code'] ?? ''));
+        if (!$result['verified']) {
+            $profileError = $result['message'];
+        } elseif (dbQueryOne('SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?', [$pendingEmail, $userId])) {
+            $profileError = 'Another account already uses that email address.';
+        } else {
+            $oldEmail = (string) $user['email'];
+            dbExecute('UPDATE users SET email = ?, email_verified_at = NOW() WHERE id = ?', [$pendingEmail, $userId]);
+            unset($_SESSION['pending_email']);
+            $_SESSION['user_email'] = $pendingEmail;
+            logAction('Email Changed', 'User confirmed a new email address.');
+            uthenga_send_mail($oldEmail, 'Your Uthenga email address was changed', '<p>The email address on your Uthenga account was changed. If this was not you, contact ' . e(SUPPORT_EMAIL) . ' straight away.</p>');
+            $user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$userId]);
+            $profileSuccess = 'Your new email address is confirmed.';
         }
     }
 }
@@ -96,7 +132,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['change_password'])) {
             $hash = password_hash($new, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]);
             dbExecute('UPDATE users SET password_hash = ?, must_change_pw = 0 WHERE id = ?', [$hash, $userId]);
             logAction('Password Changed', 'User voluntarily changed their password.');
-            $pwSuccess = 'Password updated successfully!';
+            // Whoever knew the old password should not stay signed in elsewhere.
+            if ($hasDeviceSessionsTable) dbExecute('DELETE FROM device_sessions WHERE user_id = ? AND session_token <> ?', [$userId, (string) ($_SESSION['device_session_token'] ?? '')]);
+            $pwSuccess = 'Password changed. Other devices have been signed out.';
         }
     }
 }
@@ -180,11 +218,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['revoke_session'])) {
     } elseif (!validateCsrf()) {
         $securityError = 'Security error. Please refresh.';
     } else {
-        $sessionToken = $_POST['session_token'] ?? '';
-        if ($sessionToken) {
-            dbExecute('DELETE FROM device_sessions WHERE user_id = ? AND session_token = ?', [$userId, $sessionToken]);
+        $deviceId = (string) ($_POST['device_id'] ?? '');
+        if ($deviceId !== '') {
+            dbExecute('DELETE FROM device_sessions WHERE user_id = ? AND id = ?', [$userId, $deviceId]);
             logAction('Device Session Revoked', 'User terminated a device session.');
-            $securitySuccess = 'Device session revoked successfully.';
+            $securitySuccess = 'That device has been signed out.';
         }
     }
 }
@@ -206,7 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_preferences'])
         ", [$emailNotify, $smsNotify, $pushNotify, $alertEmail, $userId]);
 
         logAction('Preferences Updated', 'User updated notification and security preferences.');
-        $securitySuccess = 'Preferences updated successfully!';
+        $securitySuccess = 'Saved.';
         
         // Refresh user variable
         $user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$userId]);
@@ -222,335 +260,96 @@ if (empty($user['two_factor_enabled']) && empty($_SESSION['2fa_draft_secret'])) 
     }
 }
 
-$pageTitle = 'My Profile';
-$activeNav = '';
-
-// Booking/wallet stats
-$bookingCount = dbCount('SELECT COUNT(*) FROM bookings WHERE customer_id = ?', [$userId]);
-$totalSpent   = dbQueryOne('SELECT COALESCE(SUM(total_price),0) AS total FROM bookings WHERE customer_id = ? AND payment_status = "Paid"', [$userId]);
-$auditLogs    = dbQuery('SELECT * FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 8', [$userId]);
-
-// Fetch device sessions
-$activeSessions = $hasDeviceSessionsTable ? dbQuery("
-    SELECT *, (session_token = ?) AS is_current 
-    FROM device_sessions 
-    WHERE user_id = ? 
-    ORDER BY is_current DESC, last_active_at DESC
-", [$_SESSION['device_session_token'] ?? '', $userId]) : [];
-$isVendorUser = in_array(currentRole(), VENDOR_ROLES, true);
-
-if ($isVendorUser) {
-    require_once __DIR__ . '/includes/dashboard_shell.php';
-    renderDashboardChromeStart([
-        'role' => currentRole(),
-        'title' => 'My Profile',
-        'active' => 'profile.php',
-        'search' => false,
-        'status' => 'Approved Vendor',
-    ]);
-} else {
-    require_once __DIR__ . '/includes/header.php';
-}
+$activeSessions = $hasDeviceSessionsTable ? dbQuery(
+    'SELECT *, (session_token = ?) AS is_current FROM device_sessions WHERE user_id = ? ORDER BY is_current DESC, last_active_at DESC LIMIT 20',
+    [$_SESSION['device_session_token'] ?? '', $userId]
+) : [];
+$csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
+$say = static function (string $good, string $bad): void {
+    if ($good !== '') echo '<div class="alert alert-success" role="status">' . e($good) . '</div>';
+    if ($bad !== '') echo '<div class="alert alert-error" role="alert">' . e($bad) . '</div>';
+};
+renderDashboardChromeStart(['title' => 'Account', 'active' => 'profile.php', 'scripts' => ['assets/js/qrcode-generator.js']]);
+$inWebsite = !hasRole(VENDOR_ROLES);
 ?>
-
-<div class="container dashboard-content-frame" style="padding-top:2.25rem;padding-bottom:3rem;">
-
-  <div class="page-header">
-    <h1 class="page-title">My Profile</h1>
+<div class="<?= $inWebsite ? 'ut-wrap cx-page' : '' ?>">
+<?php if ($inWebsite): ?><h1>Account</h1><?php endif; ?>
+<div class="vw-split vw-split--even">
+  <div>
+    <section>
+      <h2>Your details</h2>
+      <?php $say($profileSuccess, $profileError); ?>
+      <?php if (!empty($_SESSION['pending_email'])): ?>
+        <form method="post" class="ws-form ac-code"><?= $csrf ?><input type="hidden" name="confirm_email" value="1">
+          <label class="form-label" for="email-code">Code sent to <?= e($_SESSION['pending_email']) ?></label>
+          <input class="form-control ut-code" id="email-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6">
+          <div><button class="btn btn-primary">Confirm new address</button> <button class="ut-link" name="forget" value="1">Keep the old one</button></div>
+        </form>
+      <?php endif; ?>
+      <form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="update_profile" value="1">
+        <label class="form-label" for="a-name">Name</label><input class="form-control" id="a-name" name="name" required minlength="2" autocomplete="name" value="<?= e($user['name']) ?>">
+        <label class="form-label" for="a-phone">Phone</label><input class="form-control" id="a-phone" type="tel" name="phone" required autocomplete="tel" value="<?= e((string) $user['phone']) ?>">
+        <label class="form-label" for="a-email">Email</label><input class="form-control" id="a-email" type="email" name="email" required autocomplete="email" value="<?= e($user['email']) ?>" data-current="<?= e($user['email']) ?>">
+        <div id="a-proof" hidden><label class="form-label" for="a-pass">Current password, to change your email</label><input class="form-control" id="a-pass" type="password" name="confirm_with_password" autocomplete="current-password"></div>
+        <button class="btn btn-primary">Save details</button>
+      </form>
+    </section>
+    <section>
+      <h2>Messages from us</h2>
+      <?php $say(isset($_POST['update_preferences']) ? $securitySuccess : '', isset($_POST['update_preferences']) ? $securityError : ''); ?>
+      <form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="update_preferences" value="1">
+        <?php foreach (['email_notify' => 'Email me about my bookings', 'sms_notify' => 'Text me about my bookings', 'push_notify' => 'Show notices on the website', 'login_alert_email' => 'Email me when someone signs in on a new device'] as $key => $label): ?>
+          <label class="ut-check"><input type="checkbox" name="<?= $key ?>" value="1" <?= !empty($user[$key]) ? 'checked' : '' ?>><?= e($label) ?></label>
+        <?php endforeach; ?>
+        <button class="btn btn-secondary">Save choices</button>
+      </form>
+    </section>
+    <?php if ($inWebsite): ?><section><h2>Points</h2><p><?= (int) $user['loyalty_points'] > 0 ? 'You have ' . number_format((int) $user['loyalty_points']) . ' points.' : 'You have no points yet.' ?> <a href="<?= BASE_URL ?>referral.php">Invite a friend</a> and you both get 500.</p></section><?php endif; ?>
   </div>
-
-  <!-- Profile Summary Card -->
-  <div class="glass-panel" style="padding:2rem;display:flex;align-items:center;gap:2rem;margin-bottom:2.5rem;flex-wrap:wrap;">
-    <div style="width:80px;height:80px;border-radius:50%;background:var(--clr-accent);display:flex;align-items:center;justify-content:center;font-size:2rem;color:#000;flex-shrink:0;overflow:hidden;">
-      <?php if (!empty($user['avatar'])): ?>
-        <img src="<?= e($user['avatar']) ?>" alt="" style="width:100%;height:100%;object-fit:cover;">
+  <div>
+    <section>
+      <h2>Password</h2>
+      <?php $say($pwSuccess, $pwError); ?>
+      <form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="change_password" value="1">
+        <label class="form-label" for="p-old">Current password</label><input class="form-control" id="p-old" type="password" name="current_password" autocomplete="current-password" required>
+        <label class="form-label" for="p-new">New password, at least <?= MIN_PASSWORD_LEN ?> characters</label><input class="form-control" id="p-new" type="password" name="new_password" autocomplete="new-password" minlength="<?= MIN_PASSWORD_LEN ?>" required>
+        <label class="form-label" for="p-again">New password again</label><input class="form-control" id="p-again" type="password" name="confirm_password" autocomplete="new-password" required>
+        <button class="btn btn-secondary">Change password</button>
+      </form>
+    </section>
+    <?php if ($canManageTwoFactor): ?><section>
+      <h2>Sign-in code</h2>
+      <?php $say(isset($_POST['enable_2fa']) || isset($_POST['disable_2fa']) ? $securitySuccess : '', isset($_POST['enable_2fa']) || isset($_POST['disable_2fa']) ? $securityError : ''); ?>
+      <?php if (!empty($_SESSION['2fa_backup_codes_show'])): ?>
+        <p>Write these down now. Each works once if you lose your phone, and we will not show them again.</p>
+        <ul class="ac-backup"><?php foreach ($_SESSION['2fa_backup_codes_show'] as $backup): ?><li><?= e($backup) ?></li><?php endforeach; ?></ul>
+        <?php unset($_SESSION['2fa_backup_codes_show']); endif; ?>
+      <?php if (!empty($user['two_factor_enabled'])): ?>
+        <p>On. You need a code from your authenticator app each time you sign in.</p>
+        <form method="post" class="ws-form" data-confirm="Turn this off? Your password alone will then be enough to sign in."><?= $csrf ?><input type="hidden" name="disable_2fa" value="1">
+          <label class="form-label" for="tf-pass">Current password</label><input class="form-control" id="tf-pass" type="password" name="password" autocomplete="current-password" required><button class="btn btn-secondary">Turn off</button></form>
       <?php else: ?>
-        <?= strtoupper(substr((string) ($user['name'] ?? 'U'), 0, 1)) ?>
+        <details class="ac-2fa" <?= isset($_POST['enable_2fa']) ? 'open' : '' ?>><summary>Ask for a code from my phone when I sign in</summary>
+          <p>Scan this with Google Authenticator or a similar app, then type the code it shows.</p>
+          <div class="qr-code ac-qr" data-qr="<?= e(TotpHelper::otpauthUrl($user['email'], $_SESSION['2fa_draft_secret'] ?? '')) ?>" role="img" aria-label="Setup code"></div>
+          <p>No camera? Type this key: <strong><?= e(implode(' ', str_split((string) ($_SESSION['2fa_draft_secret'] ?? ''), 4))) ?></strong></p>
+          <form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="enable_2fa" value="1"><label class="form-label" for="tf-code">Six-digit code</label><input class="form-control" id="tf-code" name="code" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required><button class="btn btn-primary">Turn on</button></form>
+        </details>
       <?php endif; ?>
-    </div>
-    <div style="flex:1;min-width:180px;">
-      <h2 style="margin-bottom:0.25rem;"><?= e($user['name']) ?></h2>
-      <div class="text-muted text-sm"><?= e($user['email']) ?></div>
-      <div style="margin-top:0.5rem;">
-        <?php
-        $rc = 'role-customer';
-        if (in_array($user['role'], ADMIN_ROLES))  $rc = 'role-admin';
-        if (in_array($user['role'], VENDOR_ROLES)) $rc = 'role-vendor';
-        ?>
-        <span class="role-badge <?= $rc ?>"><?= e($user['role']) ?></span>
-        <span class="status-badge <?= $user['is_approved'] ? 'status-confirmed' : 'status-cancelled' ?>" style="margin-left:0.5rem;">
-          <?= $user['is_approved'] ? 'Active' : 'Pending Approval' ?>
-        </span>
-      </div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1.5rem;text-align:center;">
-      <div>
-        <div style="font-size:1.4rem;font-weight:800;color:var(--clr-accent);"><?= number_format($bookingCount) ?></div>
-        <div class="text-xs text-muted">Bookings</div>
-      </div>
-      <div>
-        <div style="font-size:1.1rem;font-weight:800;color:var(--clr-green);"><?= formatMWK((float)$user['balance']) ?></div>
-        <div class="text-xs text-muted">Wallet</div>
-      </div>
-      <div>
-        <div style="font-size:1.1rem;font-weight:800;color:var(--clr-accent);"><?= formatMWK((float)($totalSpent['total'] ?? 0)) ?></div>
-        <div class="text-xs text-muted">Total Spent</div>
-      </div>
-    </div>
+    </section><?php endif; ?>
+    <?php if ($activeSessions): ?><section>
+      <h2>Where you are signed in</h2>
+      <?php $say(isset($_POST['revoke_session']) ? $securitySuccess : '', isset($_POST['revoke_session']) ? $securityError : ''); ?>
+      <ul class="vw-latest"><?php foreach ($activeSessions as $device): ?><li><div><strong><?= e(trim(($device['browser'] ?? '') . ' on ' . ($device['os'] ?? ''), ' on') ?: 'Device') ?></strong><span class="cx-none"> <?= e(uthenga_local_time((string) $device['last_active_at'], 'j M, H:i')) ?></span></div>
+        <?php if ($device['is_current']): ?><span>This device</span><?php else: ?><form method="post"><?= $csrf ?><input type="hidden" name="revoke_session" value="1"><input type="hidden" name="device_id" value="<?= e((string) $device['id']) ?>"><button class="ut-link">Sign out</button></form><?php endif; ?></li><?php endforeach; ?></ul>
+    </section><?php endif; ?>
   </div>
-
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2rem;align-items:start;flex-wrap:wrap;">
-
-    <!-- Left: Edit Profile -->
-    <div>
-      <h3 style="margin-bottom:1.25rem;">Edit Profile</h3>
-
-      <?php if ($profileSuccess): ?><div class="alert alert-success"><?= uthenga_public_icon_svg('check') ?> <?= e($profileSuccess) ?></div><?php endif; ?>
-      <?php if ($profileError):   ?><div class="alert alert-error"><?= uthenga_public_icon_svg('x') ?> <?= e($profileError) ?></div><?php endif; ?>
-
-      <form method="POST" action="" id="profile-form">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-        <input type="hidden" name="update_profile" value="1">
-
-        <div class="form-group">
-          <label class="form-label" for="profile-name">Full Name</label>
-          <input type="text" id="profile-name" name="name" class="form-control" value="<?= e($user['name']) ?>" required minlength="2">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="profile-email">Email Address</label>
-          <input type="email" id="profile-email" name="email" class="form-control" value="<?= e($user['email']) ?>" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="profile-phone">Phone Number</label>
-          <input type="tel" id="profile-phone" name="phone" class="form-control" value="<?= e($user['phone'] ?? '') ?>" placeholder="+265 999 123 456" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="profile-avatar">Avatar URL (optional)</label>
-          <input type="url" id="profile-avatar" name="avatar" class="form-control" value="<?= e($user['avatar'] ?? '') ?>" placeholder="https://example.com/photo.jpg">
-          <p class="text-xs text-muted" style="margin-top:0.3rem;">Enter a public image URL for your avatar.</p>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label">Member Since</label>
-          <input type="text" class="form-control" value="<?= e($user['joined_date']) ?>" disabled style="opacity:0.5;">
-        </div>
-
-        <button type="submit" id="save-profile-btn" class="btn btn-primary">Save Changes</button>
-      </form>
-
-      <!-- Change Password -->
-      <h3 style="margin-top:2.5rem;margin-bottom:1.25rem;">Change Password</h3>
-
-      <?php if ($pwSuccess): ?><div class="alert alert-success"><?= uthenga_public_icon_svg('check') ?> <?= e($pwSuccess) ?></div><?php endif; ?>
-      <?php if ($pwError):   ?><div class="alert alert-error"><?= uthenga_public_icon_svg('x') ?> <?= e($pwError) ?></div><?php endif; ?>
-
-      <form method="POST" action="" id="pw-form">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-        <input type="hidden" name="change_password" value="1">
-
-        <div class="form-group">
-          <label class="form-label" for="current_password">Current Password</label>
-          <input type="password" id="current_password" name="current_password" class="form-control" placeholder="Your current password" autocomplete="current-password" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="new_password">New Password</label>
-          <input type="password" id="new_password" name="new_password" class="form-control" placeholder="Min <?= MIN_PASSWORD_LEN ?> characters" autocomplete="new-password" required minlength="<?= MIN_PASSWORD_LEN ?>">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="confirm_password">Confirm New Password</label>
-          <input type="password" id="confirm_password" name="confirm_password" class="form-control" placeholder="Repeat new password" autocomplete="new-password" required>
-          <div id="pw-match-indicator" class="text-xs" style="margin-top:0.35rem;"></div>
-        </div>
-
-        <button type="submit" id="change-pw-btn" class="btn btn-secondary">Update Password</button>
-      </form>
-
-      <!-- Preferences -->
-      <h3 style="margin-top:2.5rem;margin-bottom:1.25rem;">Notification Preferences</h3>
-      <?php if ($securitySuccess && isset($_POST['update_preferences'])): ?>
-        <div class="alert alert-success" style="margin-bottom: 1rem;"><?= uthenga_public_icon_svg('check') ?> <?= e($securitySuccess) ?></div>
-      <?php endif; ?>
-      <form method="POST" action="" id="pref-form">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-        <input type="hidden" name="update_preferences" value="1">
-
-        <div style="display:grid;gap:0.75rem;margin-bottom:1.5rem;">
-          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
-            <input type="checkbox" name="email_notify" value="1" <?= $user['email_notify'] ? 'checked' : '' ?>>
-            <span>Email Notifications</span>
-          </label>
-          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
-            <input type="checkbox" name="sms_notify" value="1" <?= $user['sms_notify'] ? 'checked' : '' ?>>
-            <span>SMS Notifications (Travel Alerts)</span>
-          </label>
-          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
-            <input type="checkbox" name="push_notify" value="1" <?= $user['push_notify'] ? 'checked' : '' ?>>
-            <span>In-app Push Notifications</span>
-          </label>
-          <label style="display:flex;align-items:center;gap:0.5rem;cursor:pointer;">
-            <input type="checkbox" name="login_alert_email" value="1" <?= $user['login_alert_email'] ? 'checked' : '' ?>>
-            <span>Email alerts on suspicious logins</span>
-          </label>
-        </div>
-
-        <button type="submit" class="btn btn-secondary">Save Preferences</button>
-      </form>
-    </div>
-
-    <!-- Right: Security & Activity -->
-    <div>
-      <!-- 2FA Setup -->
-      <h3 style="margin-bottom:1.25rem;">Two-Factor Authentication</h3>
-      <?php if ($securityError): ?>
-        <div class="alert alert-error" style="margin-bottom: 1rem;"><?= uthenga_public_icon_svg('x') ?> <?= e($securityError) ?></div>
-      <?php endif; ?>
-      <?php if ($securitySuccess && (isset($_POST['enable_2fa']) || isset($_POST['disable_2fa']))): ?>
-        <div class="alert alert-success" style="margin-bottom: 1rem;"><?= uthenga_public_icon_svg('check') ?> <?= e($securitySuccess) ?></div>
-      <?php endif; ?>
-
-      <?php if ($canManageTwoFactor && !empty($user['two_factor_enabled'])): ?>
-        <div class="card" style="padding:1.5rem;border:1px solid var(--clr-green);background:rgba(16,185,129,0.05);margin-bottom:1rem;">
-          <div style="display:flex;align-items:center;gap:0.5rem;font-weight:700;color:var(--clr-green);margin-bottom:0.5rem;">
-            <span><?= uthenga_public_icon_svg('lock') ?></span> Two-Factor Authentication is Active
-          </div>
-          <p class="text-xs text-muted" style="margin-bottom:1rem;">Your account is protected by an additional verification step during login.</p>
-
-          <form method="POST" action="" onsubmit="return confirm('Are you sure you want to disable 2FA? This decreases account security.');">
-            <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-            <input type="hidden" name="disable_2fa" value="1">
-            <div class="form-group" style="margin-bottom:0.75rem;">
-              <label class="form-label" style="font-size:0.75rem;">Enter password to disable 2FA</label>
-              <input type="password" name="password" class="form-control form-control-sm" placeholder="Current Password" required>
-            </div>
-            <button type="submit" class="btn btn-danger btn-sm">Disable 2FA</button>
-          </form>
-        </div>
-
-        <?php if (!empty($_SESSION['2fa_backup_codes_show'])): ?>
-          <div class="card" style="padding:1.5rem;border:1px solid var(--clr-accent);background:rgba(245,158,11,0.05);margin-bottom:1.5rem;">
-            <h4 style="color:var(--clr-accent);margin-bottom:0.5rem;display:flex;align-items:center;gap:0.5rem;"><?= uthenga_public_icon_svg('warning') ?> Save Your Backup Codes</h4>
-            <p class="text-xs text-muted" style="margin-bottom:0.75rem;">If you lose access to your authenticator app, these codes can be used to log in. Each code can only be used once.</p>
-            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;font-family:monospace;font-size:1.1rem;text-align:center;background:rgba(0,0,0,0.1);padding:0.75rem;border-radius:var(--radius-sm);margin-bottom:0.75rem;">
-              <?php foreach ($_SESSION['2fa_backup_codes_show'] as $bcode): ?>
-                <div><?= e($bcode) ?></div>
-              <?php endforeach; ?>
-            </div>
-            <p class="text-xs" style="color:var(--clr-accent);">Store these codes safely. They will not be shown again.</p>
-          </div>
-          <?php unset($_SESSION['2fa_backup_codes_show']); ?>
-        <?php endif; ?>
-
-      <?php elseif ($canManageTwoFactor): ?>
-        <div class="card" style="padding:1.5rem;margin-bottom:1.5rem;">
-          <p class="text-sm text-muted" style="margin-bottom:1rem;">Protect your account with Google Authenticator, Authy, or any TOTP compatible app.</p>
-
-          <div style="display:flex;gap:1.5rem;align-items:center;flex-wrap:wrap;margin-bottom:1.25rem;">
-            <div style="background:#fff;padding:0.5rem;border-radius:var(--radius-sm);display:flex;align-items:center;justify-content:center;margin:0 auto;">
-              <img src="<?= TotpHelper::getQrCodeUrl($user['email'], $_SESSION['2fa_draft_secret'] ?? '') ?>" alt="QR Code" style="width:130px;height:130px;">
-            </div>
-            <div style="flex:1;min-width:180px;">
-              <div class="text-xs text-muted">Secret Key:</div>
-              <div style="font-family:monospace;font-size:0.95rem;font-weight:700;letter-spacing:0.05em;background:var(--clr-surface2);padding:0.35rem 0.65rem;border-radius:4px;display:inline-block;margin-top:0.25rem;word-break:break-all;">
-                <?= e(implode(' ', str_split((string) ($_SESSION['2fa_draft_secret'] ?? ''), 4))) ?>
-              </div>
-              <p class="text-xs text-muted" style="margin-top:0.5rem;">Scan the QR code or enter the key manually to get started.</p>
-            </div>
-          </div>
-
-          <form method="POST" action="">
-            <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-            <input type="hidden" name="enable_2fa" value="1">
-            <div class="form-group" style="margin-bottom:0.75rem;">
-              <label class="form-label" style="font-size:0.85rem;">Verification Code</label>
-              <div style="display:flex;gap:0.5rem;">
-                <input type="text" name="code" class="form-control" placeholder="123456" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" required style="letter-spacing:0.1em;text-align:center;font-size:1.1rem;">
-                <button type="submit" class="btn btn-primary" style="white-space:nowrap;">Enable 2FA</button>
-              </div>
-            </div>
-          </form>
-        </div>
-      <?php else: ?>
-        <div class="card" style="padding:1.5rem;margin-bottom:1.5rem;">
-          <div style="display:flex;align-items:center;gap:0.5rem;font-weight:700;margin-bottom:0.5rem;">
-            <?= uthenga_public_icon_svg('lock') ?> Two-Factor Authentication unavailable
-          </div>
-          <p class="text-sm text-muted" style="margin:0;">This installation does not include the 2FA tables or user column yet, so security setup is hidden until that migration is applied.</p>
-        </div>
-      <?php endif; ?>
-
-      <!-- Active Devices -->
-      <h3 style="margin-top:2rem;margin-bottom:1rem;">Active Devices &amp; Sessions</h3>
-      <?php if ($securitySuccess && isset($_POST['revoke_session'])): ?>
-        <div class="alert alert-success" style="margin-bottom: 1rem;"><?= uthenga_public_icon_svg('check') ?> <?= e($securitySuccess) ?></div>
-      <?php endif; ?>
-      <div style="display:grid;gap:0.75rem;margin-bottom:2rem;">
-        <?php if (!$hasDeviceSessionsTable): ?>
-          <div class="card" style="padding:1rem;">
-            <p class="text-sm text-muted" style="margin:0;">Device session tracking is not enabled on this installation yet.</p>
-          </div>
-        <?php elseif (empty($activeSessions)): ?>
-          <p class="text-sm text-muted">No device sessions tracked.</p>
-        <?php else: ?>
-          <?php foreach ($activeSessions as $sess): ?>
-            <div class="card" style="padding:1rem;display:flex;justify-content:space-between;align-items:center;gap:1rem;">
-              <div style="display:flex;gap:0.75rem;align-items:center;">
-                <span style="font-size:1.5rem;"><?= (($sess['device_type'] ?? '') === 'mobile') ? uthenga_public_icon_svg('phone') : uthenga_public_icon_svg('globe') ?></span>
-                <div>
-                  <strong><?= e($sess['device_name'] ?? 'Device') ?></strong>
-                  <div class="text-xs text-muted"><?= e(($sess['browser'] ?? '') . ' · ' . ($sess['os'] ?? '')) ?></div>
-                  <div class="text-xs text-muted"><?= e($sess['ip_address'] ?? '') ?></div>
-                </div>
-              </div>
-              <?php if (!empty($sess['is_current'])): ?>
-                <span class="badge badge-approved">Current</span>
-              <?php endif; ?>
-            </div>
-          <?php endforeach; ?>
-        <?php endif; ?>
-      </div>
-      <a href="<?= BASE_URL . ($isVendorUser ? 'vendor/dashboard.php' : 'dashboard.php') ?>" class="btn btn-secondary btn-sm" style="margin-top:1rem;width:100%;text-align:center;" id="view-bookings-btn">Go to Dashboard &rarr;</a>
-
-      <!-- Quick Links -->
-      <h3 style="margin-top:2rem;margin-bottom:1rem;">Quick Links</h3>
-      <div style="display:grid;gap:0.5rem;">
-        <?php if ($isVendorUser): ?>
-          <a href="<?= BASE_URL ?>vendor/dashboard.php" class="btn btn-secondary" style="text-align:center;" id="profile-vendor-dash-link"><?= uthenga_public_icon_svg('home') ?> Vendor Dashboard</a>
-          <a href="<?= BASE_URL ?>vendor/finance/withdrawals.php" class="btn btn-secondary" style="text-align:center;" id="profile-withdrawals-link"><?= uthenga_public_icon_svg('shop') ?> Withdrawals &amp; Settlements</a>
-        <?php else: ?>
-          <a href="<?= BASE_URL ?>dashboard.php" class="btn btn-secondary" style="text-align:center;" id="profile-bookings-link"><?= uthenga_public_icon_svg('home') ?> Customer Dashboard</a>
-        <?php endif; ?>
-        <a href="<?= BASE_URL ?>support.php" class="btn btn-secondary" style="text-align:center;" id="profile-support-link"><?= uthenga_public_icon_svg('mail') ?> Support Tickets</a>
-        <a href="<?= BASE_URL ?>logout.php" class="btn btn-danger" style="text-align:center;" id="profile-logout-link"><?= uthenga_public_icon_svg('x') ?> Logout</a>
-      </div>
-    </div>
-  </div>
-</div>
-
+</div></div>
 <script>
-const newPw  = document.getElementById('new_password');
-const confPw = document.getElementById('confirm_password');
-const ind    = document.getElementById('pw-match-indicator');
-function checkMatch() {
-  if (!confPw || !confPw.value) { if(ind) ind.textContent=''; return; }
-  if (newPw.value === confPw.value) {
-    ind.innerHTML = '<?= uthenga_public_icon_svg('check') ?> Passwords match';
-    ind.style.color = 'var(--clr-green)';
-  } else {
-    ind.innerHTML = '<?= uthenga_public_icon_svg('x') ?> Passwords do not match';
-    ind.style.color = '#ef4444';
-  }
-}
-if (newPw)  newPw.addEventListener('input', checkMatch);
-if (confPw) confPw.addEventListener('input', checkMatch);
+(function () {
+  var email = document.getElementById('a-email'), proof = document.getElementById('a-proof');
+  function show() { var changed = email.value.trim().toLowerCase() !== email.dataset.current.toLowerCase(); proof.hidden = !changed; document.getElementById('a-pass').required = changed; }
+  email.addEventListener('input', show); show();
+})();
 </script>
-
-<?php
-if ($isVendorUser) {
-    renderDashboardChromeEnd();
-} else {
-    require_once __DIR__ . '/includes/footer.php';
-}
-?>
+<?php renderDashboardChromeEnd();

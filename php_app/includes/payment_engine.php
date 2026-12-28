@@ -28,6 +28,8 @@ require_once __DIR__ . '/financial_controls.php';
 /** A payment request the customer can understand and act on; safe to show verbatim. */
 class UthengaPaymentRejected extends RuntimeException {}
 
+require_once __DIR__ . '/scan_to_pay.php';
+
 class UthengaPaymentEngine {
 
     /**
@@ -187,6 +189,11 @@ class UthengaPaymentEngine {
             return ['service_id' => 'uthenga-retail-org', 'amount' => (float) $order['total_amount'], 'currency' => 'MWK'];
         }
 
+        if ($serviceType === 'request') {
+            $request = UthengaScanToPay::claim($bookingId, $customerId);
+            return ['service_id' => (string) $request['vendor_id'], 'amount' => (float) $request['amount'], 'currency' => (string) $request['currency'], 'fee_category' => (string) $request['fee_category']];
+        }
+
         if (!in_array($serviceType, ['accommodation', 'event', 'tour'], true)) {
             throw new UthengaPaymentRejected('This service cannot be paid through this checkout.');
         }
@@ -194,9 +201,21 @@ class UthengaPaymentEngine {
         if (!$booking || (string) $booking['customer_id'] !== $customerId || (string) $booking['listing_type'] !== $serviceType) {
             throw new UthengaPaymentRejected('Booking not found.');
         }
+        if (uthenga_is_unsellable_sample((string) (dbQueryOne('SELECT vendor_id FROM listings WHERE id = ?', [$booking['listing_id']])['vendor_id'] ?? ''))) {
+            throw new UthengaPaymentRejected('This is a sample listing, so it cannot be paid for.');
+        }
         $isBalance = $serviceType === 'accommodation' && strtolower((string) $booking['payment_status']) === 'paid';
         if (!$isBalance && (strtolower((string) $booking['payment_status']) !== 'pending' || strtolower((string) $booking['booking_status']) === 'cancelled')) {
             throw new UthengaPaymentRejected('This booking can no longer be paid. Please start a new booking.');
+        }
+        if ($serviceType === 'tour') {
+            // An unpaid place is only held for 15 minutes; after that it may be gone.
+            $listing = dbQueryOne('SELECT * FROM listings WHERE id = ?', [$booking['listing_id']]) ?: [];
+            $date = (string) (json_decode((string) $booking['details'], true)['tour_date'] ?? '');
+            $held = strtotime((string) dbQueryOne('SELECT NOW() AS n')['n']) - strtotime((string) $booking['created_at']) < 900;
+            if ($date <= date('Y-m-d') || (!$held && uthenga_tour_places_left($listing, $date) < (int) $booking['quantity'])) {
+                throw new UthengaPaymentRejected('There is no longer room on that date. Please book another one.');
+            }
         }
         $amount = (float) $booking['total_price'];
         if ($isBalance) {
@@ -267,7 +286,17 @@ class UthengaPaymentEngine {
             }
         }
 
-        $split = self::calculateSplit($grossAmount, $serviceType);
+        // The same order opened on a computer and a phone is one payment, not two.
+        if (empty($params['balance_payment'])) {
+            $live = dbQueryOne(
+                "SELECT * FROM uthenga_payment_intents WHERE customer_id = ? AND service_type = ? AND booking_id = ? AND gross_amount = ?
+                 AND status IN ('CREATED', 'PAYMENT_PENDING', 'PROCESSING') AND expires_at > ? ORDER BY created_at DESC LIMIT 1",
+                [$customerId, $serviceType, $bookingId, $grossAmount, date('Y-m-d H:i:s')]
+            );
+            if ($live) return ['success' => true, 'intent' => $live, 'is_existing' => true];
+        }
+
+        $split = self::calculateSplit($grossAmount, $payable['fee_category'] ?? $serviceType);
         $intentId  = 'pi_' . bin2hex(random_bytes(16));
         $intentRef = 'UTH-' . strtoupper(bin2hex(random_bytes(4)));
         // Event seats are swept after 15 minutes (sweepStaleEventBookings), so the
@@ -558,7 +587,9 @@ class UthengaPaymentEngine {
             // the intent PROCESSING and let the client keep polling. Getting
             // this wrong would release a real customer's hold seconds after
             // selectMethod(), before they've had a chance to approve the charge.
-            $definitivelyFailed = in_array($providerStatus, ['failed', 'declined', 'cancelled', 'canceled', 'error', 'reversed', 'expired'], true);
+            // Nothing has been charged on a CREATED intent, so the provider not
+            // knowing it is expected and must not cancel the booking.
+            $definitivelyFailed = $intent['status'] !== 'CREATED' && in_array($providerStatus, ['failed', 'declined', 'cancelled', 'canceled', 'error', 'reversed', 'expired'], true);
             if (!$definitivelyFailed) {
                 return ['success' => false, 'error' => 'Payment not yet completed.', 'pending' => true, 'intent' => $intent];
             }
@@ -691,6 +722,7 @@ class UthengaPaymentEngine {
     private static function resolveVendorIdForService(string $serviceType, string $serviceId): string {
         try {
             if ($serviceType === 'shop') return 'uthenga-retail-org';
+            if ($serviceType === 'request') return $serviceId;
             $listing = dbQueryOne('SELECT vendor_id FROM listings WHERE id = ?', [$serviceId]);
             if ($listing && !empty($listing['vendor_id'])) return (string)$listing['vendor_id'];
         } catch (Throwable $e) {}
@@ -704,6 +736,10 @@ class UthengaPaymentEngine {
      * exactly once, the same way.
      */
     private static function releaseReservedInventory(array $intent, string $reason): void {
+        if ($intent['service_type'] === 'request') {
+            UthengaScanToPay::release((string) $intent['booking_id'], (string) $intent['customer_id']);
+            return;
+        }
         if ($intent['service_type'] === 'accommodation' && (string) $intent['booking_id'] !== '' && class_exists('UthengaAccommodationCheckout')) {
             try {
                 UthengaAccommodationCheckout::releaseFromFailedPayment($intent);
@@ -823,6 +859,10 @@ class UthengaPaymentEngine {
         global $pdo;
         $bookingId = $intent['booking_id'];
         $intentRef = $intent['intent_ref'];
+        if ($intent['service_type'] === 'request') {
+            UthengaScanToPay::settle((string) $bookingId, (string) $intent['customer_id'], $receiptNo);
+            return;
+        }
 
         // Confirm standard booking — 'Paid'/'confirmed' matches the live bookings
         // table's real convention (see admin/pages/reports.php, transport.php),
@@ -873,13 +913,17 @@ class UthengaPaymentEngine {
         // reason as the accommodation branch above: the payment is already
         // captured and the booking already Paid, so a failure here is logged
         // for manual follow-up rather than allowed to undo the payment.
-        if ($intent['service_type'] === 'event' && $bookingId !== '' && class_exists('UthengaTicketsService')) {
+        if (in_array($intent['service_type'], ['event', 'tour', 'accommodation'], true) && $bookingId !== '' && class_exists('UthengaTicketsService')) {
             try {
                 UthengaTicketsService::issueOnCommit($pdo, $bookingId);
             } catch (Throwable $e) {
                 error_log('[UthengaPaymentEngine] issueOnCommit failed for booking ' . $bookingId . ': ' . $e->getMessage());
             }
-            self::notifyBookingConfirmed($intent, 'event ticket');
+            if ($intent['service_type'] === 'event') self::notifyBookingConfirmed($intent, 'event ticket');
+        }
+
+        if ($intent['service_type'] === 'tour' && $bookingId !== '') {
+            self::notifyBookingConfirmed($intent, 'tour booking');
         }
 
         // Confirm Shop Order — reuses the real, existing confirm helper (also

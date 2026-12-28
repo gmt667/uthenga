@@ -219,8 +219,20 @@ if (isset($_SERVER['HTTP_HOST'])) {
         }
     }
 
-    define('BASE_URL', uthenga_normalize_base_url(uthenga_env('UTHENGA_BASE_URL', $protocol . $host . $basePath)));
+    // The administration site may have an address of its own, for example
+    // https://admin.example.com/. Requests that arrive there build their links
+    // from it; everything else belongs to the public website.
+    $adminUrl = uthenga_normalize_base_url((string) uthenga_env('UTHENGA_ADMIN_URL', ''));
+    $adminHost = strtolower((string) (parse_url($adminUrl, PHP_URL_HOST) ?: ''));
+    $requestHost = strtolower(preg_replace('/:\d+$/', '', (string) $host));
+    define('UTHENGA_ON_ADMIN_HOST', $adminHost !== '' && $requestHost === $adminHost);
+    define('PUBLIC_BASE_URL', uthenga_normalize_base_url(uthenga_env('UTHENGA_BASE_URL', $protocol . $host . $basePath)));
+    define('BASE_URL', UTHENGA_ON_ADMIN_HOST ? $adminUrl : PUBLIC_BASE_URL);
+    define('UTHENGA_ADMIN_HOST', $adminHost);
 } else {
+    define('UTHENGA_ON_ADMIN_HOST', false);
+    define('UTHENGA_ADMIN_HOST', '');
+    define('PUBLIC_BASE_URL', uthenga_normalize_base_url(uthenga_env('UTHENGA_BASE_URL', 'http://localhost:8080/uthenga/')));
     define('BASE_URL', uthenga_normalize_base_url(uthenga_env('UTHENGA_BASE_URL', 'http://localhost:8080/uthenga/')));
 }
 
@@ -292,6 +304,32 @@ define('ROLE_CUSTOMER', 'Customer');
 define('ADMIN_ROLES', [ROLE_SUPER_ADMIN, ROLE_ADMIN]);
 define('VENDOR_ROLES', [ROLE_VENDOR, ROLE_EVENT_ORG, ROLE_HOTEL_MGR, ROLE_TOUR_OP, ROLE_TRANSPORT]);
 define('ALL_ROLES', array_merge(ADMIN_ROLES, VENDOR_ROLES, [ROLE_CUSTOMER]));
+
+/**
+ * Keep the two sites apart. With UTHENGA_ADMIN_URL set, administration does not
+ * exist on the public address (404, so it is not advertised) and the public
+ * website is not served from the admin address. The separate host also gives
+ * each site its own session cookie.
+ */
+function uthenga_enforce_site_boundary(): void {
+    if (PHP_SAPI === 'cli' || UTHENGA_ADMIN_HOST === '') return;
+    $root = str_replace('\\', '/', __DIR__) . '/';
+    $script = str_replace('\\', '/', (string) (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) ?: ''));
+    $page = str_starts_with($script, $root) ? substr($script, strlen($root)) : basename($script);
+    $isAdminPage = (bool) preg_match('~^(?:admin/|api/admin/|api/tie/admin/)~', $page);
+
+    if (!UTHENGA_ON_ADMIN_HOST) {
+        if (!$isAdminPage) return;
+        http_response_code(404);
+        exit('Not found.');
+    }
+    // Endpoints the admin screens themselves use.
+    $shared = ['request_api.php', 'logout.php', 'change_password.php', 'auth/2fa-verify.php', '404.php', 'api/gate_api.php', 'api/notifications.php'];
+    if ($isAdminPage || in_array($page, $shared, true)) return;
+    header('Location: ' . BASE_URL . 'admin/login.php', true, 302);
+    exit;
+}
+uthenga_enforce_site_boundary();
 
 // Error reporting
 error_reporting(E_ALL);
@@ -374,33 +412,11 @@ if (APP_ENV !== 'development') {
     });
 }
 
+require_once __DIR__ . '/includes/mailer.php';
+
 if (!function_exists('uthenga_send_mail')) {
     function uthenga_send_mail(string $to, string $subject, string $htmlBody, string $textBody = ''): bool {
-        $fromEmail = SUPPORT_EMAIL !== '' ? SUPPORT_EMAIL : MAIL_FROM_EMAIL;
-        if ($fromEmail === '') {
-            error_log('[Uthenga mail] Missing from address for message to ' . $to);
-            return false;
-        }
-
-        $fromName = MAIL_FROM_NAME !== '' ? MAIL_FROM_NAME : APP_NAME;
-        $headers = [
-            'From: ' . $fromName . ' <' . $fromEmail . '>',
-            'Reply-To: ' . $fromEmail,
-            'MIME-Version: 1.0',
-            'Content-Type: text/html; charset=UTF-8',
-        ];
-
-        $body = $htmlBody;
-        if ($textBody !== '') {
-            $body .= "\n\n" . $textBody;
-        }
-
-        $sent = @mail($to, $subject, $body, implode("\r\n", $headers));
-        if (!$sent) {
-            error_log('[Uthenga mail] Failed to send "' . $subject . '" to ' . $to);
-        }
-
-        return $sent;
+        return uthenga_mail_deliver($to, $subject, $htmlBody, $textBody);
     }
 }
 
@@ -487,6 +503,12 @@ function formatMWK(float $amount): string {
 function uthenga_demo_content_enabled(): bool {
     return APP_ENV === 'development'
         && in_array(strtolower((string) uthenga_env('UTHENGA_DEMO_CONTENT', 'false')), ['1', 'true', 'yes', 'on'], true);
+}
+
+/** Format a UTC timestamp in Malawi time, which is what travellers read on a ticket. */
+function uthenga_local_time(string $utc, string $format): string {
+    $time = new DateTimeImmutable($utc, new DateTimeZone('UTC'));
+    return $time->setTimezone(new DateTimeZone('Africa/Blantyre'))->format($format);
 }
 
 /** Cache-busting token: assets are served with a one-year cache lifetime. */

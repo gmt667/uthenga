@@ -1,4 +1,60 @@
 <?php
+/** Every event category, grouped the way people look for something to do. */
+/** The lowest price someone can really book, in one place so every page agrees. */
+function uthenga_from_price(array $listing): float {
+    static $prices = [];
+    $id = (string) ($listing['id'] ?? '');
+    if (!isset($prices[$id])) {
+        $table = ['event' => ['ticket_types', 'price'], 'accommodation' => ['room_types', 'price_per_night'], 'transport' => ['seat_classes', 'price']][$listing['listing_type'] ?? ''] ?? null;
+        $row = $table && uthenga_table_exists($table[0]) ? dbQueryOne("SELECT MIN({$table[1]}) AS p FROM {$table[0]} WHERE listing_id = ? AND is_active = 1", [$id]) : null;
+        $prices[$id] = isset($row['p']) ? (float) $row['p'] : marketplace_price_from_meta($listing);
+    }
+    return $prices[$id];
+}
+
+/** Samples can be tried on a test server and never bought on the real one. */
+function uthenga_is_unsellable_sample(string $vendorId): bool {
+    return str_starts_with($vendorId, 'smp-') && APP_ENV !== 'development';
+}
+
+/** Dates a tour can still be booked on, oldest first. */
+function uthenga_tour_open_dates(array $listing): array {
+    $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
+    $dates = array_filter((array) ($meta['datesAvailable'] ?? []), static fn($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && $d > date('Y-m-d'));
+    sort($dates);
+    return array_values(array_unique($dates));
+}
+
+/** Places left on one tour date. Unpaid bookings hold a place for 15 minutes. */
+function uthenga_tour_places_left(array $listing, string $date): int {
+    $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
+    $row = dbQueryOne(
+        "SELECT COALESCE(SUM(quantity), 0) AS taken FROM bookings
+         WHERE listing_id = ? AND LOWER(booking_status) <> 'cancelled'
+           AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details, '$.tour_date')), JSON_UNQUOTE(JSON_EXTRACT(details, '$.tourDate'))) = ?
+           AND (LOWER(payment_status) = 'paid' OR (LOWER(payment_status) = 'pending' AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)))",
+        [$listing['id'], $date]
+    );
+    return max(0, (int) ($meta['maxGroupSize'] ?? 0) - (int) ($row['taken'] ?? 0));
+}
+
+function uthenga_event_groups(): array {
+    return [
+        'gospel'     => ['label' => 'Gospel',        'categories' => ['Gospel Concerts', 'Religious Gatherings']],
+        'music'      => ['label' => 'Music shows',   'categories' => ['Music Shows', 'Music Festivals', 'Entertainment Shows']],
+        'festivals'  => ['label' => 'Festivals',     'categories' => ['Music Festivals', 'Food Festivals', 'Cultural Festivals']],
+        'sports'     => ['label' => 'Sports',        'categories' => ['Football Games', 'Netball Games', 'Basketball Games', 'Sports Matches']],
+        'conference' => ['label' => 'Conferences',   'categories' => ['Conferences']],
+        'comedy'     => ['label' => 'Comedy and arts', 'categories' => ['Comedy Shows', 'Theatre and Arts']],
+        'outdoors'   => ['label' => 'Outdoors',      'categories' => ['Tourism Events']],
+    ];
+}
+
+/** @return list<string> */
+function uthenga_event_categories(): array {
+    return array_values(array_unique(array_merge(...array_column(uthenga_event_groups(), 'categories'))));
+}
+
 /**
  * Uthenga Marketplace — Catalog / Fetch Functions
  * Queries the unified `listings` table with JSON `meta` column.
@@ -93,6 +149,8 @@ if (!function_exists('marketplace_normalize_item')) {
             $row['type'] = $row['listing_type'] === 'accommodation' ? 'property' : $row['listing_type'];
         }
         $type = $row['type'] ?? '';
+        // Rows read straight from `listings` carry their price inside meta.
+        if (!empty($row['listing_type'])) $row['price_amount'] = uthenga_from_price($row);
         $row['image']      = !empty($row['image']) ? $row['image'] : marketplace_placeholder_image($type);
         $row['price_label']= marketplace_price_label($row);
         $row['type_label'] = marketplace_type_label($type);

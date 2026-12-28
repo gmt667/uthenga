@@ -50,8 +50,6 @@ $recent = dbQuery("SELECT * FROM blog_posts WHERE id != ? ORDER BY post_date DES
   <meta name="description" content="<?= e($post['excerpt']) ?>">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <title><?= e($post['title']) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .post-hero {

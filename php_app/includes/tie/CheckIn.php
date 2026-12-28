@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../gate.php';
 /**
  * Uthenga — Check-In LIVE: Operational Command Center.
  *
@@ -109,9 +110,10 @@ class UthengaCheckInService
     {
         $code = trim($code);
         if ($code === '') return ['ok' => false];
-        if (str_starts_with(strtoupper($code), 'UTHENGA|')) {
-            $parts = explode('|', $code);
-            if (count($parts) >= 2) return ['ok' => true, 'ticket_id' => trim($parts[1]), 'token' => $parts[2] ?? '', 'signature' => $parts[3] ?? ''];
+        if (preg_match('/^UTHENGA[|:]/i', $code)) {
+            // A QR code must carry its secret; the number alone is only for staff look-up.
+            [$ticketId, $secret] = UthengaGate::read($code);
+            return $ticketId !== '' && (string) $secret !== '' ? ['ok' => true, 'ticket_id' => $ticketId, 'token' => $secret, 'signature' => 'token'] : ['ok' => false];
         }
         if (preg_match('/^[a-f0-9]{16,64}$/i', $code)) return ['ok' => true, 'qr_token' => $code];
         return ['ok' => true, 'ticket_id' => $code];
@@ -126,7 +128,7 @@ class UthengaCheckInService
                         b.payment_status, b.payment_gateway, b.transaction_id, b.details AS booking_details,
                         l.title AS listing_title
                  FROM event_tickets et
-                 JOIN ticket_types tt ON tt.id = et.ticket_type_id
+                 LEFT JOIN ticket_types tt ON tt.id = et.ticket_type_id
                  LEFT JOIN bookings b ON b.id = et.booking_id
                  LEFT JOIN listings l ON l.id = et.listing_id
                  WHERE et.id = ? LIMIT 1"
@@ -134,8 +136,7 @@ class UthengaCheckInService
             $stmt->execute([$ticketId]);
             $ticket = $stmt->fetch() ?: null;
             if ($ticket && $token !== '' && $signature !== '') {
-                $expected = hash_hmac('sha256', $ticket['id'] . '.' . $token, 'uthenga-tie-ticket-v1');
-                if (!hash_equals((string) $signature, $expected) || !hash_equals((string) $ticket['qr_token'], $token)) {
+                if (!hash_equals(strtolower((string) $ticket['qr_token']), strtolower((string) $token))) {
                     $ticket['_signature_bad'] = true;
                 }
             }
@@ -146,7 +147,7 @@ class UthengaCheckInService
                         b.payment_status, b.payment_gateway, b.transaction_id, b.details AS booking_details,
                         l.title AS listing_title
                  FROM event_tickets et
-                 JOIN ticket_types tt ON tt.id = et.ticket_type_id
+                 LEFT JOIN ticket_types tt ON tt.id = et.ticket_type_id
                  LEFT JOIN bookings b ON b.id = et.booking_id
                  LEFT JOIN listings l ON l.id = et.listing_id
                  WHERE et.qr_token = ? LIMIT 1"
@@ -239,6 +240,15 @@ class UthengaCheckInService
         return ['decision' => 'ALLOW', 'reason_code' => null, 'message' => 'Admitted.', 'ticket_id' => $ticketId, 'booking_id' => $ticket['booking_id'], 'ticket' => $ticket, 'zone' => $zone];
     }
 
+    private function claim(array $result, array $user, string $gate): array
+    {
+        $refusal = UthengaGate::admit($this->db, (string) $result['ticket']['id'], (string) $user['id'], $gate);
+        if ($refusal === '') return $result;
+        $fresh = $this->loadTicket((string) $result['ticket']['id']) ?: $result['ticket'];
+        return ['decision' => $refusal === 'ALREADY_CHECKED_IN' ? 'REVIEW' : 'DENY', 'reason_code' => $refusal, 'message' => 'This ticket cannot be used.', 'ticket_id' => $result['ticket_id'], 'booking_id' => $result['booking_id'], 'ticket' => $fresh,
+            'details' => ['first_entry_gate' => $fresh['checked_in_gate'] ?? null, 'first_entry_at' => $fresh['checked_in_at'] ?? null]];
+    }
+
     private function accessZonesOf(array $ticket): array
     {
         $rules = json_decode((string) ($ticket['access_rules'] ?? '[]'), true);
@@ -262,7 +272,7 @@ class UthengaCheckInService
         if ($code === '') throw UthengaTieErrors::validation(['code' => 'A ticket code is required.']);
 
         $gate = trim((string) ($input['gate'] ?? ''));
-        if ($gate === '') $gate = self::GATES[array_rand(self::GATES)];
+        if ($gate === '') $gate = self::GATES[0];
         $deviceId = substr(trim((string) ($input['device_id'] ?? '')), 0, 40);
         $idempotencyKey = substr(trim((string) ($input['idempotency_key'] ?? '')), 0, 48);
 
@@ -277,12 +287,12 @@ class UthengaCheckInService
         }
 
         $result = $this->pipeline($listingId, $listing, $code, $gate);
+        // The pipeline only reads. Another gate may have used this ticket since.
+        if ($result['decision'] === 'ALLOW' && !empty($result['ticket'])) $result = $this->claim($result, $user, $gate);
         $decision = $result['decision'];
         $ticket = $result['ticket'] ?? null;
 
         if ($decision === 'ALLOW' && $ticket) {
-            $this->db->prepare("UPDATE event_tickets SET status='CHECKED_IN', checked_in_at=NOW(), checked_in_by=?, checked_in_gate=? WHERE id=?")
-                ->execute([$user['id'], $gate, $ticket['id']]);
             $ticket['checked_in_at'] = date('Y-m-d H:i:s');
             $ticket['checked_in_gate'] = $gate;
             $this->audit($listingId, $user['id'], 'checkin.scan_allow', ['ticket_id' => $ticket['id'], 'gate' => $gate, 'device_id' => $deviceId, 'request_id' => $requestId], (int) $ticket['ticket_type_id'], $ticket['id'], $ticket['booking_id']);
@@ -403,10 +413,11 @@ class UthengaCheckInService
         $ticketId = trim((string) ($input['ticket_id'] ?? ''));
         if ($ticketId === '') throw UthengaTieErrors::validation(['ticket_id' => 'Select an attendee to admit.']);
         $gate = trim((string) ($input['gate'] ?? ''));
-        if ($gate === '') $gate = self::GATES[array_rand(self::GATES)];
+        if ($gate === '') $gate = self::GATES[0];
         $deviceId = substr(trim((string) ($input['device_id'] ?? '')), 0, 40);
 
         $result = $this->pipeline($listingId, $listing, $ticketId, $gate);
+        if ($result['decision'] === 'ALLOW' && !empty($result['ticket'])) $result = $this->claim($result, $user, $gate);
         $ticket = $result['ticket'] ?? null;
         if ($result['decision'] !== 'ALLOW') {
             // Manual admit cannot bypass the pipeline without an override.
@@ -419,8 +430,6 @@ class UthengaCheckInService
             return $this->decisionView($listing, $result['decision'], $result['reason_code'], $result['ticket_id'] ?? '', $gate, $requestId, false, $ticket) + (empty($result['details']) ? [] : ['details' => $result['details']]);
         }
 
-        $this->db->prepare("UPDATE event_tickets SET status='CHECKED_IN', checked_in_at=NOW(), checked_in_by=?, checked_in_gate=? WHERE id=?")
-            ->execute([$user['id'], $gate, $ticket['id']]);
         $this->audit($listingId, $user['id'], 'checkin.manual_admit', ['ticket_id' => $ticket['id'], 'gate' => $gate, 'device_id' => $deviceId, 'request_id' => $requestId], (int) $ticket['ticket_type_id'], $ticket['id'], $ticket['booking_id']);
         $this->recordScan($requestId, $listingId, [
             'decision' => 'ALLOW', 'reason_code' => null, 'ticket_id' => $ticket['id'], 'booking_id' => $ticket['booking_id'],
@@ -441,7 +450,7 @@ class UthengaCheckInService
         if ($ticketId === '') throw UthengaTieErrors::validation(['ticket_id' => 'A ticket is required.']);
         if ($reason === '') throw UthengaTieErrors::validation(['reason' => 'An override reason is required for the audit trail.']);
         $gate = trim((string) ($input['gate'] ?? ''));
-        if ($gate === '') $gate = self::GATES[array_rand(self::GATES)];
+        if ($gate === '') $gate = self::GATES[0];
         $deviceId = substr(trim((string) ($input['device_id'] ?? '')), 0, 40);
 
         $ticket = $this->loadTicket($ticketId);
@@ -455,8 +464,9 @@ class UthengaCheckInService
         $now = date('Y-m-d H:i:s');
 
         if (strtoupper((string) $ticket['status']) !== 'CHECKED_IN') {
-            $this->db->prepare("UPDATE event_tickets SET status='CHECKED_IN', checked_in_at=?, checked_in_by=?, checked_in_gate=? WHERE id=?")
-                ->execute([$now, $user['id'], $gate, $ticket['id']]);
+            // A supervisor can overrule a gate or a zone, never the number of tickets sold.
+            $refusal = UthengaGate::admit($this->db, (string) $ticket['id'], (string) $user['id'], $gate);
+            if ($refusal !== '') throw UthengaTieErrors::validation(['ticket_id' => 'This ticket cannot be used: ' . strtolower(str_replace('_', ' ', $refusal)) . '.']);
             $ticket['checked_in_at'] = $now;
             $ticket['checked_in_gate'] = $gate;
             $ticket['checked_in_by'] = $user['id'];

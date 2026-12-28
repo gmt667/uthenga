@@ -98,6 +98,11 @@ $userIsApproved = 1;
 $existingUser = dbQueryOne('SELECT * FROM users WHERE email = ?', [$microsoftEmail]);
 
 if ($existingUser) {
+    // Never attach a Microsoft login to an existing account by email alone.
+    $knownLink = dbQueryOne("SELECT id FROM social_accounts WHERE provider = 'microsoft' AND provider_user_id = ? AND user_id = ?", [$microsoftId, $existingUser['id']]);
+    if (!$knownLink) {
+        redirect(BASE_URL . 'login.php?oauth_error=use_password');
+    }
     if (in_array($existingUser['role'], ADMIN_ROLES, true)) {
         redirect(BASE_URL . 'login.php?oauth_error=admin_not_allowed');
     }
@@ -182,6 +187,8 @@ try {
     error_log('Uthenga OAuth: social_accounts insert skipped: ' . $e->getMessage());
 }
 
+// The provider has already confirmed this address belongs to the person.
+dbExecute('UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?', [$userId]);
 session_regenerate_id(true);
 $_SESSION['user_id']      = $userId;
 $_SESSION['user_name']    = $userName;

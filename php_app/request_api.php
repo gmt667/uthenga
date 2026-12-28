@@ -76,7 +76,7 @@ if (!function_exists('uthenga_restore_booking_inventory')) {
 // CSRF validation for state-changing actions
 $stateChanging = ['create_booking','cancel_booking','admin_update_booking',
                   'toggle_user_status','refund_booking','reply_ticket','create_listing','toggle_wishlist',
-                  'create_support_ticket', 'create_blog_post', 'update_blog_post', 'delete_blog_post',
+                  'create_support_ticket', 'customer_reply_ticket', 'create_blog_post', 'update_blog_post', 'delete_blog_post',
                   'update_settings', 'create_coupon', 'toggle_coupon', 'delete_coupon'];
 $action = $_POST['action'] ?? '';
 
@@ -147,6 +147,10 @@ try {
                 break;
             }
             $listingType = $listing['listing_type'];
+            if (uthenga_is_unsellable_sample((string) $listing['vendor_id'])) {
+                echo json_encode(['success' => false, 'message' => 'This is a sample listing, so it cannot be booked.']);
+                break;
+            }
 
             if ($listingType === 'accommodation' && class_exists('UthengaTieFeatureFlags') && UthengaTieFeatureFlags::enabled('accommodation_v2')) {
                 echo json_encode(['success' => false, 'message' => 'This property now requires date-safe Uthenga checkout. Return to the property page, select verified dates and use the secure payment flow.']);
@@ -164,12 +168,32 @@ try {
                 break;
             }
 
-            if (empty($gatewayLabel) || !in_array($gatewayLabel, $allowedGateways, true)) {
+            if ($gatewayLabel === '') $gatewayLabel = 'Uthenga Pay'; // How to pay is chosen on the payment page.
+            if (!in_array($gatewayLabel, $allowedGateways, true)) {
                 echo json_encode(['success' => false, 'message' => 'Please select a valid payment method.']);
                 break;
             }
 
             $unitPrice = 0.0;
+            if ($listingType === 'event' && $ticketTypeId === 0) {
+                // Older forms name the ticket instead of sending its id. Stock and
+                // gate checks both live on the ticket type, so resolve it here.
+                $ticketTypeId = (int) (dbQueryOne('SELECT id FROM ticket_types WHERE listing_id = ? AND is_active = 1 AND UPPER(name) = UPPER(?) LIMIT 1', [$listingId, $ticketType])['id'] ?? 0);
+            }
+            if ($ticketTypeId > 0 && $listingType === 'event') {
+                $ticketRule = dbQueryOne('SELECT name, max_per_customer, min_qty, sale_start, sale_end, (sale_start IS NOT NULL AND sale_start > NOW()) AS too_early, (sale_end IS NOT NULL AND sale_end < NOW()) AS too_late FROM ticket_types WHERE id = ? AND listing_id = ? AND is_active = 1', [$ticketTypeId, $listingId]);
+                $problem = '';
+                if (!$ticketRule) $problem = 'That ticket is no longer on sale.';
+                elseif ($ticketRule['too_early']) $problem = 'Sales for this ticket have not opened yet.';
+                elseif ($ticketRule['too_late']) $problem = 'Sales for this ticket have closed.';
+                elseif ((int) $ticketRule['min_qty'] > $qty) $problem = 'This ticket is sold in groups of at least ' . (int) $ticketRule['min_qty'] . '.';
+                elseif ((int) $ticketRule['max_per_customer'] > 0) {
+                    $held = (int) (dbQueryOne("SELECT COALESCE(SUM(quantity),0) AS n FROM bookings WHERE customer_id = ? AND ticket_type_id = ? AND LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled'", [$_SESSION['user_id'], $ticketTypeId])['n'] ?? 0);
+                    if ($held + $qty > (int) $ticketRule['max_per_customer']) $problem = 'You can buy up to ' . (int) $ticketRule['max_per_customer'] . ' of this ticket' . ($held ? ", and you already have $held." : '.');
+                }
+                if ($problem !== '') { echo json_encode(['success' => false, 'message' => $problem]); break; }
+                $ticketType = (string) $ticketRule['name'];
+            }
             if ($listingType === 'event') {
                 if ($ticketTypeId > 0) {
                     $ticketRow = dbQueryOne('SELECT price FROM ticket_types WHERE id = ? AND listing_id = ? AND is_active = 1', [$ticketTypeId, $listingId]);
@@ -203,6 +227,26 @@ try {
             } elseif ($listingType === 'tour') {
                 $meta = json_decode($listing['meta'], true) ?? [];
                 $unitPrice = (float)($meta['pricePerPerson'] ?? $meta['base_price'] ?? 0);
+            }
+
+            // The date and the group limit are the organiser's, so the server decides.
+            $tourDate = '';
+            if ($listingType === 'event') {
+                $lastDay = (string) (json_decode((string) $listing['meta'], true)['date'] ?? '');
+                if (uthenga_table_exists('tie_events_events')) {
+                    $lastDay = (string) (dbQueryOne('SELECT COALESCE(end_date, start_date) AS d FROM tie_events_events WHERE listing_id = ? LIMIT 1', [$listingId])['d'] ?? $lastDay);
+                }
+                if ($lastDay !== '' && strtotime($lastDay) !== false && date('Y-m-d', strtotime($lastDay)) < date('Y-m-d')) {
+                    echo json_encode(['success' => false, 'message' => 'This event has already taken place.']);
+                    break;
+                }
+            }
+            if ($listingType === 'tour') {
+                $tourDate = trim((string) ($_POST['tour_date'] ?? ''));
+                if (!in_array($tourDate, uthenga_tour_open_dates($listing), true)) {
+                    echo json_encode(['success' => false, 'message' => 'Please choose one of the dates this tour runs on.']);
+                    break;
+                }
             }
 
             // Accommodation is priced per night — a stay of N nights must charge N times
@@ -319,6 +363,15 @@ try {
                     }
                     dbExecute('UPDATE listings SET meta = ? WHERE id = ?', [json_encode($meta), $listingId]);
                 }
+            } elseif ($listingType === 'tour') {
+                // The row lock makes two people booking the last place take turns.
+                $locked = dbQueryOne('SELECT * FROM listings WHERE id = ? FOR UPDATE', [$listingId]);
+                $left = uthenga_tour_places_left($locked, $tourDate);
+                if ($left < $qty) {
+                    $pdo->rollBack();
+                    echo json_encode(['success' => false, 'message' => $left < 1 ? 'That date is full. Please choose another.' : "Only $left " . ($left === 1 ? 'place is' : 'places are') . ' left on that date.']);
+                    break;
+                }
             } elseif ($listingType === 'transport' && $seatClassId > 0) {
                 $rows = dbExecuteAffected(
                     "UPDATE seat_classes SET remaining_seats = remaining_seats - ?
@@ -372,7 +425,7 @@ try {
                 'ticket_format'  => $ticketFormat,
                 'check_in_date'  => $_POST['check_in_date']  ?? null,
                 'check_out_date' => $_POST['check_out_date'] ?? null,
-                'tour_date'      => $_POST['tour_date']      ?? null,
+                'tour_date'      => $tourDate !== '' ? $tourDate : null,
                 'seats'          => $_POST['seats']          ?? null,
                 'gateway'        => $gatewayLabel,
             ];
@@ -423,8 +476,9 @@ try {
                     'INSERT INTO bookings (
                         id, listing_id, listing_title, listing_image, listing_type,
                         customer_id, customer_name, customer_email, details, total_price, commission_paid,
-                        payment_status, booking_status, transaction_id, qr_code, quantity
-                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                        payment_status, booking_status, transaction_id, qr_code, quantity,
+                        ticket_type_id, seat_class_id, room_type_id
+                    ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                     [
                         $bookingRef,
                         $listingId,
@@ -442,6 +496,9 @@ try {
                         $isPaymentEnginePending ? null : $txnRef,
                         $qrCode,
                         $qty,
+                        $ttIdParam,
+                        $scIdParam,
+                        $rtIdParam,
                     ]
                 );
                 $details['ticket_type_id'] = $ttIdParam;
@@ -597,6 +654,15 @@ try {
                 echo json_encode(['success' => false, 'message' => 'Permission denied.']);
                 break;
             }
+            // A bus seat belongs to a dated departure, which only the operator can release.
+            if (($booking['listing_type'] ?? '') === 'transport') {
+                echo json_encode(['success' => false, 'message' => $paymentStatus !== 'paid' ? 'You have not paid for this seat, so it is released automatically.' : 'Bus tickets are changed or cancelled by the bus company. Send us a message from Help and we will pass it on.']);
+                break;
+            }
+            if (dbCount('SELECT COUNT(*) FROM event_tickets WHERE booking_id = ? AND checked_in_at IS NOT NULL', [$bookingId]) > 0) {
+                echo json_encode(['success' => false, 'message' => 'A ticket on this booking has already been used, so it cannot be cancelled.']);
+                break;
+            }
             // Cancelling does not move money. A paid booking stays Paid and opens a
             // refund request; it becomes Refunded only when a refund is recorded.
             $wasPaid = $paymentStatus === 'paid';
@@ -611,6 +677,7 @@ try {
                 break;
             }
             uthenga_restore_booking_inventory($booking);
+            dbExecute("UPDATE event_tickets SET status = 'CANCELLED' WHERE booking_id = ?", [$bookingId]);
             if ($wasPaid) {
                 uthenga_create_refund_ticket($booking, 'Booking cancelled by ' . (hasRole(ADMIN_ROLES) ? 'an administrator' : 'the customer') . '.');
             }
@@ -658,6 +725,7 @@ try {
             dbExecute("UPDATE bookings SET payment_status='refunded', booking_status='cancelled' WHERE id=?", [$bookingId]);
             uthenga_restore_booking_inventory($booking);
             uthenga_finance_reverse_sale($booking);
+            dbExecute("UPDATE event_tickets SET status = 'REFUNDED' WHERE booking_id = ?", [$bookingId]);
             logAction('Refund Authorization', "Refunded " . formatMWK($booking['total_price']) . " for booking $bookingId to {$booking['customer_name']}.");
             $pdo->commit();
             uthenga_cache_invalidate();
@@ -678,12 +746,20 @@ try {
                 echo json_encode(['success' => false, 'message' => 'All fields are required. Please select a valid category.']);
                 break;
             }
+            if (mb_strlen($subject) > 200 || mb_strlen($message) > 5000) {
+                echo json_encode(['success' => false, 'message' => 'Please shorten your message to under 5,000 characters.']);
+                break;
+            }
             $userId = $_SESSION['user_id'];
-            $user   = dbQueryOne('SELECT name FROM users WHERE id = ?', [$userId]);
-            $ticketId = 'TCK-' . rand(1000, 9999);
+            if (dbCount('SELECT COUNT(*) FROM support_tickets WHERE customer_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)', [$userId]) >= 5) {
+                echo json_encode(['success' => false, 'message' => 'You have sent several requests in the last hour. Please reply on one of them instead.']);
+                break;
+            }
+            $user   = dbQueryOne('SELECT name, email FROM users WHERE id = ?', [$userId]);
+            $ticketId = 'TCK-' . strtoupper(bin2hex(random_bytes(4)));
             dbExecute(
-                'INSERT INTO support_tickets (id, customer_id, customer_name, subject, message, category) VALUES (?,?,?,?,?,?)',
-                [$ticketId, $userId, $user['name'], $subject, $message, $category]
+                'INSERT INTO support_tickets (id, customer_id, requester_user_id, customer_name, customer_email, subject, message, category) VALUES (?,?,?,?,?,?,?,?)',
+                [$ticketId, $userId, $userId, $user['name'], $user['email'], $subject, $message, $category]
             );
             logAction('Created Support Ticket', "Customer submitted ticket: \"$subject\" (Category: $category)");
             echo json_encode(['success' => true, 'ticket_id' => $ticketId, 'message' => 'Support ticket submitted successfully.']);
@@ -847,8 +923,27 @@ try {
             if (empty($message)) { echo json_encode(['success' => false, 'message' => 'Reply cannot be empty.']); break; }
             dbExecute("INSERT INTO ticket_responses (ticket_id, sender, message) VALUES (?, 'System Administrator', ?)", [$ticketId, $message]);
             dbExecute("UPDATE support_tickets SET status='resolved', closed_at = NOW() WHERE id=?", [$ticketId]);
+            $ticketOwner = dbQueryOne('SELECT customer_id, subject FROM support_tickets WHERE id = ?', [$ticketId]);
+            if (!empty($ticketOwner['customer_id'])) {
+                uthenga_notify_user((string) $ticketOwner['customer_id'], 'support', 'We replied to your request', 'Uthenga support answered "' . $ticketOwner['subject'] . '".');
+            }
             logAction('Resolved Support Ticket', "Replied to ticket $ticketId and marked Resolved.");
             echo json_encode(['success' => true]);
+            break;
+
+        // ── Customer answers on their own support ticket ─────────────────────
+        case 'customer_reply_ticket':
+            if (!isLoggedIn() || !hasRole([ROLE_CUSTOMER])) { echo json_encode(['success' => false, 'message' => 'Please log in first.']); break; }
+            $ticketId = trim($_POST['ticket_id'] ?? '');
+            $message  = trim($_POST['message'] ?? '');
+            if ($message === '' || mb_strlen($message) > 5000) { echo json_encode(['success' => false, 'message' => 'Write a reply of up to 5,000 characters.']); break; }
+            if (!dbQueryOne('SELECT id FROM support_tickets WHERE id = ? AND COALESCE(customer_id, requester_user_id) = ? AND deleted_at IS NULL', [$ticketId, $_SESSION['user_id']])) {
+                echo json_encode(['success' => false, 'message' => 'Request not found.']);
+                break;
+            }
+            dbExecute('INSERT INTO ticket_responses (ticket_id, sender, message) VALUES (?, ?, ?)', [$ticketId, $_SESSION['user_name'], $message]);
+            dbExecute("UPDATE support_tickets SET status = 'open', closed_at = NULL WHERE id = ?", [$ticketId]);
+            echo json_encode(['success' => true, 'message' => 'Reply sent.']);
             break;
 
         // ── Toggle Wishlist Item ─────────────────────────────────────────────

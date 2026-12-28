@@ -41,14 +41,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
                 "INSERT INTO room_types (listing_id, room_name, description, price_per_night, total_rooms, available_rooms, max_occupancy, amenities) VALUES (?,?,?,?,?,?,?,?)",
                 [$lid, $rtName, $rtDesc, $rtPrice, $rtRooms, $rtRooms, $rtOcc, json_encode(array_values($amenities))]
             );
+            require_once __DIR__ . '/../includes/stay_setup.php';
+            uthenga_room_changed((int) dbLastId());
             logAction('Added Room Type', "Added $rtName to property $lid");
             $actionMsg = "Room type \"$rtName\" added.";
         } else { $actionErr = 'Room name required.'; }
     } elseif ($postAction === 'delete_room_type') {
         $rtId = (int)($_POST['rt_id'] ?? 0);
         if ($rtId) {
-            dbExecute('DELETE FROM room_types WHERE id=?', [$rtId]);
-            $actionMsg = 'Room type removed.';
+            // Kept in the records: guests may hold bookings for it.
+            dbExecute('UPDATE room_types SET is_active = 0 WHERE id = ?', [$rtId]);
+            $actionMsg = 'That room is no longer on sale. Bookings already made still stand.';
         }
     }
 }
@@ -66,7 +69,7 @@ $listings   = dbQuery("SELECT * FROM listings WHERE $whereStr ORDER BY created_a
 // Pre-load room types
 $roomMap = [];
 foreach ($listings as $l) {
-    $roomMap[$l['id']] = dbQuery("SELECT * FROM room_types WHERE listing_id=? ORDER BY sort_order, id", [$l['id']]);
+    $roomMap[$l['id']] = dbQuery("SELECT * FROM room_types WHERE listing_id=? AND is_active=1 ORDER BY sort_order, id", [$l['id']]);
 }
 ?>
 
@@ -135,7 +138,7 @@ if (($_GET['export'] ?? '') === 'csv') {
             $pct = $totalRooms > 0 ? round(($availableRooms / $totalRooms) * 100) : 0;
           ?>
           <tr id="s-row-<?= e($l['id']) ?>">
-            <td><img src="<?= e($l['image'] ?: '/assets/images/placeholder.png') ?>" alt="" style="width:64px;height:46px;object-fit:cover;border-radius:6px;"></td>
+            <td><img src="<?= e(preg_match('#^(https?:)?/#', (string) $l['image']) ? $l['image'] : BASE_URL . ($l['image'] ?: 'assets/images/favicon.png')) ?>" alt="" style="width:64px;height:46px;object-fit:cover;border-radius:6px;"></td>
             <td>
               <div style="font-weight:700;font-size:0.875rem;"><?= e($l['title']) ?></div>
               <?php $stars = (int)($meta['stars'] ?? 0); if ($stars > 0): ?>

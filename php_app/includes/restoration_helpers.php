@@ -25,7 +25,7 @@ if (!function_exists('uthenga_auth_session_from_user')) {
         if (session_status() !== PHP_SESSION_ACTIVE) {
             @session_start();
         }
-        $_SESSION['user_id'] = $user['id'];
+        $_SESSION['user_id'] = (string) $user['id'];
         $_SESSION['user_name'] = $user['name'];
         $_SESSION['user_role'] = $user['role'];
         $_SESSION['user_email'] = $user['email'];
@@ -66,6 +66,8 @@ if (!function_exists('uthenga_auth_redirect_target')) {
 
 if (!function_exists('uthenga_auth_login_user')) {
     function uthenga_auth_login_user(array $user): void {
+        session_regenerate_id(true); // a pre-login session id must not survive sign-in
+        unset($_SESSION['verify_user_id'], $_SESSION['verify_redirect']);
         uthenga_auth_session_from_user($user);
 
         if (function_exists('registerDeviceSession')) {

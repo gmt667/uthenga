@@ -53,6 +53,17 @@ if ($listingId === '' || $roomTypeId <= 0 || $checkIn === '' || $checkOut === ''
     exit;
 }
 
+if (!hasRole([ROLE_CUSTOMER])) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'error' => 'Sign in with a customer account to book.']);
+    exit;
+}
+if (uthenga_is_unsellable_sample((string) (dbQueryOne('SELECT vendor_id FROM listings WHERE id = ? AND is_active = 1', [$listingId])['vendor_id'] ?? ''))) {
+    http_response_code(422);
+    echo json_encode(['success' => false, 'error' => 'This is a sample listing, so it cannot be booked.']);
+    exit;
+}
+
 try {
     $result = UthengaAccommodationCheckout::hold(
         (string) $_SESSION['user_id'],

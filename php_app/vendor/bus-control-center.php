@@ -19,7 +19,7 @@ $activeTab = in_array($_GET['tab'] ?? '', $validTabs, true) ? $_GET['tab'] : 'ov
 $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
 ?>
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="<?= e(uthenga_theme_preference()) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -153,7 +153,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-search-wrap { position: relative; width: 380px; }
     .boc-search-input {
       width: 100%; height: 36px; background: var(--boc-bg); border: 1px solid var(--boc-border);
-      border-radius: 8px; color: #fff; font-size: 0.8rem; padding: 0 4.5rem 0 2.2rem;
+      border-radius: 8px; color:var(--boc-text); font-size: 0.8rem; padding: 0 4.5rem 0 2.2rem;
     }
     .boc-search-icon { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--boc-text-muted); }
     .boc-search-kbd {
@@ -168,7 +168,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       border: 1px solid var(--boc-border); color: var(--boc-text-soft); display: flex;
       align-items: center; justify-content: center; position: relative; cursor: pointer;
     }
-    .boc-icon-btn:hover { color: #fff; border-color: rgba(255,255,255,0.2); }
+    .boc-icon-btn:hover { color:var(--boc-text); border-color: rgba(255,255,255,0.2); }
     .boc-badge-num {
       position: absolute; top: -4px; right: -4px; background: var(--boc-primary); color: #fff;
       font-size: 0.6rem; font-weight: 900; padding: 1px 4px; border-radius: 10px; border: 2px solid var(--boc-sidebar);
@@ -206,7 +206,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-btn-solid:disabled { opacity: .5; cursor: not-allowed; }
 
     .boc-btn-date {
-      background: var(--boc-card); border: 1px solid var(--boc-border); color: #fff;
+      background: var(--boc-card); border: 1px solid var(--boc-border); color:var(--boc-text);
       padding: 0.55rem 1rem; border-radius: 8px; font-size: 0.8rem; font-weight: 700; display: flex; align-items: center; gap: 0.5rem; cursor: pointer;
     }
 
@@ -235,7 +235,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .kpi-icon-orange { background: rgba(245, 158, 11, 0.15); color: var(--boc-orange); }
 
     .boc-kpi-title { font-size: 0.68rem; font-weight: 700; color: var(--boc-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
-    .boc-kpi-val { font-size: 1.45rem; font-weight: 900; color: #fff; margin: 2px 0; letter-spacing: -0.02em; }
+    .boc-kpi-val { font-size: 1.45rem; font-weight: 900; color:var(--boc-text); margin: 2px 0; letter-spacing: -0.02em; }
     .boc-kpi-sub { font-size: 0.68rem; color: var(--boc-green); font-weight: 700; display: flex; align-items: center; gap: 0.2rem; }
 
     /* ════════════════════════════════════════════════════════════════════
@@ -246,7 +246,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
 
     .boc-card { background: var(--boc-card); border: 1px solid var(--boc-border); border-radius: 12px; padding: 1.25rem; }
     .boc-card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
-    .boc-card-title { font-size: 0.95rem; font-weight: 800; color: #fff; }
+    .boc-card-title { font-size: 0.95rem; font-weight: 800; color:var(--boc-text); }
     .boc-card-link { font-size: 0.75rem; color: var(--boc-primary); text-decoration: none; font-weight: 700; cursor: pointer; }
     .boc-card-link:hover { text-decoration: underline; }
 
@@ -256,7 +256,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-quick-action { background: var(--boc-card); border: 1px solid var(--boc-border); border-radius: 12px; padding: 1rem 1.1rem; display: flex; align-items: center; gap: 0.75rem; cursor: pointer; text-align: left; transition: border-color .15s ease, transform .15s ease; }
     .boc-quick-action:hover { border-color: var(--boc-primary); transform: translateY(-1px); }
     .boc-quick-action-icon { width: 38px; height: 38px; border-radius: 10px; background: rgba(var(--boc-primary-rgb), 0.15); color: var(--boc-primary); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-    .boc-quick-action-label { font-size: 0.82rem; font-weight: 800; color: #fff; }
+    .boc-quick-action-label { font-size: 0.82rem; font-weight: 800; color:var(--boc-text); }
     .boc-quick-action-sub { font-size: 0.68rem; color: var(--boc-text-muted); margin-top: 1px; }
 
     /* Wizard */
@@ -269,7 +269,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-wizard-panel.active { display: flex; flex-direction: column; gap: 0.8rem; }
     .boc-wizard-review-row { display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid var(--boc-border); font-size: 0.8rem; }
     .boc-wizard-review-row span:first-child { color: var(--boc-text-muted); }
-    .boc-wizard-review-row span:last-child { color: #fff; font-weight: 700; }
+    .boc-wizard-review-row span:last-child { color:var(--boc-text); font-weight: 700; }
 
     /* Revenue payout method toggle */
     .rev-method-toggle.active { background: var(--boc-primary); color: #fff; border-color: var(--boc-primary); }
@@ -294,7 +294,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-preview-card { display:flex; gap:0.8rem; align-items:center; background:var(--boc-bg); border:1px solid var(--boc-border); border-radius:12px; padding:0.8rem; }
     .boc-preview-thumb { width:56px; height:56px; border-radius:8px; object-fit:cover; background:var(--boc-card); flex-shrink:0; }
     .boc-preview-premium .boc-preview-thumb { width:90px; height:64px; }
-    .boc-preview-title { font-weight:800; color:#fff; font-size:0.85rem; }
+    .boc-preview-title { font-weight:800; color:var(--boc-text); font-size:0.85rem; }
     .boc-preview-sub { font-size:0.72rem; color:var(--boc-text-muted); margin-top:2px; }
     .boc-preview-chip { display:inline-block; background:rgba(var(--boc-primary-rgb),0.15); color:var(--boc-primary); font-size:0.62rem; font-weight:700; padding:0.15rem 0.5rem; border-radius:999px; margin:0.25rem 0.25rem 0 0; }
 
@@ -305,7 +305,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       display: flex; flex-direction: column; gap: 0.4rem;
     }
     .boc-ops-top { display: flex; align-items: center; justify-content: space-between; font-size: 0.82rem; }
-    .boc-ops-route { font-weight: 800; color: #fff; }
+    .boc-ops-route { font-weight: 800; color:var(--boc-text); }
     .boc-ops-meta { font-size: 0.72rem; color: var(--boc-text-muted); }
     .boc-ops-bar-wrap { display: flex; align-items: center; gap: 0.75rem; font-size: 0.75rem; }
     .boc-progress { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
@@ -336,7 +336,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     /* DONUT CHART SIMULATOR */
     .boc-donut-wrap { display: flex; align-items: center; justify-content: center; margin: 1rem 0; position: relative; }
     .boc-donut-center { position: absolute; text-align: center; }
-    .boc-donut-num { font-size: 1.4rem; font-weight: 900; color: #fff; }
+    .boc-donut-num { font-size: 1.4rem; font-weight: 900; color:var(--boc-text); }
     .boc-donut-lbl { font-size: 0.65rem; color: var(--boc-text-muted); text-transform: uppercase; }
 
     .boc-legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.75rem; font-size: 0.72rem; color: var(--boc-text-soft); }
@@ -346,7 +346,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     /* TOP ROUTES PROGRESS */
     .boc-route-row { margin-bottom: 0.75rem; }
     .boc-route-top { display: flex; justify-content: space-between; font-size: 0.78rem; margin-bottom: 4px; }
-    .boc-route-name { font-weight: 700; color: #fff; }
+    .boc-route-name { font-weight: 700; color:var(--boc-text); }
     .boc-route-tickets { color: var(--boc-text-muted); font-size: 0.72rem; }
 
     /* ════════════════════════════════════════════════════════════════════
@@ -366,7 +366,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       display: flex; flex-direction: column; align-items: center; gap: 0.4rem; color: var(--boc-text-soft);
       font-size: 0.7rem; font-weight: 700; text-decoration: none;
     }
-    .boc-action-btn:hover { background: rgba(255,255,255,0.06); color: #fff; border-color: rgba(255,255,255,0.15); transform: translateY(-2px); }
+    .boc-action-btn:hover { background: rgba(255,255,255,0.06); color:var(--boc-text); border-color: rgba(255,255,255,0.15); transform: translateY(-2px); }
     .boc-action-icon { font-size: 1.2rem; color: var(--boc-primary); }
 
     .boc-select-small {
@@ -718,6 +718,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     html[data-theme="light"] .boc-dropzone:hover { border-color: var(--boc-primary); background: rgba(230,57,70,0.02); }
     html[data-theme="light"] .boc-listing-preview-card { border-color: #e2e8f0; }
   </style>
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/console-skin.css?v=<?= uthenga_asset_version('assets/css/console-skin.css') ?>">
 </head>
 <body data-base-url="<?= e(BASE_URL) ?>" data-csrf="<?= e($csrfToken) ?>" data-active-tab="<?= e($activeTab) ?>">
 
@@ -862,7 +863,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <div class="boc-user-pill">
         <div class="boc-avatar" style="display:flex;align-items:center;justify-content:center;background:var(--boc-bg);font-weight:800;"><?= e(mb_substr((string) ($vendor['name'] ?? 'U'), 0, 1)) ?></div>
         <div>
-          <div style="font-size:0.78rem;font-weight:800;color:#fff;"><?= e((string) ($vendor['name'] ?? 'Operator')) ?></div>
+          <div style="font-size:0.78rem;font-weight:800;color:var(--boc-text);"><?= e((string) ($vendor['name'] ?? 'Operator')) ?></div>
           <div style="font-size:0.65rem;color:var(--boc-text-muted);">Transport Company</div>
         </div>
       </div>
@@ -892,7 +893,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
           </div>
           <button class="boc-btn-primary" type="button" onclick="BusOps.openDepartureModal()">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-            <span>+ Schedule Trip</span>
+            <span>Schedule trip</span>
           </button>
         </div>
       </div>
@@ -1030,7 +1031,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
           <h2 class="boc-card-title">Trips &amp; Departures Workspace</h2>
           <div style="font-size:0.78rem;color:var(--boc-text-muted);margin-top:2px;">Central operational record tying route, bus, driver, seat inventory, manifest and boarding together.</div>
         </div>
-        <button class="boc-btn-primary" type="button" onclick="BusOps.openDepartureModal()">+ Schedule Trip</button>
+        <button class="boc-btn-primary" type="button" onclick="BusOps.openDepartureModal()">Schedule trip</button>
       </div>
 
       <div class="boc-kpi-grid" style="margin-bottom:1.25rem;">
@@ -2166,7 +2167,7 @@ var BusOps = (function () {
         var total = dep.seat_classes.reduce(function (s, c) { return s + c.total_seats; }, 0);
         var pct = total ? Math.round((sold / total) * 100) : 0;
         var crew = dep.vehicle ? esc(dep.vehicle.reg_number) + (dep.driver ? ' · ' + esc(dep.driver.name) : '') : '';
-        return '<div class="boc-ops-item" data-departure-id="' + esc(dep.departure_id) + '"><div class="boc-ops-top"><div style="display:flex;align-items:center;gap:0.5rem;"><span style="font-weight:900;">' + fmtDate(dep.departure_at).split(', ')[1] + '</span><span class="boc-tag ' + (dep.status === 'boarding' ? 'tag-boarding' : 'tag-scheduled') + '">' + esc(dep.status.toUpperCase()) + '</span></div></div><div class="boc-ops-route">' + esc(dep.origin) + ' → ' + esc(dep.destination) + '</div><div class="boc-ops-bar-wrap"><div style="font-weight:700;color:#fff;">' + sold + ' / ' + total + '</div><div class="boc-progress"><div class="boc-progress-fill" style="width:' + pct + '%;"></div></div></div>' + (crew ? '<div style="font-size:0.68rem;color:var(--boc-text-muted);margin-top:0.3rem;">' + crew + '</div>' : '') + '</div>';
+        return '<div class="boc-ops-item" data-departure-id="' + esc(dep.departure_id) + '"><div class="boc-ops-top"><div style="display:flex;align-items:center;gap:0.5rem;"><span style="font-weight:900;">' + fmtDate(dep.departure_at).split(', ')[1] + '</span><span class="boc-tag ' + (dep.status === 'boarding' ? 'tag-boarding' : 'tag-scheduled') + '">' + esc(dep.status.toUpperCase()) + '</span></div></div><div class="boc-ops-route">' + esc(dep.origin) + ' → ' + esc(dep.destination) + '</div><div class="boc-ops-bar-wrap"><div style="font-weight:700;color:var(--boc-text);">' + sold + ' / ' + total + '</div><div class="boc-progress"><div class="boc-progress-fill" style="width:' + pct + '%;"></div></div></div>' + (crew ? '<div style="font-size:0.68rem;color:var(--boc-text-muted);margin-top:0.3rem;">' + crew + '</div>' : '') + '</div>';
       }).join('') : '<div style="color:var(--boc-text-muted);font-size:0.82rem;">No departures scheduled for today.</div>';
 
       var scanWrap = document.getElementById('boc-recent-scans-body');
@@ -2190,7 +2191,7 @@ var BusOps = (function () {
     grid.innerHTML = state.routes.map(function (r) {
       var chips = r.seat_classes.map(function (c) { return '<span style="display:inline-block;border:1px solid var(--boc-border);border-radius:8px;padding:0.2rem 0.5rem;font-size:0.66rem;font-weight:700;color:var(--boc-text-soft);margin:0.15rem 0.25rem 0 0;">' + esc(c.class_name) + ' · ' + money(c.price) + ' · ' + c.remaining_seats + '/' + c.total_seats + '</span>'; }).join('');
       return '<div class="boc-kpi-card" style="flex-direction:column;align-items:stretch;gap:0.5rem;">' +
-        '<div style="font-weight:800;color:#fff;">' + esc(r.title) + '</div>' +
+        '<div style="font-weight:800;color:var(--boc-text);">' + esc(r.title) + '</div>' +
         '<div style="font-size:0.76rem;color:var(--boc-text-soft);">' + esc(r.origin) + ' → ' + esc(r.destination) + '</div>' +
         '<div>' + chips + '</div>' +
         '<div style="display:flex;gap:0.5rem;margin-top:0.4rem;">' +
@@ -2587,7 +2588,7 @@ var BusOps = (function () {
 
         financeState.accounts = accounts.items;
         document.getElementById('rev-accounts-list').innerHTML = accounts.items.length ? accounts.items.map(function (a) {
-          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0;border-bottom:1px solid var(--boc-border);"><div><strong style="color:#fff;">' + esc(a.account_name) + '</strong><div style="font-size:0.7rem;color:var(--boc-text-muted);">' + esc(a.method) + ' · ' + esc(a.account_number_masked) + (a.provider ? ' · ' + esc(a.provider) : '') + (a.is_verified ? ' · Matched to PayChangu registry' : '') + '</div></div>' + (a.is_default ? '<span class="boc-tag tag-boarding">DEFAULT</span>' : '') + '</div>';
+          return '<div style="display:flex;justify-content:space-between;align-items:center;padding:0.5rem 0;border-bottom:1px solid var(--boc-border);"><div><strong style="color:var(--boc-text);">' + esc(a.account_name) + '</strong><div style="font-size:0.7rem;color:var(--boc-text-muted);">' + esc(a.method) + ' · ' + esc(a.account_number_masked) + (a.provider ? ' · ' + esc(a.provider) : '') + (a.is_verified ? ' · Matched to PayChangu registry' : '') + '</div></div>' + (a.is_default ? '<span class="boc-tag tag-boarding">DEFAULT</span>' : '') + '</div>';
         }).join('') : '<div style="color:var(--boc-text-muted);font-size:0.8rem;">No payout accounts yet.</div>';
         var withdrawSelect = document.getElementById('rev-withdraw-account');
         withdrawSelect.innerHTML = accounts.items.length ? accounts.items.map(function (a) { return '<option value="' + esc(a.id) + '">' + esc(a.account_name) + ' (' + esc(a.account_number_masked) + ')</option>'; }).join('') : '<option value="">Add a payout account first</option>';
@@ -2698,7 +2699,7 @@ var BusOps = (function () {
         var issueBadge = v.open_issue_count > 0 ? '<span class="boc-tag tag-low">' + v.open_issue_count + ' open issue' + (v.open_issue_count === 1 ? '' : 's') + '</span>' : '';
         var nextDep = v.next_departure ? '<div style="font-size:0.7rem;color:var(--boc-text-soft);">Next: ' + esc(v.next_departure.title) + ' · ' + fmtDate(v.next_departure.departure_at) + '</div>' : '<div style="font-size:0.7rem;color:var(--boc-text-muted);">No upcoming departure</div>';
         return '<div class="boc-kpi-card" style="flex-direction:column;align-items:stretch;gap:0.5rem;">' +
-          '<div style="display:flex;justify-content:space-between;align-items:start;"><div><div style="font-weight:800;color:#fff;">' + esc(v.reg_number) + '</div><div style="font-size:0.76rem;color:var(--boc-text-soft);">' + esc(v.make_model) + ' · ' + v.capacity + ' seats</div></div><span class="boc-tag ' + (v.status === 'active' ? 'tag-boarding' : v.status === 'maintenance' ? 'tag-scheduled' : 'tag-low') + '">' + esc(v.status.toUpperCase()) + '</span></div>' +
+          '<div style="display:flex;justify-content:space-between;align-items:start;"><div><div style="font-weight:800;color:var(--boc-text);">' + esc(v.reg_number) + '</div><div style="font-size:0.76rem;color:var(--boc-text-soft);">' + esc(v.make_model) + ' · ' + v.capacity + ' seats</div></div><span class="boc-tag ' + (v.status === 'active' ? 'tag-boarding' : v.status === 'maintenance' ? 'tag-scheduled' : 'tag-low') + '">' + esc(v.status.toUpperCase()) + '</span></div>' +
           '<div>' + docBadge + ' ' + issueBadge + '</div>' + nextDep +
           '<button class="boc-btn-solid" style="justify-content:center;" type="button" data-open-vehicle="' + esc(v.id) + '">Manage</button>' +
           '</div>';
@@ -2746,7 +2747,7 @@ var BusOps = (function () {
     var v = fleetState.vehicles.find(function (x) { return x.id === vehicleId; });
     document.getElementById('veh-detail-title').textContent = v ? v.reg_number + ' — ' + v.make_model : 'Vehicle';
     document.getElementById('veh-status-select').value = v ? v.status : 'active';
-    document.getElementById('veh-overview-summary').innerHTML = v ? ('<div><strong style="color:#fff;">' + esc(v.reg_number) + '</strong> · ' + esc(v.make_model) + ' · ' + v.capacity + ' seats</div><div style="margin-top:0.3rem;">' + (v.next_departure ? 'Next departure: ' + esc(v.next_departure.title) + ' · ' + fmtDate(v.next_departure.departure_at) : 'No upcoming departure') + '</div>') : '';
+    document.getElementById('veh-overview-summary').innerHTML = v ? ('<div><strong style="color:var(--boc-text);">' + esc(v.reg_number) + '</strong> · ' + esc(v.make_model) + ' · ' + v.capacity + ' seats</div><div style="margin-top:0.3rem;">' + (v.next_departure ? 'Next departure: ' + esc(v.next_departure.title) + ' · ' + fmtDate(v.next_departure.departure_at) : 'No upcoming departure') + '</div>') : '';
     switchVehTab('overview');
     document.getElementById('boc-vehicle-detail-modal').style.display = 'flex';
   }
@@ -3222,10 +3223,10 @@ var BusOps = (function () {
         '<br><small style="color:var(--boc-text-muted);">' + (dep.driver ? esc(dep.driver.name) : 'No driver') + '</small>';
 
       return '<tr data-departure-id="' + esc(dep.departure_id) + '">' +
-        '<td><strong style="color:#fff;">' + fmtDate(dep.departure_at) + '</strong></td>' +
-        '<td><div style="font-weight:700;color:#fff;">' + esc(dep.title) + '</div><small style="color:var(--boc-text-muted);">' + esc(dep.origin) + ' → ' + esc(dep.destination) + '</small></td>' +
+        '<td><strong style="color:var(--boc-text);">' + fmtDate(dep.departure_at) + '</strong></td>' +
+        '<td><div style="font-weight:700;color:var(--boc-text);">' + esc(dep.title) + '</div><small style="color:var(--boc-text-muted);">' + esc(dep.origin) + ' → ' + esc(dep.destination) + '</small></td>' +
         '<td>' + assignment + '</td>' +
-        '<td><div style="font-weight:700;color:#fff;">' + sold + ' / ' + total + ' (' + pct + '%)</div><div class="boc-progress" style="margin-top:4px;"><div class="boc-progress-fill" style="width:' + pct + '%;"></div></div></td>' +
+        '<td><div style="font-weight:700;color:var(--boc-text);">' + sold + ' / ' + total + ' (' + pct + '%)</div><div class="boc-progress" style="margin-top:4px;"><div class="boc-progress-fill" style="width:' + pct + '%;"></div></div></td>' +
         '<td><span class="boc-tag ' + statusCls + '">' + esc((dep.status || 'Scheduled').toUpperCase()) + '</span></td>' +
         '<td>' +
         '<button class="boc-btn-solid" style="padding:0.25rem 0.6rem;font-size:0.72rem;margin-right:0.3rem;" type="button" data-dep-assign="' + esc(dep.departure_id) + '">Assign</button>' +
@@ -3528,16 +3529,16 @@ var BusOps = (function () {
   // ── Theme Switching Engine ──
   function applyBusTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('uthenga_bus_theme', theme);
-    document.cookie = 'uthenga_theme=' + theme + '; path=/; max-age=31536000';
+    localStorage.setItem('uthenga-theme', theme); document.cookie = 'uthenga-theme=' + theme + '; path=/; max-age=31536000; SameSite=Lax';
+    document.cookie = 'uthenga-theme=' + theme + '; path=/; max-age=31536000';
     var icon = document.getElementById('boc-theme-icon');
     var text = document.getElementById('boc-theme-text');
     if (theme === 'light') {
       if (icon) icon.innerHTML = '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
-      if (text) text.textContent = 'Light Mode';
+      if (text) text.textContent = 'Dark mode';
     } else {
       if (icon) icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
-      if (text) text.textContent = 'Dark Mode';
+      if (text) text.textContent = 'Light mode';
     }
   }
 
@@ -3552,7 +3553,7 @@ var BusOps = (function () {
 
   // Load saved theme on boot
   (function() {
-    var saved = localStorage.getItem('uthenga_bus_theme') || 'dark';
+    var saved = localStorage.getItem('uthenga-theme') || document.documentElement.dataset.theme || 'light';
     applyBusTheme(saved);
   })();
 

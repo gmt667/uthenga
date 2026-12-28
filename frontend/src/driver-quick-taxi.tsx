@@ -532,7 +532,6 @@ function DashboardWorkspace({ boot, dashboard, busy, act, scheduleAct, onOpenCom
           <p>{active_trip ? 'You have an active trip in progress.' : is_online ? "You're on shift and ready to open a departure." : 'You are off shift. Start your shift when you\'re ready to drive.'} <span className={`dqx-status-pill ${is_online ? 'is-online' : ''}`}>{is_online ? 'On Shift' : 'Off Shift'}</span></p>
         </div>
         <div className="dqx-dash-topbar__meta">
-          <span className="dqx-meta-chip">🌤 26°C</span>
           <span className="dqx-meta-chip"><MapPin />Lilongwe, Malawi</span>
           <button className="dqx-bell-btn" onClick={() => onNavigate('messages')}><Bell />{unreadMessages > 0 && <em>{unreadMessages}</em>}</button>
         </div>

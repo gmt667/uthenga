@@ -1,207 +1,24 @@
-/**
- * Uthenga Payment Experience — Design System & Component Library
- * Sleek, authoritative, provider-agnostic payment modal interface.
- */
-
-.uth-pay-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(9, 13, 22, 0.82);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  z-index: 10000;
-  display: none;
-  place-items: center;
-  padding: 1.5rem;
-}
-
-.uth-pay-overlay.active {
-  display: grid;
-}
-
-.uth-pay-modal {
-  width: 100%;
-  max-width: 480px;
-  background: #131927;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
-  color: #f8fafc;
-  font-family: 'Inter', system-ui, sans-serif;
-  overflow: hidden;
-  position: relative;
-  animation: uthPaySlideUp 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes uthPaySlideUp {
-  from { opacity: 0; transform: translateY(20px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.uth-pay-header {
-  padding: 1.25rem 1.5rem;
-  background: #1c2436;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.uth-pay-brand {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-weight: 800;
-  font-size: 1rem;
-  color: #f8fafc;
-}
-
-.uth-pay-brand svg {
-  color: #e63946;
-}
-
-.uth-pay-close {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #94a3b8;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 0.9rem;
-  transition: all 0.2s ease;
-}
-
-.uth-pay-close:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-}
-
-.uth-pay-body {
-  padding: 1.5rem;;
-}
-
-.uth-pay-summary {
-  background: #090d16;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  padding: 1rem 1.25rem;
-  margin-bottom: 1.25rem;
-}
-
-.uth-pay-title {
-  font-size: 1rem;
-  font-weight: 700;
-  margin: 0 0 0.25rem;
-}
-
-.uth-pay-subtitle {
-  font-size: 0.78rem;
-  color: #94a3b8;
-  margin: 0 0 1rem;
-}
-
-.uth-pay-row {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.82rem;
-  margin-bottom: 0.4rem;
-  color: #cbd5e1;
-}
-
-.uth-pay-total {
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  padding-top: 0.6rem;
-  margin-top: 0.6rem;
-  font-weight: 800;
-  font-size: 1.15rem;
-  color: #fff;
-}
-
-.uth-pay-methods {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  margin-bottom: 1.25rem;
-}
-
-.uth-pay-method-card {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  padding: 1rem;
-  background: #1c2436;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
-
-.uth-pay-method-card:hover {
-  border-color: #e63946;
-  background: rgba(230, 57, 70, 0.08);
-}
-
-.uth-pay-method-card.selected {
-  border-color: #e63946;
-  background: rgba(230, 57, 70, 0.15);
-  box-shadow: 0 0 15px rgba(230, 57, 70, 0.2);
-}
-
-.uth-pay-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  flex-shrink: 0;
-}
-
-.uth-pay-btn-primary {
-  width: 100%;
-  height: 46px;
-  background: #e63946;
-  color: #fff;
-  border: none;
-  border-radius: 10px;
-  font-weight: 700;
-  font-size: 0.9rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  transition: background 0.2s ease;
-}
-
-.uth-pay-btn-primary:hover {
-  background: #d62839;
-}
-
-.uth-pay-bank-box {
-  background: #090d16;
-  border: 1px dashed rgba(255, 255, 255, 0.15);
-  border-radius: 12px;
-  padding: 1rem;
-  margin: 1rem 0;
-  text-align: center;
-}
-
-.uth-pay-spinner {
-  width: 36px;
-  height: 36px;
-  border: 3px solid rgba(230, 57, 70, 0.2);
-  border-top-color: #e63946;
-  border-radius: 50%;
-  animation: uthPaySpin 1s linear infinite;
-  margin: 1rem auto;
-}
-
-@keyframes uthPaySpin {
-  to { transform: rotate(360deg); }
-}
+/* Checkout dialog. Colours come from site.css, with fallbacks for pages without it. */
+.uth-pay-overlay { position: fixed; inset: 0; z-index: 10000; display: none; place-items: center; padding: 1rem; overflow-y: auto; background: rgba(6, 40, 61, .6); }
+.uth-pay-overlay.active { display: grid; }
+.uth-pay-modal { position: relative; width: min(440px, 100%); padding: 1.9rem 1.75rem; border-radius: 14px; background: var(--clr-surface, #fff); color: var(--clr-text, #06283d); font-family: var(--font-main, system-ui, sans-serif); }
+.uth-pay-modal [hidden] { display: none; }
+.uth-pay-modal h2 { margin: 0 2.5rem .3rem 0; font: 700 1.5rem/1.2 var(--font-display, inherit); }
+.uth-pay-modal p { margin: 0 0 1rem; color: var(--clr-text-soft, #2c4c60); }
+.uth-pay-modal .uth-pay-amount { font: 750 2.5rem/1.1 var(--font-display, inherit); letter-spacing: -.035em; color: var(--clr-text, #06283d); }
+.uth-pay-close { position: absolute; top: 1rem; right: 1rem; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 8px; background: none; color: inherit; cursor: pointer; }
+.uth-pay-close:hover { background: var(--clr-surface2, #f1f7fc); }
+.uth-pay-methods { display: grid; gap: .5rem; margin: 0 0 1.25rem; padding: 0; border: 0; } .uth-pay-methods legend { padding: 0 0 .5rem; font-weight: 600; }
+.uth-pay-method-card { display: flex; justify-content: space-between; align-items: center; min-height: 54px; padding: 0 1rem; border: 1px solid var(--clr-border2, #b9cfdf); border-radius: 8px; background: none; color: inherit; font: 600 1.05rem var(--font-main, inherit); cursor: pointer; }
+.uth-pay-method-card::after { content: ''; width: 20px; height: 20px; border: 2px solid var(--clr-border2, #b9cfdf); border-radius: 50%; }
+.uth-pay-method-card.selected { border-color: var(--ut-lake, #0a66a8); box-shadow: inset 0 0 0 1px var(--ut-lake, #0a66a8); } .uth-pay-method-card.selected::after { border: 6px solid var(--ut-lake, #0a66a8); }
+.uth-pay-modal .btn { width: 100%; min-height: 50px; justify-content: center; font: 650 1.05rem var(--font-main, inherit); }
+.uth-pay-alt { display: block; width: 100%; margin-top: .6rem; padding: .7rem; border: 0; background: none; color: var(--clr-accent, #d5101f); font: 600 1rem var(--font-main, inherit); cursor: pointer; } .uth-pay-alt:hover { text-decoration: underline; }
+.uth-pay-hint { min-height: 1.5em; font-size: .95rem; } .uth-pay-hint.is-good { color: #0b5c33; } .uth-pay-hint.is-bad { color: var(--clr-accent, #a90b18); } html[data-theme="dark"] .uth-pay-hint.is-good { color: #9be3bd; }
+.uth-pay-modal .form-control { width: 100%; margin: .4rem 0 .5rem; }
+.uth-pay-facts { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1.25rem; margin: 0 0 1rem; } .uth-pay-facts dt { color: var(--clr-text-muted, #51697a); } .uth-pay-facts dd { margin: 0; font-weight: 650; overflow-wrap: anywhere; }
+.uth-pay-qr { max-width: 260px; margin: 0 auto 1rem; padding: 14px; background: #fff; border: 1px solid var(--clr-border, #dce8f1); border-radius: 10px; } .uth-pay-qr svg { display: block; width: 100%; height: auto; }
+.uth-pay-spinner { width: 44px; height: 44px; margin-bottom: 1rem; border: 4px solid var(--clr-border, #dce8f1); border-top-color: var(--ut-lake, #0a66a8); border-radius: 50%; animation: uth-pay-spin 1s linear infinite; }
+@keyframes uth-pay-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .uth-pay-spinner { animation-duration: 4s !important; } }
+@media (max-width: 700px) { .uth-pay-wide { display: none; } }

@@ -64,7 +64,7 @@ if ($hasRideSharingTables) {
 
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem;">
   <div style="margin-bottom: 2rem;">
-    <a href="index.php" class="text-muted" style="text-decoration: none;">➔ Back to Ride Sharing</a>
+    <a href="index.php" class="text-muted" style="text-decoration: none;">All rides</a>
     <h1 class="page-title" style="margin-top: 0.5rem;">My Booked Seats</h1>
     <p class="text-muted">Manage your ride sharing reservations.</p>
   </div>

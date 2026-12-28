@@ -26,13 +26,13 @@ describe('Enterprise accommodation cutover contract', () => {
     expect(main).not.toContain("import './accommodation-os.css'");
   });
 
-  it('routes every first-party accommodation entry to the React workspace', () => {
+  it('never sends a business to a retired accommodation page', () => {
     for (const source of [vendorPortal, dashboardShell, serviceDashboard]) {
-      expect(source).toContain('ai.php#/accommodation');
       expect(source).not.toContain('vendor/accommodation-os.php');
     }
+    expect(dashboardShell).toContain('vendor/accommodation-control-center.php');
     expect(retiredPage).toContain("requireApprovedVendor();");
-    expect(retiredPage).toContain("ai.php#/accommodation");
+    expect(retiredPage).toContain("vendor/accommodation-control-center.php");
     expect(retiredPage).not.toContain('demo_hotel_vendor');
   });
 

@@ -1,265 +1,158 @@
 <?php
 /**
- * Uthenga - Shared dashboard chrome for customer and vendor portals.
+ * The two signed-in workspaces.
+ *
+ * Customers stay on the public website: same header, plus one row of tabs.
+ * Vendors get a separate console with a side menu and tables. The two are kept
+ * different on purpose; each one is laid out for what that person came to do.
  */
-require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../db.php';
-require_once __DIR__ . '/auth_check.php';
+require_once __DIR__ . '/restoration_helpers.php';
 
-if (!function_exists('dashboard_role_label')) {
-    function dashboard_role_label(string $role): string {
-        switch ($role) {
-            case ROLE_CUSTOMER:
-                return 'Customer Dashboard';
-            case ROLE_VENDOR:
-            case ROLE_EVENT_ORG:
-            case ROLE_HOTEL_MGR:
-            case ROLE_TOUR_OP:
-            case ROLE_TRANSPORT:
-                return 'Vendor Dashboard';
-            case ROLE_SUPER_ADMIN:
-                return 'Super Admin Dashboard';
-            default:
-                return 'Admin Dashboard';
-        }
-    }
+function dashboard_icon_svg(string $icon): string
+{
+    $paths = [
+        'home' => 'M4 11 12 4l8 7v9h-5v-6H9v6H4z', 'calendar' => 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4',
+        'ticket' => 'M3 7h18v4a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zM14 7v11', 'wallet' => 'M3 6h15v3h3v10H3zM15 14h3',
+        'heart' => 'M12 20 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6z', 'settings' => 'M4 7h10M18 7h2M4 17h2M10 17h10M14 4v6M6 14v6',
+        'list' => 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01', 'chart' => 'M4 20h16M7 16v-5M12 16V6M17 16v-8',
+        'users' => 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3.5 6',
+        'vehicle' => 'M4 16V6h16v10zM4 11h16M7 16v3M17 16v3M7.5 13.5h.01M16.5 13.5h.01', 'store' => 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6',
+        'shield' => 'M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z', 'user' => 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'star' => 'm12 4 2.5 5 5.5.8-4 3.900 1 5.500-5-2.700-5 2.700 1-5.500-4-3.900 5.500-.8z',
+        'qr' => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2',
+        'bed' => 'M3 18V6M3 14h18v4M21 14v-1a3 3 0 0 0-3-3h-7v4M7 11h.01', 'map' => 'M9 5 3 7v12l6-2 6 2 6-2V5l-6 2zM9 5v12M15 7v12',
+    ];
+    return '<svg class="dash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' . ($paths[$icon] ?? $paths['home']) . '"/></svg>';
 }
 
-if (!function_exists('dashboard_sidebar_items')) {
-    function dashboard_sidebar_items(string $role): array {
-        $isCustomer = $role === ROLE_CUSTOMER;
-        $isVendor   = in_array($role, VENDOR_ROLES, true);
-
-        if ($isCustomer) {
-            return [
-                ['label' => 'Overview',        'href' => 'dashboard.php',                'icon' => 'home'],
-                ['label' => 'Shop',            'href' => 'shop.php',                     'icon' => 'store'],
-                ['label' => 'My Orders',       'href' => 'shop-orders.php',              'icon' => 'list'],
-                ['label' => 'My Bookings',     'href' => 'dashboard.php?tab=bookings',   'icon' => 'calendar'],
-                ['label' => 'My Tickets',      'href' => 'dashboard.php?tab=tickets',    'icon' => 'ticket'],
-                ['label' => 'Favorites',       'href' => 'dashboard.php?tab=favorites',  'icon' => 'heart'],
-                ['label' => 'Payments',        'href' => 'dashboard.php?tab=payments',   'icon' => 'wallet'],
-                ['label' => 'Payment Methods', 'href' => 'payment-methods.php',          'icon' => 'wallet'],
-                ['label' => 'Recently Viewed', 'href' => 'dashboard.php?tab=viewed',     'icon' => 'list'],
-                ['label' => 'Loyalty',         'href' => 'dashboard.php?tab=loyalty',    'icon' => 'chart'],
-                ['label' => 'Profile',         'href' => 'profile.php',                  'icon' => 'user'],
-            ];
-        }
-
-        if ($isVendor) {
-            return [
-                ['label' => 'Overview', 'href' => 'vendor/dashboard.php', 'icon' => 'home'],
-                ['label' => 'Listings', 'href' => 'vendor/dashboard.php?tab=listings', 'icon' => 'list'],
-                ['label' => 'Bookings', 'href' => 'vendor/dashboard.php?tab=bookings', 'icon' => 'calendar'],
-                ['label' => 'Revenue', 'href' => 'vendor/dashboard.php?tab=revenue', 'icon' => 'wallet'],
-                ['label' => 'Analytics', 'href' => 'vendor/dashboard.php?tab=analytics', 'icon' => 'chart'],
-                ['label' => 'Withdrawals', 'href' => 'vendor/finance/withdrawals.php', 'icon' => 'wallet'],
-                ['label' => 'Settings', 'href' => 'profile.php', 'icon' => 'settings'],
-            ];
-        }
-
-        return [];
+/** Which services this vendor runs, from their account, profiles and listings. */
+function dashboard_vendor_services(string $vendorId, string $role): array
+{
+    $all = [
+        'event' => ['Events and tickets', 'calendar', 'vendor/events-control-center.php'],
+        'accommodation' => ['Rooms and stays', 'bed', 'vendor/accommodation-control-center.php'],
+        'tour' => ['Tours', 'map', 'vendor/tours-control-center.php'],
+        'bus' => ['Buses', 'vehicle', 'vendor/bus-control-center.php'],
+        'transport' => ['Taxi driving', 'vehicle', 'ai.php#/driver'],
+    ];
+    $active = match ($role) {
+        ROLE_EVENT_ORG => ['event'], ROLE_HOTEL_MGR => ['accommodation'], ROLE_TOUR_OP => ['tour'], ROLE_TRANSPORT => ['bus', 'transport'], default => [],
+    };
+    foreach (dbQuery('SELECT DISTINCT listing_type FROM listings WHERE vendor_id = ?', [$vendorId]) as $row) $active[] = $row['listing_type'] === 'transport' ? 'bus' : $row['listing_type'];
+    if (uthenga_table_exists('tie_vendor_service_profiles')) {
+        foreach (dbQuery('SELECT DISTINCT profile_type FROM tie_vendor_service_profiles WHERE vendor_id = ?', [$vendorId]) as $row) $active[] = $row['profile_type'];
     }
+    $mine = array_intersect_key($all, array_flip($active));
+    return ['mine' => $mine, 'other' => array_diff_key($all, $mine)];
 }
 
-if (!function_exists('dashboard_service_dashboard_items')) {
-    /** Specialized operating consoles for vendors. */
-    function dashboard_service_dashboard_items(string $role, string $vendorId): array {
-        if (!in_array($role, VENDOR_ROLES, true)) {
-            return [];
-        }
+/** The kind of business this console is laid out for. Owners of several can switch. */
+function dashboard_vendor_kind(string $vendorId, string $role): string
+{
+    $kinds = array_values(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys(dashboard_vendor_services($vendorId, $role)['mine'])))) ?: ['event'];
+    $asked = (string) ($_GET['as'] ?? $_SESSION['vendor_kind'] ?? '');
+    $home = [ROLE_EVENT_ORG => 'event', ROLE_HOTEL_MGR => 'accommodation', ROLE_TOUR_OP => 'tour', ROLE_TRANSPORT => 'transport'][$role] ?? $kinds[0];
+    return $_SESSION['vendor_kind'] = in_array($asked, $kinds, true) ? $asked : $home;
+}
 
-        $profiles = [];
+function dashboard_customer_tabs(): array
+{
+return ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders', 'profile.php' => 'Account'];
+}
+
+/** @param array{title?:string,active?:string,actions?:string} $options */
+function renderDashboardChromeStart(array $options = []): void
+{
+    $role = (string) ($_SESSION['user_role'] ?? '');
+    $title = (string) ($options['title'] ?? 'Dashboard');
+    $active = (string) ($options['active'] ?? '');
+    if (!in_array($role, VENDOR_ROLES, true)) {
         global $pdo;
-        if ($pdo instanceof PDO && uthenga_table_exists('tie_vendor_service_profiles')) {
-            $profiles = dbQuery("SELECT profile_type, profile_name, status, is_active FROM tie_vendor_service_profiles WHERE vendor_id=? ORDER BY is_active DESC, updated_at DESC", [$vendorId]);
+        $pageTitle = $title;
+        $activeNav = 'dashboard';
+        $pageStyles = ['assets/css/workspace.css'];
+        $pageScripts = array_merge((array) ($options['scripts'] ?? []), ['assets/js/workspace.js']);
+        require __DIR__ . '/header.php';
+        echo '<nav class="cx-tabs" aria-label="Your account"><div class="ut-wrap">';
+        foreach (dashboard_customer_tabs() as $href => $label) {
+            echo '<a href="' . BASE_URL . e($href) . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . e($label) . '</a>';
         }
-        $byType = [];
-        foreach ($profiles as $p) {
-            if (!isset($byType[$p['profile_type']])) {
-                $byType[$p['profile_type']] = $p;
-            }
-        }
-
-        $catalogue = [
-            'accommodation' => ['Accommodation OS', 'store', 'ai.php#/accommodation', 'Property, rooms & rate management'],
-            'event'         => ['Event Control Center', 'calendar', 'vendor/events-control-center.php', 'Event operations & ticketing'],
-            'tour'          => ['Tours Control Center', 'chart', 'vendor/tours-control-center.php', 'Tour lifecycle & itineraries'],
-            'transport'     => ['Driver Operations', 'vehicle', 'ai.php#/driver', 'Vehicle fleet & transport dispatch'],
-            'bus'           => ['Bus Operations', 'ticket', 'vendor/bus-control-center.php', 'Scheduled routes, ticket sales & boarding'],
-        ];
-
-        $items = [];
-        foreach ($catalogue as $type => [$label, $icon, $targetUrl, $defaultMeta]) {
-            $profile = $byType[$type] ?? null;
-            $meta = $profile ? ($profile['profile_name'] . ' (' . (!empty($profile['is_active']) ? 'Active' : 'Draft') . ')') : $defaultMeta;
-            $items[] = [
-                'label' => $label,
-                'meta'  => $meta,
-                'href'  => $targetUrl,
-                'icon'  => $icon
-            ];
-        }
-
-        return $items;
+        echo '</div></nav>';
+        return;
     }
-}
 
-if (!function_exists('dashboard_icon_svg')) {
-    function dashboard_icon_svg(string $icon): string {
-        $paths = [
-            'home' => '<path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z" fill="currentColor"/>',
-            'calendar' => '<path d="M7 2v2H5a2 2 0 0 0-2 2v2h18V6a2 2 0 0 0-2-2h-2V2h-2v2H9V2zM3 12v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8z" fill="currentColor"/>',
-            'ticket' => '<path d="M3 7a2 2 0 0 1 2-2h14v3a2 2 0 1 0 0 4v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-3a2 2 0 1 0 0-4z" fill="currentColor"/>',
-            'wallet' => '<path d="M4 6a3 3 0 0 1 3-3h12v3H7a1 1 0 0 0 0 2h13v10H7a3 3 0 0 1-3-3zm14 6a1 1 0 1 0 0 2 1 1 0 0 0 0-2z" fill="currentColor"/>',
-            'heart' => '<path d="M12 21s-7.5-4.5-9.5-9A5.7 5.7 0 0 1 12 5.5 5.7 5.7 0 0 1 21.5 12c-2 4.5-9.5 9-9.5 9z" fill="currentColor"/>',
-            'settings' => '<path d="M19.4 13.5a7.8 7.8 0 0 0 .1-1.5 7.8 7.8 0 0 0-.1-1.5l2-1.5-2-3.5-2.4 1a7.7 7.7 0 0 0-2.6-1.5l-.4-2.6H9l-.4 2.6a7.7 7.7 0 0 0-2.6 1.5l-2.4-1-2 3.5 2 1.5a7.8 7.8 0 0 0-.1 1.5 7.8 7.8 0 0 0 .1 1.5l-2 1.5 2 3.5 2.4-1a7.7 7.7 0 0 0 2.6 1.5l.4 2.6h4.8l.4-2.6a7.7 7.7 0 0 0 2.6-1.5l2.4 1 2-3.5zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z" fill="currentColor"/>',
-            'list' => '<path d="M5 6h14v2H5zm0 5h14v2H5zm0 5h14v2H5z" fill="currentColor"/>',
-            'chart' => '<path d="M5 19V9h3v10H5zm5 0V5h3v14h-3zm5 0v-7h3v7h-3z" fill="currentColor"/>',
-            'users' => '<path d="M9 11a4 4 0 1 1 0-8 4 4 0 0 1 0 8zm8 1a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM3 21v-2a5 5 0 0 1 5-5h1a7 7 0 0 0 7 0h1a5 5 0 0 1 5 5v2z" fill="currentColor"/>',
-            'vehicle' => '<path d="M5 10 6.5 5h11L19 10v8h-2v2h-2v-2H9v2H7v-2H5zm3-3-.7 3h9.4L16 7zM8 15a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zm8 0a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z" fill="currentColor"/>',
-            'store' => '<path d="M3 7h18l-1 4H4L3 7zm2 6h14v7H5z" fill="currentColor"/>',
-            'shield' => '<path d="M12 2 4 5v6c0 5 3.5 8.8 8 11 4.5-2.2 8-6 8-11V5z" fill="currentColor"/>',
-            'user' => '<path d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-4 0-7 2-7 5v1h14v-1c0-3-3-5-7-5z" fill="currentColor"/>',
-        ];
-
-        return '<svg class="dash-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">' . ($paths[$icon] ?? $paths['home']) . '</svg>';
-    }
-}
-
-if (!function_exists('renderDashboardChromeStart')) {
-    function renderDashboardChromeStart(array $options = []): void {
-        global $pdo;
-        $role = $options['role'] ?? currentRole();
-        $title = $options['title'] ?? dashboard_role_label($role);
-        $active = $options['active'] ?? '';
-        $searchEnabled = $options['search'] ?? true;
-        $userName = trim($_SESSION['user_name'] ?? 'Account');
-        $firstName = explode(' ', $userName)[0] ?? 'Account';
-        $searchPlaceholder = $options['searchPlaceholder'] ?? 'Search dashboard...';
-        $status = $options['status'] ?? 'Active';
-        $sidebarTitle = $options['sidebarTitle'] ?? $title;
-        $sidebarStatus = $options['sidebarStatus'] ?? $status;
-        $sidebarHeroIcon = $options['sidebarHeroIcon'] ?? (($role === ROLE_CUSTOMER) ? 'user' : 'store');
-        $items = dashboard_sidebar_items($role);
-        $serviceItems = dashboard_service_dashboard_items($role, (string) ($_SESSION['user_id'] ?? ''));
-        $setupDraft = null;
-        if (in_array($role, VENDOR_ROLES, true) && $pdo instanceof PDO && uthenga_table_exists('tie_vendor_service_profiles')) $setupDraft = dbQueryOne("SELECT profile_type, profile_name FROM tie_vendor_service_profiles WHERE vendor_id=? AND status='DRAFT' ORDER BY updated_at DESC LIMIT 1", [(string) ($_SESSION['user_id'] ?? '')]);
-        $pageStyles = is_array($options['pageStyles'] ?? null) ? $options['pageStyles'] : [];
-        $bodyClass = trim((string) ($options['bodyClass'] ?? ''));
-        $themePreference = uthenga_theme_preference();
-        ?>
+    $vendorId = (string) ($_SESSION['user_id'] ?? '');
+    $services = dashboard_vendor_services($vendorId, $role);
+    $theme = uthenga_theme_preference();
+    $kind = dashboard_vendor_kind($vendorId, $role);
+    // Same places, in the words and order each trade uses.
+    $words = [
+        'event' => ['Your events', 'calendar', 'Tickets', 'Scan at the gate', 'Orders', 'Ticket buyers'],
+        'transport' => ['Departures', 'vehicle', 'Routes and fares', 'Board passengers', 'Bookings', 'Passengers'],
+        'accommodation' => ['Front desk', 'bed', 'Rooms and prices', 'Check guests in', 'Reservations', 'Guests'],
+        'tour' => ['Your tours', 'map', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
+    ][$kind];
+    $links = [
+        'vendor/portal.php' => [$words[0], $words[1]], 'vendor/scan-tickets.php' => [$words[3], 'shield'], 'vendor/tickets.php' => [$words[2], 'ticket'],
+        'vendor/portal.php?tab=bookings' => [$words[4], 'list'], 'vendor/portal.php?tab=customers' => [$words[5], 'users'],
+        'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
+    ];
+    $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys($services['mine']))), [$kind]);
+    $link = static function (string $href, string $label, string $icon) use ($active): string {
+        return '<a href="' . BASE_URL . e($href) . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . dashboard_icon_svg($icon) . '<span>' . e($label) . '</span></a>';
+    };
+    ?>
 <!DOCTYPE html>
-<html lang="en" data-theme="<?= e($themePreference) ?>">
+<html lang="en" data-theme="<?= e($theme) ?>">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-  <meta name="theme-color" content="<?= $themePreference === 'dark' ? '#0b1120' : '#f8fafc' ?>">
-  <title><?= e($title) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/admin.css?v=<?= uthenga_asset_version('assets/css/admin.css') ?>">
-  <?php foreach ($pageStyles as $style): ?>
-    <link rel="stylesheet" href="<?= BASE_URL . ltrim((string) $style, '/') ?>">
+  <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/favicon.png">
+  <title><?= e($title) ?> | <?= APP_NAME ?> for business</title>
+  <script>try { var t = localStorage.getItem('uthenga-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <?php foreach (['style.css', 'site.css', 'workspace.css'] as $sheet): ?><link rel="stylesheet" href="<?= BASE_URL ?>assets/css/<?= $sheet ?>?v=<?= uthenga_asset_version('assets/css/' . $sheet) ?>">
   <?php endforeach; ?>
+  <?php foreach ((array) ($options['pageStyles'] ?? []) as $sheet): ?><link rel="stylesheet" href="<?= BASE_URL . e(ltrim((string) $sheet, '/')) ?>"><?php endforeach; ?>
+  <?php foreach ((array) ($options['scripts'] ?? []) as $script): ?><script src="<?= BASE_URL . e($script) ?>?v=<?= uthenga_asset_version($script) ?>" defer></script>
+  <?php endforeach; ?><script src="<?= BASE_URL ?>assets/js/workspace.js?v=<?= uthenga_asset_version('assets/js/workspace.js') ?>" defer></script>
 </head>
-<body class="dashboard-page <?= e($bodyClass) ?>" data-dashboard-role="<?= e($role) ?>">
-  <?php require_once __DIR__ . '/page_loader.php'; ?>
-  <div class="dashboard-shell">
-    <header class="dashboard-topbar">
-      <?php $logoSize = 'sm'; $logoLink = true; require __DIR__ . '/logo.php'; ?>
-
-      <?php if ($searchEnabled): ?>
-        <form class="dashboard-search" action="<?= BASE_URL ?>index.php" method="get" role="search">
-          <input type="search" name="q" placeholder="<?= e($searchPlaceholder) ?>" aria-label="Search dashboard">
-        </form>
-      <?php endif; ?>
-
-      <div class="dashboard-topbar-actions">
-        <button type="button" class="dashboard-sidebar-toggle" data-dashboard-sidebar-toggle aria-label="Toggle sidebar" aria-expanded="true">
-          <span></span><span></span><span></span>
-        </button>
-        <button type="button" class="btn btn-sm btn-secondary btn-icon theme-toggle" data-theme-toggle aria-label="Toggle light and dark mode" aria-pressed="false">
-          <span class="theme-toggle-icon" aria-hidden="true"></span>
-          <span class="theme-toggle-label">Dark</span>
-        </button>
-        <div class="profile-dropdown dashboard-profile">
-          <button class="profile-dropdown-btn" id="profile-dropdown-trigger" aria-haspopup="true" aria-expanded="false" type="button">
-            <span class="nav-avatar-fallback"><?= e(strtoupper(substr($firstName, 0, 1))) ?></span>
-            <span><?= e($firstName) ?></span>
-            <span class="arrow" aria-hidden="true">&#9662;</span>
-          </button>
-          <div class="profile-dropdown-content" role="menu" aria-label="Account menu">
-            <a href="<?= BASE_URL ?>profile.php" role="menuitem">Profile</a>
-            <a href="<?= BASE_URL ?>profile.php#settings" role="menuitem">Settings</a>
-            <hr>
-            <a href="<?= BASE_URL ?>logout.php" class="logout-link" role="menuitem">Logout</a>
-          </div>
-        </div>
-      </div>
+<body class="vw">
+  <a class="sr-only" href="#vw-main">Skip to content</a>
+  <aside class="vw-side" id="vw-side">
+    <a class="vw-brand" href="<?= BASE_URL ?>vendor/portal.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span><?= e(uthenga_vendor_business_name($vendorId)) ?></span></a>
+    <?php if ($others): ?><p class="vw-switch">Also yours: <?php foreach ($others as $n => $o): ?><a href="<?= BASE_URL ?>vendor/portal.php?as=<?= e($o) ?>"><?= ['event' => 'events', 'transport' => 'transport', 'accommodation' => 'accommodation', 'tour' => 'tours'][$o] ?? e($o) ?></a> <?php endforeach; ?></p><?php endif; ?>
+    <nav aria-label="Business">
+      <?php foreach ($links as $href => [$label, $icon]) echo $link($href, $label, $icon); ?>
+      <?php if ($services['mine']): ?><h2>More tools</h2><?php foreach ($services['mine'] as [$label, $icon, $href]) echo $link($href, $label, $icon); endif; ?>
+      <h2>Business</h2>
+      <?= $link('vendor/payment-settings.php', 'Payout details', 'wallet') . $link('profile.php', 'Account', 'user') ?>
+      <?php if ($services['other']): ?><details><summary>Add a service</summary><?php foreach ($services['other'] as [$label, $icon, $href]) echo $link($href, $label, $icon); ?></details><?php endif; ?>
+    </nav>
+    <div class="vw-side__end"><a href="<?= BASE_URL ?>index.php">Uthenga website</a><a href="<?= BASE_URL ?>logout.php">Sign out</a></div>
+  </aside>
+  <div class="vw-page">
+    <header class="vw-top">
+      <button type="button" class="vw-burger" data-side-toggle aria-controls="vw-side" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <h1><?= e($title) ?></h1>
+      <div class="vw-top__end"><?= $options['actions'] ?? '' ?><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
     </header>
-
-    <div class="admin-layout">
-      <aside class="sidebar admin-sidebar" aria-label="Dashboard navigation">
-        <div class="sidebar-hero">
-          <div class="sidebar-hero-mark"><?= dashboard_icon_svg($sidebarHeroIcon) ?></div>
-          <div>
-            <div class="sidebar-role-title"><?= e($sidebarTitle) ?></div>
-            <div class="sidebar-role-meta"><?= e($sidebarStatus) ?></div>
-          </div>
-        </div>
-        <nav class="dashboard-sidebar-nav">
-          <?php foreach ($items as $item): ?>
-            <?php $isActive = ($active === $item['href']); ?>
-            <a class="sidebar-link <?= $isActive ? 'active' : '' ?>" href="<?= BASE_URL . $item['href'] ?>">
-              <span class="sidebar-link-icon" aria-hidden="true"><?= dashboard_icon_svg($item['icon']) ?></span>
-              <span class="sidebar-link-copy"><?= e($item['label']) ?></span>
-            </a>
-          <?php endforeach; ?>
-          <?php if ($serviceItems): ?>
-            <?php $serviceActive = false; foreach ($serviceItems as $serviceItem) if ($active === $serviceItem['href']) { $serviceActive = true; break; } ?>
-            <details class="sidebar-cascade" <?= $serviceActive ? 'open' : '' ?>>
-              <summary class="sidebar-link <?= $serviceActive ? 'active' : '' ?>">
-                <span class="sidebar-link-icon" aria-hidden="true"><?= dashboard_icon_svg('vehicle') ?></span>
-                <span class="sidebar-link-copy">Service dashboards</span><span class="sidebar-cascade-chevron" aria-hidden="true">⌄</span>
-              </summary>
-              <div class="sidebar-cascade-menu">
-                <?php foreach ($serviceItems as $serviceItem): ?>
-                  <a class="sidebar-cascade-link <?= $active === $serviceItem['href'] ? 'active' : '' ?>" href="<?= BASE_URL . $serviceItem['href'] ?>">
-                    <span class="sidebar-link-icon" aria-hidden="true"><?= dashboard_icon_svg($serviceItem['icon']) ?></span>
-                    <span><strong><?= e($serviceItem['label']) ?></strong><small><?= e($serviceItem['meta']) ?></small></span>
-                  </a>
-                <?php endforeach; ?>
-              </div>
-            </details>
-          <?php endif; ?>
-        </nav>
-      </aside>
-      <div class="admin-content">
-        <?php if ($setupDraft): ?>
-          <div class="container" style="padding-top:1rem"><div class="alert alert-warning" role="status"><strong>Finish your private service setup.</strong> <?= e($setupDraft['profile_name']) ?> is still a draft and is not visible to customers. <a href="<?= BASE_URL ?>vendor/service-dashboard.php?type=<?= rawurlencode((string) $setupDraft['profile_type']) ?>&tab=settings">Open Settings</a></div></div>
-        <?php endif; ?>
-        <?php
-    }
+    <main id="vw-main">
+    <?php
 }
 
-if (!function_exists('renderDashboardChromeEnd')) {
-    function renderDashboardChromeEnd(): void {
-        ?>
-        </div>
-      </div>
-    <footer class="dashboard-footer">
-      <div><?= APP_NAME ?> &copy; <?= date('Y') ?></div>
-      <div>Version <?= e(APP_VERSION) ?> | <a href="<?= BASE_URL ?>support.php">Support</a></div>
-    </footer>
-  </div>
-  <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
-</body>
-</html>
-        <?php
+function renderDashboardChromeEnd(): void
+{
+    if (!in_array((string) ($_SESSION['user_role'] ?? ''), VENDOR_ROLES, true)) {
+        global $pdo;
+        require __DIR__ . '/footer.php';
+        return;
     }
+    echo '</main></div></body></html>';
+}
+
+function uthenga_vendor_business_name(string $vendorId): string
+{
+    static $names = [];
+    return $names[$vendorId] ??= (string) (dbQueryOne("SELECT COALESCE(NULLIF(p.business_name, ''), u.name) AS n FROM users u LEFT JOIN vendor_profiles p ON p.vendor_id = u.id WHERE u.id = ?", [$vendorId])['n'] ?? '');
 }

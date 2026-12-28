@@ -6416,3 +6416,5 @@ html[data-theme="dark"] .fin-pill.cyan { color: var(--ecc-cyan); }
 
 
 
+
+.dsh-empty{margin:0;padding:1rem 0;color:var(--ecc-text-muted,#8aa0b2);font-size:.92rem}

@@ -5,6 +5,7 @@
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/../includes/account_verification.php';
 
 if (isLoggedIn()) {
     $current = dbQueryOne('SELECT is_approved FROM users WHERE id = ?', [$_SESSION['user_id']]);
@@ -58,8 +59,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error = ADMIN_LOGIN_FAILURE_MESSAGE;
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             $error = ADMIN_LOGIN_FAILURE_MESSAGE;
+        } elseif (UthengaAuthThrottle::blocked($email)) {
+            $error = 'Too many sign-in attempts. Please wait ' . UthengaAuthThrottle::WINDOW_MINUTES . ' minutes.';
         } else {
             $result = authenticateAdmin($email, $password);
+            $result['success'] ? UthengaAuthThrottle::clear($email) : UthengaAuthThrottle::fail($email);
 
             if (!$result['success']) {
                 $error = $result['error'] ?? ADMIN_LOGIN_FAILURE_MESSAGE;
@@ -298,7 +302,6 @@ $themePreference = uthenga_theme_preference();
       <?php endif; ?>
     </p>
     <p style="text-align:center;margin-top:0.5rem;font-size:0.875rem;">
-      <a href="<?= BASE_URL ?>index.php" style="color:var(--clr-text-muted);">Back to marketplace</a>
     </p>
   </div>
 </div>

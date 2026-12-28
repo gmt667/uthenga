@@ -1,0 +1,30 @@
+/* The Amai assistant in Uthenga's own colours and lettering. Loaded after the app's styles by ai.php. */
+@font-face { font-family: 'Bricolage Grotesque'; src: url('../fonts/bricolage-grotesque.woff2') format('woff2'); font-weight: 200 800; font-display: swap; }
+@font-face { font-family: 'Figtree'; src: url('../fonts/figtree.woff2') format('woff2'); font-weight: 300 900; font-display: swap; }
+html body, html body :is(button, input, select, textarea) { font-family: 'Figtree', system-ui, sans-serif; }
+html body :is(h1, h2, h3) { font-family: 'Bricolage Grotesque', 'Figtree', sans-serif !important; letter-spacing: -.03em; }
+html body, html body :is(.quick-reference, .customer-v2, [class^="planner-reference"]:is(main)) { background: #04202f !important; }
+.quick-reference :is(.quick-reference__header, .quick-reference__workspace, .quick-reference__draft, .quick-reference__hero, article, .quick-reference__answer), .quick-reference__journey, .quick-reference__advice { background-image: none !important; box-shadow: none !important; }
+.quick-reference__header { background: #06283d !important; border-color: #1b4359 !important; }
+.quick-reference :is(.quick-reference__draft, article, .quick-reference__answer) { background-color: #08293c !important; border-color: #1b4359 !important; }
+.quick-reference__question h2 { color: #fff !important; font-size: clamp(1.7rem, 5vw, 2.6rem) !important; font-weight: 750 !important; line-height: 1.05 !important; }
+.quick-reference :is(.quick-reference__continue, .quick-reference__answer button) { background: #d5101f !important; color: #fff !important; box-shadow: none !important; }
+.quick-reference__shortcuts button, .quick-reference__choices button { background: #0d3449 !important; border-color: #1b4359 !important; color: #f3f9fd !important; } .quick-reference__shortcuts small { display: none; } .quick-reference__choices .is-selected { background: #5cb8fa !important; color: #06283d !important; }
+.quick-reference :is(svg) { color: #74c4fb; } .quick-reference__answer button svg { color: #fff; }
+.quick-reference__journey > svg, .quick-reference__journey > :first-child { background: #0d3449 !important; } .quick-reference__journey i span { background: #5cb8fa !important; }
+.quick-reference :is(b, small, em) { letter-spacing: 0 !important; text-transform: none !important; }
+.quick-reference__bot { display: none !important; }
+@media (max-width: 640px) { .quick-reference__header { flex-wrap: wrap; gap: .5rem; } .quick-reference__account { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; } .quick-reference__account :is(a, button) { white-space: nowrap; } .quick-reference__actions { flex-wrap: wrap; } .quick-reference__actions > * { flex: 1 1 45%; } }
+
+/* One column to talk in, the trip so far beside it, nothing floating on top of anything. */
+.quick-reference { overflow: visible !important; padding-bottom: 2rem; } .quick-reference ~ .assistant-dock, body:has(.quick-reference) .assistant-dock { display: none !important; }
+.quick-reference__grid { display: grid !important; grid-template: "talk side" auto "talk side" 1fr / minmax(0, 1fr) minmax(320px, 420px) !important; gap: 1.5rem !important; max-width: 1240px; margin: 0 auto; padding: 1.5rem !important; min-height: 0 !important; }
+.quick-reference__workspace { grid-area: talk; } .quick-reference__right { grid-area: side; } .quick-reference__grid > * { position: static !important; width: auto !important; min-width: 0; margin: 0 !important; }
+.quick-reference__grid > .quick-reference__draft { grid-column: 1; grid-row: 3; } .quick-reference__draft dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: .5rem 1rem; } .quick-reference__draft header b { font-size: 1.05rem; }
+.quick-reference__hero { padding: 0 !important; display: block !important; min-height: 0 !important; } .quick-reference__greeting { margin-bottom: 1.5rem; } .quick-reference__greeting h1 { font-size: 1.4rem !important; } .quick-reference__question { width: auto !important; margin: 0 !important; }
+.quick-reference__answer { position: static !important; width: auto !important; margin: 1.5rem 0 0 !important; } .quick-reference__map { min-height: 220px !important; height: 240px !important; } .customer-v2__map-fallback { position: static !important; padding: 1.5rem !important; }
+.quick-reference__actions { position: static !important; max-width: 1240px; margin: 0 auto !important; padding: 0 1.5rem !important; display: flex; flex-wrap: wrap; gap: .6rem; }
+@media (max-width: 900px) { .quick-reference__grid { display: flex !important; flex-direction: column; } .quick-reference__workspace { order: -1; } }
+/* The question has its own box; a second one below did the same job. */
+.quick-reference__answer { display: none !important; } .quick-reference__workspace, .quick-reference__hero { height: auto !important; min-height: 0 !important; overflow: visible !important; border: 0 !important; } .quick-reference__hero > * { position: static !important; }
+.quick-reference__map { height: auto !important; min-height: 0 !important; } .quick-reference__map .customer-v2__mapbox { height: 240px; }

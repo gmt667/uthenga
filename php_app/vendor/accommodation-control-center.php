@@ -212,131 +212,9 @@ $mwDistrictsByRegion = [
     'Southern Region' => ['Mangochi', 'Balaka', 'Machinga', 'Zomba', 'Chiradzulu', 'Blantyre', 'Mwanza', 'Neno', 'Thyolo', 'Mulanje', 'Phalombe', 'Chikwawa', 'Nsanje'],
 ];
 
-// ════════════════════════════════════════════════════════════════════
-// AUTOMATIC DATABASE ENTERPRISE BOOTSTRAPPING / SEEDING
-// Uses the real production schema column names
-// ════════════════════════════════════════════════════════════════════
-try {
-    $existingProp = dbQueryOne("SELECT * FROM tie_accommodation_properties WHERE vendor_id = ? LIMIT 1", [$vendorId]);
-    if (!$existingProp) {
-        $propId  = 'prop-' . substr(md5(uniqid()), 0, 12);
-        $listId  = 'ACC-' . strtoupper(substr(md5(uniqid()), 0, 8));
-
-        // 1. Property
-        dbExecute("
-            INSERT INTO tie_accommodation_properties
-              (id, vendor_id, listing_id, name, property_type, description, address, city, country_code, timezone, currency, phone, email, check_in_time, check_out_time, status)
-            VALUES (?, ?, ?, 'Sunrise Hotel & Luxury Suites', 'HOTEL',
-              'A premier hotel in Lilongwe offering world-class luxury and comfort.',
-              'Capital City Highway', 'Lilongwe', 'MW', 'Africa/Blantyre', 'MWK',
-              '+265 88 123 0000', 'info@sunrisehotel.mw',
-              '14:00:00', '10:00:00', 'ACTIVE')
-        ", [$propId, $vendorId, $listId]);
-
-        // 2. Room Types (uses correct columns)
-        dbExecute("
-            INSERT INTO room_types
-              (property_id, listing_id, room_name, description, price_per_night, total_rooms, available_rooms, max_occupancy, is_active)
-            VALUES
-              (?, ?, 'Deluxe Sea View Room',   'Spacious deluxe room with balcony and king bed.',          90000.00,  45, 38, 2, 1),
-              (?, ?, 'Standard Executive Room','Comfortable executive room for business travelers.',        70000.00,  80, 65, 2, 1),
-              (?, ?, 'Executive Luxury Suite', 'Premium suite with living area and hydro bath.',          150000.00,  25, 18, 3, 1),
-              (?, ?, 'Family Luxury Villa',    'Two-bedroom villa designed for family vacations.',        180000.00,  15, 12, 5, 1)
-        ", [$propId,$listId, $propId,$listId, $propId,$listId, $propId,$listId]);
-
-        // 3. Cancellation Policy (needed for rate plans FK)
-        $policyId = 'pol-' . substr(md5(uniqid()), 0, 12);
-        dbExecute("
-            INSERT INTO tie_accommodation_cancellation_policies
-              (id, property_id, name, free_cancel_hours, penalty_percent, no_show_percent, is_active)
-            VALUES (?, ?, 'Standard Flexible Policy', 24, 0.00, 100.00, 1)
-        ", [$policyId, $propId]);
-
-        // 4. Rate Plans (actual columns: id, property_id, room_type_id, cancellation_policy_id, name, base_rate, booking_mode, payment_mode, deposit_percent, minimum_stay, maximum_stay, is_active)
-        $rooms = dbQuery("SELECT id FROM room_types WHERE property_id = ? ORDER BY id ASC LIMIT 4", [$propId]) ?: [];
-        if (!empty($rooms)) {
-            foreach ($rooms as $rm) {
-                dbExecute("
-                    INSERT INTO tie_accommodation_rate_plans
-                      (id, property_id, room_type_id, cancellation_policy_id, name, base_rate, booking_mode, payment_mode, deposit_percent, minimum_stay, maximum_stay, is_active)
-                    VALUES (?, ?, ?, ?, 'Standard Flexible Rate', ?, 'INSTANT', 'FULL', NULL, 1, 30, 1)
-                ", ['rp-'.uniqid(), $propId, $rm['id'], $policyId, 90000.00]);
-            }
-        }
-
-        // 5. Physical Units (correct columns: id, property_id, room_type_id, unit_code, unit_name, floor_label, operational_status, is_active)
-        $firstRoom = !empty($rooms) ? $rooms[0]['id'] : 1;
-        dbExecute("
-            INSERT INTO tie_accommodation_units
-              (id, property_id, room_type_id, unit_code, unit_name, floor_label, operational_status, is_active)
-            VALUES
-              (?, ?, ?, 'R-101', 'Room 101', '1st Floor', 'CLEAN_READY', 1),
-              (?, ?, ?, 'R-108', 'Room 108', '1st Floor', 'DIRTY',       1),
-              (?, ?, ?, 'R-204', 'Room 204', '2nd Floor', 'CLEANING',    1),
-              (?, ?, ?, 'R-312', 'Room 312', '3rd Floor', 'MAINTENANCE', 1)
-        ", [
-            'u-'.uniqid(), $propId, $firstRoom,
-            'u-'.uniqid(), $propId, $firstRoom,
-            'u-'.uniqid(), $propId, $firstRoom,
-            'u-'.uniqid(), $propId, $firstRoom,
-        ]);
-
-        // 6. Housekeeping Tasks (actual columns: id, property_id, unit_id, task_kind, priority, status, note, created_by)
-        $units = dbQuery("SELECT id, unit_code FROM tie_accommodation_units WHERE property_id = ? ORDER BY unit_code ASC LIMIT 4", [$propId]) ?: [];
-        foreach ([
-            ['HOUSEKEEPING', 'HIGH',   'OPEN',        'Checkout cleaning required after guest departure.'],
-            ['INSPECTION',  'NORMAL',  'IN_PROGRESS', 'Post-cleaning quality inspection pass.'],
-            ['MAINTENANCE', 'URGENT',  'OPEN',        'AC unit repair required - reported by guest.'],
-        ] as $i => $task) {
-            $unitId = $units[$i]['id'] ?? ($units[0]['id'] ?? 'u-default');
-            dbExecute("
-                INSERT INTO tie_accommodation_unit_tasks
-                  (id, property_id, unit_id, task_kind, priority, status, note, created_by)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ", ['tk-'.uniqid(), $propId, $unitId, $task[0], $task[1], $task[2], $task[3], $vendorId]);
-        }
-
-        // 7. Sample Reservations (actual columns: id, property_id, reservation_code, source, status, payment_status, currency, subtotal, deposit_required, amount_paid, balance_due, check_in_date, check_out_date, adults, guest_name, guest_email, guest_phone, created_by)
-        $today   = date('Y-m-d');
-        $in2     = date('Y-m-d', strtotime('+2 days'));
-        $in5     = date('Y-m-d', strtotime('+5 days'));
-        $in7     = date('Y-m-d', strtotime('+7 days'));
-        foreach ([
-            ['RES-'.rand(1000,9999), 'CONFIRMED',        'PAID',    180000.00, 'Chisomo Phiri',   'chisomo@example.com', '+265 88 111 2233', $today, $in2],
-            ['RES-'.rand(1000,9999), 'CONFIRMED',        'PAID',    210000.00, 'Blessings Banda', 'blessings@example.com', '+265 99 444 5566', $in2, $in5],
-            ['RES-'.rand(1000,9999), 'PENDING_APPROVAL', 'Pending', 450000.00, 'Grace Malunga',   'grace@example.com', '+265 99 777 8899', $in5, $in7],
-            ['RES-'.rand(1000,9999), 'CHECKED_IN',       'PAID',     70000.00, 'John Tembo',      'john@example.com', '+265 88 321 7654', $today, $in2],
-        ] as $r) {
-            dbExecute("
-                INSERT INTO tie_accommodation_reservations
-                  (id, property_id, reservation_code, source, status, payment_status, currency, subtotal, deposit_required, amount_paid, balance_due, check_in_date, check_out_date, adults, guest_name, guest_email, guest_phone, created_by)
-                VALUES (?, ?, ?, 'UTHENGA', ?, ?, 'MWK', ?, 0.00, ?, 0.00, ?, ?, 2, ?, ?, ?, ?)
-            ", ['res-'.uniqid(), $propId, $r[0], $r[1], $r[2], $r[3], $r[3], $r[7], $r[8], $r[4], $r[5], $r[6], $vendorId]);
-        }
-
-        // 8. Promotions (actual columns: id, vendor_id, listing_id, title, discount_percent, starts_at, ends_at, status)
-        foreach ([
-            ['Weekend Getaway Offer',        15.00],
-            ['Long Stay Discount (3+ Nights)', 20.00],
-            ['Early Bird Summer Deal',         10.00],
-        ] as $pr) {
-            dbExecute("
-                INSERT INTO tie_accommodation_promotions
-                  (vendor_id, listing_id, title, discount_percent, starts_at, ends_at, status)
-                VALUES (?, ?, ?, ?, NOW(), DATE_ADD(NOW(), INTERVAL 30 DAY), 'ACTIVE')
-            ", [$vendorId, $listId, $pr[0], $pr[1]]);
-        }
-
-        // 9. Staff Membership (current vendor as OWNER)
-        dbExecute("
-            INSERT INTO tie_accommodation_staff_memberships
-              (id, property_id, user_id, invited_email, role_key, status, invited_by, accepted_at)
-            VALUES (?, ?, ?, ?, 'OWNER', 'ACTIVE', ?, NOW())
-        ", ['sm-'.uniqid(), $propId, $vendorId, $vendor['email'] ?? 'vendor@uthenga.mw', $vendorId]);
-    }
-} catch (\Throwable $e) {
-    // Schema already aligned — silent catch
-}
+// The business's own listings, made bookable. Nothing is invented for them.
+require_once __DIR__ . '/../includes/stay_setup.php';
+uthenga_prepare_stays(['vendor_id' => $vendorId]);
 
 // ════════════════════════════════════════════════════════════════════
 // POST FORM HANDLERS FOR PRODUCTION MUTATION ACTIONS
@@ -344,7 +222,7 @@ try {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
-    $activeProp = dbQueryOne("SELECT id, listing_id FROM tie_accommodation_properties WHERE vendor_id = ? LIMIT 1", [$vendorId]);
+    $activeProp = dbQueryOne("SELECT id, listing_id FROM tie_accommodation_properties WHERE vendor_id = ? AND status <> 'ARCHIVED' ORDER BY (id = ?) DESC, created_at DESC LIMIT 1", [$vendorId, $_SESSION['acc_active_prop_' . $vendorId] ?? '']);
     $propId    = $activeProp['id']         ?? 'prop-default';
     $listingId = $activeProp['listing_id'] ?? 'ACC-DEFAULT';
 
@@ -367,6 +245,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
+    // A desk booking takes a real room off sale for those nights, so it can never clash with an online one.
+    $frontDesk = static function (string $source, string $roomName, string $name, string $phone, string $email, string $in, string $out, int $adults) use ($propId, $vendorId, $pdo): array {
+        try {
+            $room = dbQueryOne('SELECT r.id, (SELECT p.id FROM tie_accommodation_rate_plans p WHERE p.room_type_id = r.id AND p.property_id = r.property_id AND p.is_active = 1 ORDER BY p.created_at LIMIT 1) AS plan FROM room_types r WHERE r.property_id = ? AND r.room_name = ? AND r.is_active = 1 LIMIT 1', [$propId, $roomName]);
+            if (!$room || !$room['plan']) return ['Choose one of your own rooms that has a price.', 'error'];
+            $made = (new UthengaAccommodationService($pdo))->createManualReservation($propId, (string) $vendorId, ['room_type_id' => (int) $room['id'], 'rate_plan_id' => $room['plan'], 'quantity' => 1, 'check_in_date' => $in, 'check_out_date' => $out, 'source' => $source, 'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'adults' => $adults], 'desk-' . bin2hex(random_bytes(6)), 'desk-' . bin2hex(random_bytes(10)));
+            return [$name . ' is booked in (' . ($made['reservation_code'] ?? 'saved') . '). Payment is still to come.', 'success'];
+        } catch (UthengaTieException $problem) {
+            return [$problem->getMessage(), 'error'];
+        }
+    };
+
     if ($action === 'create_booking') {
         $guestName  = trim($_POST['guest_name']  ?? '');
         $guestPhone = trim($_POST['guest_phone'] ?? '');
@@ -376,32 +266,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $adults     = max(1, (int)($_POST['adults'] ?? 1));
         $roomType   = trim($_POST['room_type']   ?? 'Deluxe Sea View Room');
 
-        if (strtotime($checkOut) <= strtotime($checkIn)) $checkOut = date('Y-m-d', strtotime($checkIn . ' +1 day'));
-
-        // Compute rate from selected room type
-        $roomRow  = dbQueryOne("SELECT id, price_per_night FROM room_types WHERE property_id = ? AND room_name = ? LIMIT 1", [$propId, $roomType]);
-        $roomTypeId = $roomRow['id'] ?? null;
-        $nights   = max(1, (int)((strtotime($checkOut) - strtotime($checkIn)) / 86400));
-        $subtotal = ($roomRow['price_per_night'] ?? 90000) * $nights;
-        $resCode  = 'RES-' . rand(1000, 9999);
-        $resId    = 'res-' . uniqid();
-
-        dbExecute("
-            INSERT INTO tie_accommodation_reservations
-              (id, property_id, reservation_code, source, status, payment_status, currency, subtotal, deposit_required, amount_paid, balance_due, check_in_date, check_out_date, adults, guest_name, guest_email, guest_phone, created_by)
-            VALUES (?, ?, ?, 'FRONT_DESK', 'CONFIRMED', 'Pending', 'MWK', ?, 0.00, 0.00, ?, ?, ?, ?, ?, ?, ?, ?)
-        ", [$resId, $propId, $resCode, $subtotal, $subtotal, $checkIn, $checkOut, $adults, $guestName, $guestEmail, $guestPhone, $vendorId]);
-
-        if ($roomTypeId) {
-            $planRow = dbQueryOne("SELECT id FROM tie_accommodation_rate_plans WHERE property_id = ? AND room_type_id = ? AND is_active = 1 LIMIT 1", [$propId, $roomTypeId]);
-            dbExecute("
-                INSERT INTO tie_accommodation_reservation_rooms
-                  (reservation_id, room_type_id, rate_plan_id, quantity, nightly_rate, line_total, rate_snapshot)
-                VALUES (?, ?, ?, 1, ?, ?, JSON_OBJECT('room_name', ?, 'nights', ?, 'rate', ?))
-            ", [$resId, $roomTypeId, $planRow['id'] ?? 'rp-manual', $roomRow['price_per_night'] ?? 0, $subtotal, $roomType, $nights, $roomRow['price_per_night'] ?? 0]);
-        }
-
-        $message = "Reservation $resCode created for $guestName — MWK " . number_format($subtotal) . " (balance due MWK " . number_format($subtotal) . ")";
+        [$message, $messageType] = $frontDesk('FRONT_DESK', $roomType, $guestName, $guestPhone, $guestEmail, $checkIn, $checkOut, $adults);
     }
     elseif ($action === 'create_room') {
         $roomName     = trim($_POST['room_name']       ?? '');
@@ -417,6 +282,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
         ", [$propId, $listingId, $roomName, $desc, $price, $totalUnits, $totalUnits, $maxOcc, $amenities]);
 
+        uthenga_room_changed((int) dbLastId());
         $message = "Room Type '$roomName' (MWK " . number_format($price) . "/night) added to hotel inventory!";
     }
     elseif ($action === 'update_room') {
@@ -438,6 +304,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 UPDATE room_types SET room_name = ?, description = ?, price_per_night = ?, total_rooms = ?, available_rooms = ?, max_occupancy = ?, amenities = ?, is_active = ?
                 WHERE id = ? AND property_id = ?
             ", [$roomName, $desc, $price, $totalUnits, $avail, $maxOcc, $amenities, $isActive, $roomId, $propId]);
+            uthenga_room_changed($roomId);
             $message = "Room Type '$roomName' updated — MWK " . number_format($price) . "/night, $totalUnits units.";
         } else {
             $message = "Room type not found for this property.";
@@ -457,931 +324,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $guestName  = trim($_POST['guest_name']  ?? '');
         $guestPhone = trim($_POST['guest_phone'] ?? '');
         $roomType   = trim($_POST['room_type']   ?? 'Standard Executive Room');
-        $roomRow    = dbQueryOne("SELECT price_per_night FROM room_types WHERE property_id = ? AND room_name = ? LIMIT 1", [$propId, $roomType]);
-        $subtotal   = (float)($roomRow['price_per_night'] ?? 70000);
-        $resCode    = 'WALK-' . rand(1000, 9999);
-
-        dbExecute("
-            INSERT INTO tie_accommodation_reservations
-              (id, property_id, reservation_code, source, status, payment_status, currency, subtotal, deposit_required, amount_paid, balance_due, check_in_date, check_out_date, adults, guest_name, guest_phone, created_by)
-            VALUES (?, ?, ?, 'WALK_IN', 'CHECKED_IN', 'PAID', 'MWK', ?, 0.00, ?, 0.00, CURDATE(), DATE_ADD(CURDATE(), INTERVAL 1 DAY), 1, ?, ?, ?)
-        ", ['res-'.uniqid(), $propId, $resCode, $subtotal, $subtotal, $guestName, $guestPhone, $vendorId]);
-
-        $message = "Walk-in Guest '$guestName' checked in ($resCode) — room key issued!";
-    }
-    elseif ($action === 'create_promo') {
-        $title    = trim($_POST['promo_title']     ?? '');
-        $discount = (float)($_POST['discount_percent'] ?? 15.00);
-        $startsAt = trim($_POST['starts_at'] ?? date('Y-m-d'));
-        $endsAt   = trim($_POST['ends_at']   ?? date('Y-m-d', strtotime('+30 days')));
-
-        dbExecute("
-            INSERT INTO tie_accommodation_promotions (vendor_id, listing_id, title, discount_percent, starts_at, ends_at, status)
-            VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')
-        ", [$vendorId, $listingId, $title, $discount, $startsAt, $endsAt]);
-
-        $message = "Promotion '$title' ($discount% OFF) activated!";
-    }
-    elseif ($action === 'create_task') {
-        $unitCode = trim($_POST['unit_code'] ?? '');
-        $taskKind = trim($_POST['task_kind'] ?? 'HOUSEKEEPING');
-        $priority = trim($_POST['priority']  ?? 'NORMAL');
-        $note     = trim($_POST['note']      ?? 'Servicing required');
-
-        // Resolve unit_id from unit_code
-        $unitRow = dbQueryOne("SELECT id FROM tie_accommodation_units WHERE property_id = ? AND unit_code = ? LIMIT 1", [$propId, $unitCode]);
-        $unitId  = $unitRow['id'] ?? null;
-
-        if ($unitId) {
-            dbExecute("
-                INSERT INTO tie_accommodation_unit_tasks (id, property_id, unit_id, task_kind, priority, status, note, created_by)
-                VALUES (?, ?, ?, ?, ?, 'OPEN', ?, ?)
-            ", ['tk-'.uniqid(), $propId, $unitId, $taskKind, $priority, $note, $vendorId]);
-            $message = "Task for unit '$unitCode' created successfully!";
-        } else {
-            $message = "Unit code '$unitCode' not found. Please use an existing unit code.";
-            $messageType = 'error';
-        }
-    }
-    elseif ($action === 'check_in_reservation') {
-        $resId = trim($_POST['reservation_id'] ?? '');
-        $chkIn = dbQueryOne("
-            SELECT r.id, r.guest_name, rr.room_type_id
-            FROM tie_accommodation_reservations r
-            LEFT JOIN tie_accommodation_reservation_rooms rr ON rr.reservation_id = r.id
-            WHERE r.id = ? AND r.property_id = ? LIMIT 1
-        ", [$resId, $propId]);
-        if ($chkIn) {
-            dbExecute("UPDATE tie_accommodation_reservations SET status = 'CHECKED_IN', checked_in_at = NOW() WHERE id = ? AND property_id = ?", [$resId, $propId]);
-            // Auto-assign the first clean unit of the booked room type
-            if (!empty($chkIn['room_type_id'])) {
-                $unitRow = dbQueryOne("
-                    SELECT u.id FROM tie_accommodation_units u
-                    LEFT JOIN tie_accommodation_assignments a ON a.unit_id = u.id AND a.released_at IS NULL
-                    WHERE u.property_id = ? AND u.room_type_id = ? AND u.operational_status = 'CLEAN_READY' AND u.is_active = 1 AND a.id IS NULL
-                    ORDER BY u.unit_code LIMIT 1
-                ", [$propId, $chkIn['room_type_id']]);
-                if (!$unitRow) {
-                    $unitRow = dbQueryOne("
-                        SELECT u.id FROM tie_accommodation_units u
-                        LEFT JOIN tie_accommodation_assignments a ON a.unit_id = u.id AND a.released_at IS NULL
-                        WHERE u.property_id = ? AND u.is_active = 1 AND a.id IS NULL
-                        ORDER BY u.unit_code LIMIT 1
-                    ", [$propId]);
-                }
-                if (!empty($unitRow['id'])) {
-                    dbExecute("
-                        INSERT INTO tie_accommodation_assignments (id, reservation_id, unit_id, assigned_at, released_at, assigned_by)
-                        VALUES (?, ?, ?, NOW(), NULL, ?)
-                    ", ['asg-'.uniqid(), $resId, $unitRow['id'], $vendorId]);
-                }
-            }
-            $message = "Guest '" . (($chkIn['guest_name'] ?? '') ?: '') . "' checked in successfully!";
-        } else {
-            $message = 'Reservation not found.';
-            $messageType = 'error';
-        }
-    }
-    elseif ($action === 'check_out_reservation') {
-        $resId = trim($_POST['reservation_id'] ?? '');
-        dbExecute("UPDATE tie_accommodation_reservations SET status = 'CHECKED_OUT', checked_out_at = NOW() WHERE id = ? AND property_id = ?", [$resId, $propId]);
-        // Release the assigned unit and send it to housekeeping
-        $asg = dbQueryOne("SELECT a.id, a.unit_id, u.unit_code FROM tie_accommodation_assignments a LEFT JOIN tie_accommodation_units u ON u.id = a.unit_id WHERE a.reservation_id = ? AND a.released_at IS NULL LIMIT 1", [$resId]);
-        if (!empty($asg['id'])) {
-            dbExecute("UPDATE tie_accommodation_assignments SET released_at = NOW() WHERE id = ?", [$asg['id']]);
-            if (!empty($asg['unit_id'])) {
-                dbExecute("UPDATE tie_accommodation_units SET operational_status = 'DIRTY' WHERE id = ? AND property_id = ?", [$asg['unit_id'], $propId]);
-                dbExecute("
-                    INSERT INTO tie_accommodation_unit_tasks (id, property_id, unit_id, task_kind, priority, status, note, created_by)
-                    VALUES (?, ?, ?, 'HOUSEKEEPING', 'HIGH', 'OPEN', 'Checkout cleaning required after guest departure.', ?)
-                ", ['tk-'.uniqid(), $propId, $asg['unit_id'], $vendorId]);
-            }
-        }
-        $message = "Guest checked out — room " . ($asg['unit_code'] ?? '') . " sent to housekeeping queue!";
-    }
-    elseif ($action === 'cancel_reservation') {
-        $resId = trim($_POST['reservation_id'] ?? '');
-        dbExecute("UPDATE tie_accommodation_reservations SET status = 'CANCELLED', cancelled_at = NOW() WHERE id = ? AND property_id = ?", [$resId, $propId]);
-        $cancelAsg = dbQueryOne("SELECT id FROM tie_accommodation_assignments WHERE reservation_id = ? AND released_at IS NULL LIMIT 1", [$resId]);
-        if (!empty($cancelAsg['id'])) {
-            dbExecute("UPDATE tie_accommodation_assignments SET released_at = NOW() WHERE id = ?", [$cancelAsg['id']]);
-        }
-        $message = "Reservation cancelled — any held room has been released.";
-    }
-    elseif ($action === 'update_reservation') {
-        $resId      = trim($_POST['reservation_id'] ?? '');
-        $guestName  = trim($_POST['guest_name']  ?? '');
-        $guestPhone = trim($_POST['guest_phone'] ?? '');
-        $guestEmail = trim($_POST['guest_email'] ?? '');
-        $checkIn    = trim($_POST['check_in']    ?? '');
-        $checkOut   = trim($_POST['check_out']   ?? '');
-        $adults     = max(1, (int)($_POST['adults'] ?? 1));
-        $note       = trim($_POST['guest_notes'] ?? '');
-
-        if (strtotime($checkOut) <= strtotime($checkIn)) $checkOut = date('Y-m-d', strtotime($checkIn . ' +1 day'));
-        $nights = max(1, (int)((strtotime($checkOut) - strtotime($checkIn)) / 86400));
-
-        $cur = dbQueryOne("SELECT subtotal, amount_paid FROM tie_accommodation_reservations WHERE id = ? AND property_id = ? LIMIT 1", [$resId, $propId]);
-        $rr  = dbQueryOne("
-            SELECT rr.nightly_rate FROM tie_accommodation_reservation_rooms rr
-            JOIN tie_accommodation_reservations r ON r.id = rr.reservation_id
-            WHERE r.id = ? AND r.property_id = ? LIMIT 1
-        ", [$resId, $propId]);
-
-        $subtotal = $cur ? (float)$cur['subtotal'] : 0;
-        if (!empty($rr['nightly_rate'])) {
-            $subtotal = (float)$rr['nightly_rate'] * $nights;
-            dbExecute("UPDATE tie_accommodation_reservation_rooms SET line_total = ?, rate_snapshot = JSON_OBJECT('nights', ?) WHERE reservation_id = ?", [$subtotal, $nights, $resId]);
-        }
-        $amountPaid = $cur ? (float)$cur['amount_paid'] : 0;
-        $balance    = max(0, $subtotal - $amountPaid);
-
-        dbExecute("
-            UPDATE tie_accommodation_reservations
-            SET guest_name = ?, guest_phone = ?, guest_email = ?, check_in_date = ?, check_out_date = ?, adults = ?, guest_notes = ?, subtotal = ?, balance_due = ?
-            WHERE id = ? AND property_id = ?
-        ", [$guestName, $guestPhone, $guestEmail, $checkIn, $checkOut, $adults, $note, $subtotal, $balance, $resId, $propId]);
-        $message = "Reservation updated — new total MWK " . number_format($subtotal) . ", balance due MWK " . number_format($balance) . ".";
-    }
-    elseif ($action === 'record_payment') {
-        $resId  = trim($_POST['reservation_id'] ?? '');
-        $amount = max(0, (float)($_POST['payment_amount'] ?? 0));
-        $cur    = dbQueryOne("SELECT subtotal, amount_paid FROM tie_accommodation_reservations WHERE id = ? AND property_id = ? LIMIT 1", [$resId, $propId]);
-        if ($cur) {
-            $newPaid = (float)$cur['amount_paid'] + $amount;
-            $balance = max(0, (float)$cur['subtotal'] - $newPaid);
-            $paySt   = $balance <= 0 ? 'PAID' : ($newPaid > 0 ? 'PARTIAL' : 'Pending');
-            dbExecute("UPDATE tie_accommodation_reservations SET amount_paid = ?, balance_due = ?, payment_status = ? WHERE id = ? AND property_id = ?", [$newPaid, $balance, $paySt, $resId, $propId]);
-            $message = "Payment of MWK " . number_format($amount) . " recorded — balance due MWK " . number_format($balance) . ".";
-        } else {
-            $message = 'Reservation not found.';
-            $messageType = 'error';
-        }
-    }
-    elseif ($action === 'send_message') {
-        $target = trim($_POST['msg_target'] ?? '');
-        $text   = trim($_POST['message_text'] ?? '');
-        if ($text !== '') {
-            try {
-                dbExecute("
-                    INSERT INTO tie_accommodation_messages (vendor_id, listing_id, recipient_type, recipient_reference, body)
-                    VALUES (?, ?, 'GUEST', ?, ?)
-                ", [$vendorId, $listingId, $target !== '' ? $target : 'ALL-GUESTS', $text]);
-                $message = "Message " . ($target !== '' ? "sent to $target" : 'broadcast to guests') . " — '" . mb_substr($text, 0, 40) . "'";
-            } catch (\Throwable $mailEx) {
-                $message = 'Guest messaging queue unavailable: ' . $mailEx->getMessage();
-                $messageType = 'error';
-            }
-        }
-    }
-    elseif ($action === 'add_customer_note') {
-        $contactKey = trim($_POST['contact_key'] ?? '');
-        $noteText   = trim($_POST['note_text'] ?? '');
-        $guestName  = trim($_POST['guest_name'] ?? '');
-        $guestEmail = trim($_POST['guest_email'] ?? '');
-        $guestPhone = trim($_POST['guest_phone'] ?? '');
-        if ($contactKey !== '' && $noteText !== '') {
-            try {
-                dbExecute("
-                    INSERT IGNORE INTO tie_accommodation_guest_profiles (id, property_id, contact_key, display_name, email, phone, first_stay_date, last_stay_date)
-                    VALUES (?, ?, ?, ?, ?, ?, CURDATE(), CURDATE())
-                ", ['gp-'.uniqid(), $propId, $contactKey, $guestName, $guestEmail, $guestPhone]);
-                $gp = dbQueryOne("SELECT id FROM tie_accommodation_guest_profiles WHERE property_id = ? AND contact_key = ? LIMIT 1", [$propId, $contactKey]);
-                if (!empty($gp['id'])) {
-                    dbExecute("
-                        INSERT INTO tie_accommodation_guest_notes (id, property_id, guest_id, note_type, note_text, created_by)
-                        VALUES (?, ?, ?, 'OPERATIONAL', ?, ?)
-                    ", ['gn-'.uniqid(), $propId, $gp['id'], mb_substr($noteText, 0, 1000), $vendorId]);
-                    $message = "Internal note added to guest profile.";
-                } else {
-                    $message = 'Guest profile could not be resolved for note.';
-                    $messageType = 'error';
-                }
-            } catch (\Throwable $noteEx) {
-                $message = 'Guest notes unavailable: ' . $noteEx->getMessage();
-                $messageType = 'error';
-            }
-        } else {
-            $message = 'Note text and guest contact are required.';
-            $messageType = 'error';
-        }
-    }
-    elseif ($action === 'mark_clean_task') {
-        $taskId = trim($_POST['task_id'] ?? '');
-        dbExecute("UPDATE tie_accommodation_unit_tasks SET status = 'COMPLETED', completed_at = NOW() WHERE id = ? AND property_id = ?", [$taskId, $propId]);
-        $message = "Task marked complete — room ready for next guest!";
-    }
-    elseif ($action === 'update_unit_status') {
-        $unitId   = trim($_POST['unit_id']  ?? '');
-        $newStatus = trim($_POST['new_status'] ?? 'CLEAN_READY');
-        $allowedStatuses = ['CLEAN_READY', 'DIRTY', 'CLEANING', 'INSPECTION', 'MAINTENANCE', 'OUT_OF_SERVICE'];
-        if (!in_array($newStatus, $allowedStatuses, true)) $newStatus = 'CLEAN_READY';
-        $before = dbQueryOne("SELECT operational_status FROM tie_accommodation_units WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-        dbExecute("UPDATE tie_accommodation_units SET operational_status = ? WHERE id = ? AND property_id = ?", [$newStatus, $unitId, $propId]);
-        accAudit('unit.status_changed', 'unit', $unitId, $before, ['operational_status' => $newStatus]);
-        $message = "Unit status updated to $newStatus!";
-    }
-    elseif ($action === 'housekeeping_start') {
-        $unitId = trim($_POST['unit_id'] ?? '');
-        $taskId = trim($_POST['task_id'] ?? '');
-        if (!empty($taskId)) {
-            $assignee = trim($_POST['assignee_id'] ?? '');
-            dbExecute("UPDATE tie_accommodation_unit_tasks SET status = 'IN_PROGRESS', assigned_user_id = IF(? = '', assigned_user_id, ?) WHERE id = ? AND property_id = ?", [$assignee, $assignee, $taskId, $propId]);
-            accAudit('housekeeping.started', 'unit_task', $taskId, ['status' => 'OPEN'], ['status' => 'IN_PROGRESS', 'assigned_user_id' => $assignee]);
-        } else {
-            dbExecute("
-                INSERT INTO tie_accommodation_unit_tasks (id, property_id, unit_id, task_kind, status, priority, note, created_by)
-                VALUES (?, ?, ?, 'HOUSEKEEPING', 'IN_PROGRESS', 'NORMAL', 'Routine room cleaning started from the housekeeping board.', ?)
-            ", ['tk-'.uniqid(), $propId, $unitId, $vendorId]);
-        }
-        dbExecute("UPDATE tie_accommodation_units SET operational_status = 'CLEANING' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-        accAudit('housekeeping.room_cleaning', 'unit', $unitId, null, ['operational_status' => 'CLEANING']);
-        $message = "Cleaning started on the assigned room — housekeeper working on it now.";
-    }
-    elseif ($action === 'housekeeping_complete') {
-        $unitId = trim($_POST['unit_id'] ?? '');
-        $taskId = trim($_POST['task_id'] ?? '');
-        if (!empty($taskId)) {
-            dbExecute("UPDATE tie_accommodation_unit_tasks SET status = 'COMPLETED', completed_at = NOW() WHERE id = ? AND property_id = ?", [$taskId, $propId]);
-            accAudit('housekeeping.completed', 'unit_task', $taskId, ['status' => 'IN_PROGRESS'], ['status' => 'COMPLETED']);
-        }
-        $openInspection = $unitId !== '' ? dbQueryOne("SELECT id FROM tie_accommodation_unit_tasks WHERE property_id = ? AND unit_id = ? AND task_kind = 'INSPECTION' AND status IN ('OPEN','IN_PROGRESS') LIMIT 1", [$propId, $unitId]) : null;
-        if (empty($openInspection['id'])) {
-            dbExecute("
-                INSERT INTO tie_accommodation_unit_tasks (id, property_id, unit_id, task_kind, status, priority, note, created_by)
-                VALUES (?, ?, ?, 'INSPECTION', 'OPEN', 'NORMAL', 'Post-cleaning quality inspection pass.', ?)
-            ", ['tk-'.uniqid(), $propId, $unitId ?: 'u-missing', $vendorId]);
-        }
-        dbExecute("UPDATE tie_accommodation_units SET operational_status = 'INSPECTION' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-        accAudit('housekeeping.ready_for_inspection', 'unit', $unitId, null, ['operational_status' => 'INSPECTION']);
-        $message = "Cleaning complete — room moved to inspection queue.";
-    }
-    elseif ($action === 'inspection_pass') {
-        $unitId = trim($_POST['unit_id'] ?? '');
-        $taskId = trim($_POST['task_id'] ?? '');
-        if (!empty($taskId)) {
-            dbExecute("UPDATE tie_accommodation_unit_tasks SET status = 'COMPLETED', completed_at = NOW() WHERE id = ? AND property_id = ?", [$taskId, $propId]);
-            accAudit('inspection.passed', 'unit_task', $taskId, null, ['status' => 'COMPLETED']);
-        }
-        dbExecute("UPDATE tie_accommodation_units SET operational_status = 'CLEAN_READY' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-        accAudit('inspection.approved', 'unit', $unitId, null, ['operational_status' => 'CLEAN_READY']);
-        $message = "Inspection approved — room is CLEAN & READY for the next guest.";
-    }
-    elseif ($action === 'inspection_fail') {
-        $unitId = trim($_POST['unit_id'] ?? '');
-        $taskId = trim($_POST['task_id'] ?? '');
-        $why    = trim($_POST['fail_reason'] ?? 'Checklist item failed inspection.');
-        if (!empty($taskId)) {
-            dbExecute("UPDATE tie_accommodation_unit_tasks SET status = 'IN_PROGRESS', note = ? WHERE id = ? AND property_id = ?", [mb_substr($why, 0, 1000), $taskId, $propId]);
-        }
-        dbExecute("UPDATE tie_accommodation_units SET operational_status = 'DIRTY' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-        if (!empty($unitId)) {
-            dbExecute("
-                INSERT INTO tie_accommodation_unit_tasks (id, property_id, unit_id, task_kind, status, priority, note, created_by)
-                VALUES (?, ?, ?, 'HOUSEKEEPING', 'OPEN', 'HIGH', ?, ?)
-            ", ['tk-'.uniqid(), $propId, $unitId, mb_substr("Re-clean required: $why", 0, 1000), $vendorId]);
-        }
-        accAudit('inspection.failed', 'unit', $unitId, null, ['operational_status' => 'DIRTY', 'reason' => $why]);
-        $message = "Inspection failed — room sent back for re-cleaning: " . mb_substr($why, 0, 80);
-    }
-    elseif ($action === 'report_issue') {
-        $unitId     = trim($_POST['unit_id']     ?? '');
-        $issueType  = trim($_POST['issue_type']  ?? 'General maintenance');
-        $priority   = trim($_POST['priority']    ?? 'NORMAL');
-        $desc       = trim($_POST['description'] ?? '');
-        if (!in_array($priority, ['LOW', 'NORMAL', 'HIGH', 'URGENT'], true)) $priority = 'NORMAL';
-        if ($desc === '' || $unitId === '') {
-            $message = 'Room and issue description are required.';
-            $messageType = 'error';
-        } else {
-            dbExecute("
-                INSERT INTO tie_accommodation_unit_tasks (id, property_id, unit_id, task_kind, status, priority, note, created_by)
-                VALUES (?, ?, ?, 'MAINTENANCE', 'OPEN', ?, ?, ?)
-            ", ['tk-'.uniqid(), $propId, $unitId, $priority, mb_substr("$issueType — $desc", 0, 1000), $vendorId]);
-            if (in_array($priority, ['HIGH', 'URGENT'], true)) {
-                dbExecute("UPDATE tie_accommodation_units SET operational_status = 'MAINTENANCE' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-            }
-            accAudit('maintenance.reported', 'unit', $unitId, null, ['issue' => $issueType, 'priority' => $priority]);
-            $message = "Maintenance issue reported for the room — team has been notified.";
-        }
-    }
-    elseif ($action === 'maintenance_status') {
-        $taskId    = trim($_POST['task_id'] ?? '');
-        $newStatus = trim($_POST['new_status'] ?? 'IN_PROGRESS');
-        $unitId    = trim($_POST['unit_id']  ?? '');
-        if (!in_array($newStatus, ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'], true)) $newStatus = 'IN_PROGRESS';
-        dbExecute("UPDATE tie_accommodation_unit_tasks SET status = ?, completed_at = IF(? = 'COMPLETED', NOW(), completed_at) WHERE id = ? AND property_id = ?", [$newStatus, $newStatus, $taskId, $propId]);
-        if ($newStatus === 'COMPLETED' && $unitId !== '') {
-            dbExecute("UPDATE tie_accommodation_units SET operational_status = 'CLEAN_READY' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-            $activeBlock = dbQueryOne("SELECT id FROM tie_accommodation_unit_blocks WHERE unit_id = ? AND status = 'ACTIVE' LIMIT 1", [$unitId]);
-            if (!empty($activeBlock['id'])) {
-                releaseUnitBlock((string) $activeBlock['id'], $vendorId, $propId);
-            }
-        }
-        accAudit('maintenance.status_changed', 'unit_task', $taskId, null, ['status' => $newStatus]);
-        $message = "Maintenance task " . ($newStatus === 'COMPLETED' ? 'resolved — room released back to inventory.' : 'updated to ' . str_replace('_', ' ', $newStatus) . '.');
-    }
-    elseif ($action === 'block_unit') {
-        $unitId    = trim($_POST['unit_id'] ?? '');
-        $startDate = trim($_POST['block_start'] ?? date('Y-m-d'));
-        $endDate   = trim($_POST['block_end']   ?? date('Y-m-d', strtotime('+2 days')));
-        $reason    = trim($_POST['block_reason'] ?? 'Maintenance / repair work');
-        $unitRow   = dbQueryOne("SELECT u.id, u.room_type_id, rt.total_rooms FROM tie_accommodation_units u LEFT JOIN room_types rt ON rt.id = u.room_type_id WHERE u.id = ? AND u.property_id = ?", [$unitId, $propId]);
-        if (empty($unitRow['id'])) {
-            $message = 'Room unit not found for blocking.';
-            $messageType = 'error';
-        } else {
-            if ($endDate < $startDate) $endDate = $startDate;
-            $blockTaskId = trim($_POST['task_id'] ?? '');
-            // uq_tie_accommodation_unit_task_block is unique on (unit_id, task_id), so a released
-            // row for the same unit+task must be re-activated rather than inserted again.
-            $existingActive = dbQueryOne("SELECT id FROM tie_accommodation_unit_blocks WHERE unit_id = ? AND property_id = ? AND status = 'ACTIVE' LIMIT 1", [$unitId, $propId]);
-            if (!empty($existingActive['id'])) {
-                $message = 'This room already has an active block — release it before blocking again.';
-                $messageType = 'error';
-            } else {
-                $priorBlock = dbQueryOne("SELECT id FROM tie_accommodation_unit_blocks WHERE unit_id = ? AND property_id = ? AND task_id = ? LIMIT 1", [$unitId, $propId, $blockTaskId]);
-                if (!empty($priorBlock['id'])) {
-                    $blockId = $priorBlock['id'];
-                    dbExecute("UPDATE tie_accommodation_unit_blocks SET status = 'ACTIVE', start_date = ?, end_date = ?, released_by = NULL, released_at = NULL WHERE id = ?", [$startDate, $endDate, $blockId]);
-                } else {
-                    $blockId = 'blk-' . uniqid();
-                    dbExecute("
-                        INSERT INTO tie_accommodation_unit_blocks (id, property_id, unit_id, room_type_id, start_date, end_date, status, created_by, task_id)
-                        VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    ", [$blockId, $propId, $unitId, $unitRow['room_type_id'], $startDate, $endDate, $vendorId, $blockTaskId]);
-                }
-                $cursor = new DateTime($startDate);
-                $end    = new DateTime($endDate);
-                while ($cursor <= $end) {
-                    $stayDay = $cursor->format('Y-m-d');
-                    dbExecute("
-                        INSERT IGNORE INTO tie_accommodation_inventory_nights (property_id, room_type_id, stay_date, capacity_rooms, maintenance_blocked_rooms, blocked_rooms)
-                        VALUES (?, ?, ?, ?, 0, 0)
-                    ", [$propId, $unitRow['room_type_id'], $stayDay, (int)($unitRow['total_rooms'] ?? 1)]);
-                    dbExecute("
-                        UPDATE tie_accommodation_inventory_nights SET maintenance_blocked_rooms = maintenance_blocked_rooms + 1, blocked_rooms = blocked_rooms + 1
-                        WHERE property_id = ? AND room_type_id = ? AND stay_date = ?
-                    ", [$propId, $unitRow['room_type_id'], $stayDay]);
-                    $cursor->modify('+1 day');
-                }
-                dbExecute("UPDATE tie_accommodation_units SET operational_status = 'MAINTENANCE' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-                accAudit('inventory.unit_blocked', 'unit', $unitId, null, ['start' => $startDate, 'end' => $endDate, 'reason' => $reason]);
-                $message = "Room blocked from " . date('d M', strtotime($startDate)) . " → " . date('d M', strtotime($endDate)) . " — removed from bookable inventory.";
-            }
-        }
-    }
-    elseif ($action === 'unblock_unit') {
-        $blockId = trim($_POST['block_id'] ?? '');
-        $blk = dbQueryOne("SELECT id, unit_id FROM tie_accommodation_unit_blocks WHERE id = ? AND property_id = ? LIMIT 1", [$blockId, $propId]);
-        if (!empty($blk['id'])) {
-            releaseUnitBlock($blockId, $vendorId, $propId);
-            if (!empty($blk['unit_id'] ?? '')) {
-                dbExecute("UPDATE tie_accommodation_units SET operational_status = 'CLEAN_READY' WHERE id = ? AND property_id = ?", [$blk['unit_id'], $propId]);
-            }
-            $message = "Room block released — unit is bookable again.";
-        } else {
-            $message = 'Block not found for this property.';
-            $messageType = 'error';
-        }
-    }
-    elseif ($action === 'staff_status') {
-        $memberId  = trim($_POST['member_id'] ?? '');
-        $newStatus = trim($_POST['new_status'] ?? 'ACTIVE');
-        if (!in_array($newStatus, ['ACTIVE', 'SUSPENDED', 'REVOKED', 'INVITED'], true)) $newStatus = 'ACTIVE';
-        dbExecute("UPDATE tie_accommodation_staff_memberships SET status = ? WHERE id = ? AND property_id = ?", [$newStatus, $memberId, $propId]);
-        accAudit('staff.membership_changed', 'staff_membership', $memberId, null, ['status' => $newStatus]);
-        $message = "Staff member status updated to " . str_replace('_', ' ', $newStatus) . '.';
-    }
-    elseif ($action === 'housekeeping_assign') {
-        $taskId    = trim($_POST['task_id']  ?? '');
-        $assignee  = trim($_POST['assignee_id'] ?? '');
-        $dueAt     = trim($_POST['due_at'] ?? '');
-        dbExecute("UPDATE tie_accommodation_unit_tasks SET assigned_user_id = ?, due_at = IF(? = '', due_at, ?) WHERE id = ? AND property_id = ?", [$assignee !== '' ? $assignee : null, $dueAt, $dueAt !== '' ? $dueAt : null, $taskId, $propId]);
-        accAudit('staff.task_assigned', 'unit_task', $taskId, null, ['assigned_user_id' => $assignee]);
-        $message = "Task assigned to team member.";
-    }
-    elseif ($action === 'request_refund') {
-        $resId  = trim($_POST['reservation_id'] ?? '');
-        $amount = max(0, (float)($_POST['refund_amount'] ?? 0));
-        $reason = trim($_POST['refund_reason'] ?? '');
-        $resRow = dbQueryOne("SELECT id, reservation_code, guest_name, subtotal, amount_paid, booking_id FROM tie_accommodation_reservations WHERE id = ? AND property_id = ? LIMIT 1", [$resId, $propId]);
-        if (empty($resRow['id'])) {
-            $message = 'Reservation not found for refund request.';
-            $messageType = 'error';
-        } elseif ($amount <= 0) {
-            $message = 'Enter a refundable amount greater than zero.';
-            $messageType = 'error';
-        } elseif ($amount > (float)$resRow['amount_paid']) {
-            $message = 'Refund cannot exceed the paid amount (MWK ' . number_format((float)$resRow['amount_paid']) . ').';
-            $messageType = 'error';
-        } else {
-            $risk = ($amount > 0.5 * (float)$resRow['subtotal']) ? 'EXCEPTION' : 'STANDARD';
-            $refIntent = !empty($resRow['booking_id'])
-                ? dbQueryOne("SELECT intent_ref FROM uthenga_payment_intents WHERE booking_id = ? ORDER BY created_at DESC LIMIT 1", [$resRow['booking_id']])
-                : null;
-            dbExecute("
-                INSERT INTO tie_accommodation_refund_requests (id, property_id, reservation_id, intent_ref, requested_by, amount, currency, reason, risk_level, status)
-                VALUES (?, ?, ?, ?, ?, ?, 'MWK', ?, ?, 'PENDING')
-            ", ['rf-'.uniqid(), $propId, $resId, $refIntent['intent_ref'] ?? null, $vendorId, $amount, mb_substr($reason !== '' ? $reason : 'Guest requested refund', 0, 1000), $risk]);
-            accAudit('finance.refund_requested', 'reservation', $resId, null, ['amount' => $amount, 'risk_level' => $risk, 'reason' => mb_substr($reason, 0, 300)]);
-            $message = "Refund request of MWK " . number_format($amount) . " submitted to the payment engine for review (" . $risk . ").";
-        }
-    }
-    elseif ($action === 'review_refund') {
-        $refundId = trim($_POST['refund_id'] ?? '');
-        $decision = trim($_POST['decision'] ?? '');
-        $note     = trim($_POST['review_note'] ?? '');
-        if (!in_array($decision, ['APPROVED', 'REJECTED'], true)) {
-            $message = 'Invalid refund decision.';
-            $messageType = 'error';
-        } else {
-            $cur = dbQueryOne("SELECT rr.*, r.booking_id, r.amount_paid FROM tie_accommodation_refund_requests rr LEFT JOIN tie_accommodation_reservations r ON r.id = rr.reservation_id WHERE rr.id = ? AND rr.property_id = ? LIMIT 1", [$refundId, $propId]);
-            if (empty($cur['id'])) {
-                $message = 'Refund request not found.';
-                $messageType = 'error';
-            } elseif (in_array($cur['status'], ['APPROVED', 'REJECTED', 'EXECUTED'], true)) {
-                $message = 'This refund request has already been reviewed.';
-                $messageType = 'error';
-            } else {
-                $fromStatus = $cur['status'];
-                if ($decision === 'REJECTED') {
-                    dbExecute("UPDATE tie_accommodation_refund_requests SET status = 'REJECTED', reviewed_by = ?, review_note = ? WHERE id = ?", [$vendorId, mb_substr($note, 0, 1000), $refundId]);
-                    dbExecute("INSERT INTO tie_accommodation_refund_events (refund_request_id, actor_id, action_key, from_status, to_status, note, correlation_id) VALUES (?, ?, 'reject', ?, 'REJECTED', ?, ?)", [$refundId, $vendorId, $fromStatus, $note ?: null, $refundId]);
-                    accAudit('finance.refund_reviewed', 'refund_request', $refundId, ['status' => $fromStatus], ['status' => 'REJECTED']);
-                    $message = "Refund request rejected.";
-                } elseif (empty($cur['intent_ref'])) {
-                    // No payment-engine record for this booking — cannot safely auto-reverse
-                    // ledgers that were never posted for it. Route to manual handling instead
-                    // of silently executing (or silently doing nothing).
-                    dbExecute("UPDATE tie_accommodation_refund_requests SET status = 'MANUAL_REVIEW', reviewed_by = ?, review_note = ? WHERE id = ?", [$vendorId, mb_substr($note, 0, 1000), $refundId]);
-                    dbExecute("INSERT INTO tie_accommodation_refund_events (refund_request_id, actor_id, action_key, from_status, to_status, note, correlation_id) VALUES (?, ?, 'approve', ?, 'MANUAL_REVIEW', ?, ?)", [$refundId, $vendorId, $fromStatus, 'No payment-engine record found for this booking — settle manually outside the ledger system.', $refundId]);
-                    accAudit('finance.refund_reviewed', 'refund_request', $refundId, ['status' => $fromStatus], ['status' => 'MANUAL_REVIEW']);
-                    $message = "Approved, but no payment-engine record was found for this booking — this refund needs to be settled manually.";
-                    $messageType = 'error';
-                } else {
-                    dbExecute("UPDATE tie_accommodation_refund_requests SET status = 'EXECUTING', reviewed_by = ?, review_note = ?, approved_at = NOW() WHERE id = ?", [$vendorId, mb_substr($note, 0, 1000), $refundId]);
-                    dbExecute("INSERT INTO tie_accommodation_refund_events (refund_request_id, actor_id, action_key, from_status, to_status, note, correlation_id) VALUES (?, ?, 'approve', ?, 'EXECUTING', ?, ?)", [$refundId, $vendorId, $fromStatus, $note ?: null, $refundId]);
-
-                    $result = UthengaPaymentEngine::refundIntent((string)$cur['intent_ref'], (float)$cur['amount'], (string)$cur['reason'], $vendorId, 'accommodation', $refundId);
-
-                    if ($result['success']) {
-                        $remaining = max(0, round((float)$cur['amount_paid'] - (float)$cur['amount'], 2));
-                        $paymentStatus = $remaining <= 0 ? 'Refunded' : 'Partially Refunded';
-                        dbExecute("UPDATE tie_accommodation_reservations SET amount_paid = ?, payment_status = ? WHERE id = ?", [$remaining, $paymentStatus, $cur['reservation_id']]);
-                        if (!empty($cur['booking_id'])) {
-                            dbExecute("UPDATE bookings SET payment_status = ?, booking_status = IF(? = 'Refunded', 'refunded', booking_status), updated_at = NOW() WHERE id = ?", [$paymentStatus, $paymentStatus, $cur['booking_id']]);
-                        }
-                        dbExecute("UPDATE tie_accommodation_refund_requests SET status = 'EXECUTED', provider_refund_reference = ?, executed_at = NOW() WHERE id = ?", [$result['receipt_number'], $refundId]);
-                        dbExecute("INSERT INTO tie_accommodation_refund_events (refund_request_id, actor_id, action_key, from_status, to_status, note, correlation_id) VALUES (?, ?, 'execute', 'EXECUTING', 'EXECUTED', ?, ?)", [$refundId, $vendorId, 'Refund ledger receipt ' . $result['receipt_number'], $refundId]);
-                        accAudit('finance.refund_reviewed', 'refund_request', $refundId, ['status' => $fromStatus], ['status' => 'EXECUTED']);
-                        $message = "Refund of MWK " . number_format((float)$cur['amount']) . " approved and executed (receipt " . $result['receipt_number'] . ").";
-                    } else {
-                        dbExecute("UPDATE tie_accommodation_refund_requests SET status = 'FAILED' WHERE id = ?", [$refundId]);
-                        dbExecute("INSERT INTO tie_accommodation_refund_events (refund_request_id, actor_id, action_key, from_status, to_status, note, correlation_id) VALUES (?, ?, 'execute', 'EXECUTING', 'FAILED', ?, ?)", [$refundId, $vendorId, $result['error'] ?? 'Unknown error', $refundId]);
-                        accAudit('finance.refund_reviewed', 'refund_request', $refundId, ['status' => $fromStatus], ['status' => 'FAILED']);
-                        $message = "Refund approval failed: " . ($result['error'] ?? 'Unknown error');
-                        $messageType = 'error';
-                    }
-                }
-            }
-        }
-    }
-    elseif ($action === 'process_payout') {
-        $payoutId = trim($_POST['payout_id'] ?? '');
-        $row = dbQueryOne("SELECT id, net_payable, intent_ref FROM uthenga_vendor_payable_ledger WHERE id = ?", [$payoutId]);
-        if (empty($row['id'])) {
-            $message = 'Payout record not found in the settlement ledger.';
-            $messageType = 'error';
-        } else {
-            $openRefund = dbQueryOne("SELECT id FROM tie_accommodation_refund_requests WHERE intent_ref = ? AND status NOT IN ('REJECTED', 'EXECUTED', 'FAILED') LIMIT 1", [$row['intent_ref']]);
-            if ($openRefund) {
-                $message = 'Cannot process this payout — a refund is pending or approved against it.';
-                $messageType = 'error';
-            } else {
-                dbExecute("UPDATE uthenga_vendor_payable_ledger SET payout_status = 'PROCESSED', settled_at = NOW() WHERE id = ?", [$payoutId]);
-                accAudit('finance.payout_processed', 'vendor_payout', $payoutId, null, ['net_payable' => (float)$row['net_payable']]);
-                $message = "Payout of MWK " . number_format((float)$row['net_payable']) . " sent to your bank / mobile money account.";
-            }
-        }
-    }
-    elseif ($action === 'invite_staff') {
-        $staffEmail = trim($_POST['staff_email'] ?? '');
-        $roleKey    = trim($_POST['role_key']    ?? 'FRONT_DESK');
-
-        dbExecute("
-            INSERT INTO tie_accommodation_staff_memberships (id, property_id, invited_email, role_key, status, invited_by)
-            VALUES (?, ?, ?, ?, 'INVITED', ?)
-        ", ['sm-'.uniqid(), $propId, $staffEmail, $roleKey, $vendorId]);
-
-        $message = "Staff invitation sent to $staffEmail (Role: $roleKey)!";
-    }
-    elseif ($action === 'toggle_promo') {
-        $promoId = trim($_POST['promo_id'] ?? '');
-        $current = dbQueryOne("SELECT status FROM tie_accommodation_promotions WHERE id = ? AND vendor_id = ?", [$promoId, $vendorId]);
-        $newStatus = ($current['status'] ?? 'DRAFT') === 'ACTIVE' ? 'PAUSED' : 'ACTIVE';
-        dbExecute("UPDATE tie_accommodation_promotions SET status = ? WHERE id = ? AND vendor_id = ?", [$newStatus, $promoId, $vendorId]);
-        $message = "Promotion " . ($newStatus === 'ACTIVE' ? 'activated' : 'paused') . "!";
-    }
-    elseif ($action === 'rate_plan_save') {
-        $planId     = trim($_POST['plan_id'] ?? '');
-        $name       = trim($_POST['plan_name']  ?? 'Rate plan');
-        $roomTypeId = (int) ($_POST['room_type_id'] ?? 0);
-        $baseRate   = max(0, (float) ($_POST['base_rate'] ?? 0));
-        $weekendRate= trim($_POST['weekend_rate'] ?? '');
-        $minStay    = max(1, (int) ($_POST['minimum_stay'] ?? 1));
-        $maxStay    = max($minStay, (int) ($_POST['maximum_stay'] ?? 30));
-        $bookingMode= in_array(($_POST['booking_mode'] ?? 'INSTANT'), ['INSTANT', 'REQUEST'], true) ? $_POST['booking_mode'] : 'INSTANT';
-        $paymentMode= in_array(($_POST['payment_mode'] ?? 'FULL'), ['FULL', 'DEPOSIT'], true) ? $_POST['payment_mode'] : 'FULL';
-        $depositPct = min(100, max(0, (int) ($_POST['deposit_percent'] ?? 0)));
-        $isActive   = !empty($_POST['is_active']);
-        if ($roomTypeId <= 0 || $baseRate <= 0) {
-            $message = 'Choose a room type and a base nightly rate above zero.';
-            $messageType = 'error';
-        } else {
-            $policy = dbQueryOne("SELECT id FROM tie_accommodation_cancellation_policies WHERE property_id = ? AND is_active = 1 ORDER BY created_at LIMIT 1", [$propId]);
-            if ($planId === '') {
-                $planId = 'rp-' . uniqid();
-                dbExecute("INSERT INTO tie_accommodation_rate_plans (id, property_id, room_type_id, cancellation_policy_id, name, base_rate, booking_mode, payment_mode, deposit_percent, minimum_stay, maximum_stay, is_active)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", [$planId, $propId, $roomTypeId, $policy['id'] ?? null, $name, $baseRate, $bookingMode, $paymentMode, $depositPct, $minStay, $maxStay, $isActive ? 1 : 0]);
-                accAudit('pricing.rate_plan_created', 'rate_plan', $planId, null, ['name' => $name, 'base_rate' => $baseRate, 'room_type_id' => $roomTypeId]);
-                $message = "Rate plan '$name' created and " . ($isActive ? 'published' : 'saved as draft') . ".";
-            } else {
-                dbExecute("UPDATE tie_accommodation_rate_plans SET name = ?, base_rate = ?, booking_mode = ?, payment_mode = ?, deposit_percent = ?, minimum_stay = ?, maximum_stay = ?, is_active = ?, version = version + 1
-                           WHERE id = ? AND property_id = ?", [$name, $baseRate, $bookingMode, $paymentMode, $depositPct, $minStay, $maxStay, $isActive ? 1 : 0, $planId, $propId]);
-                accAudit('pricing.rate_plan_updated', 'rate_plan', $planId, null, ['name' => $name, 'base_rate' => $baseRate, 'is_active' => $isActive]);
-                $message = "Rate plan '$name' updated.";
-            }
-            // Weekend pricing: apply the weekend rate to Fri–Sun inventory nights for this room type
-            if ($weekendRate !== '') {
-                $wk = max(0, (float) $weekendRate);
-                $rtCap = (float) (dbQueryOne("SELECT total_rooms FROM room_types WHERE id = ? AND property_id = ?", [$roomTypeId, $propId])['total_rooms'] ?? 1);
-                $cursor = new DateTime('now', new DateTimeZone('UTC'));
-                $end = (new DateTime('now', new DateTimeZone('UTC')))->modify('+90 days');
-                $applied = 0;
-                while ($cursor <= $end) {
-                    if (in_array((int) $cursor->format('N'), [5, 6, 7], true)) {
-                        writeNightRateOverride($propId, $roomTypeId, $cursor->format('Y-m-d'), $wk > 0 ? $wk : null, $rtCap);
-                        $applied++;
-                    }
-                    $cursor->modify('+1 day');
-                }
-                accAudit('pricing.weekend_rate_applied', 'room_type', (string) $roomTypeId, null, ['weekend_rate' => $wk, 'nights' => $applied]);
-                $message .= " Weekend rate MWK " . number_format($wk) . " applied to Fri–Sun nights for the next 90 days.";
-            }
-        }
-    }
-    elseif ($action === 'rate_plan_toggle') {
-        $planId = trim($_POST['plan_id'] ?? '');
-        $plan = dbQueryOne("SELECT id, name, is_active FROM tie_accommodation_rate_plans WHERE id = ? AND property_id = ?", [$planId, $propId]);
-        if (!empty($plan['id'])) {
-            $next = $plan['is_active'] ? 0 : 1;
-            dbExecute("UPDATE tie_accommodation_rate_plans SET is_active = ?, version = version + 1 WHERE id = ? AND property_id = ?", [$next, $planId, $propId]);
-            accAudit('pricing.rate_plan_status', 'rate_plan', $planId, ['is_active' => (int)$plan['is_active']], ['is_active' => $next]);
-            $message = "Rate plan '" . $plan['name'] . "' " . ($next ? 'activated — customers now quote on it.' : 'deactivated.');
-        }
-    }
-    elseif ($action === 'night_rate_set') {
-        $roomTypeId = (int) ($_POST['room_type_id'] ?? 0);
-        $stayDate   = trim($_POST['stay_date'] ?? '');
-        $newRate    = trim($_POST['new_rate'] ?? '');
-        $reason     = trim($_POST['rate_reason'] ?? 'Manual adjustment');
-        $rt = dbQueryOne("SELECT id, total_rooms FROM room_types WHERE id = ? AND property_id = ?", [$roomTypeId, $propId]);
-        if (empty($rt['id']) || $stayDate === '') {
-            $message = 'Choose a room type and a calendar date.';
-            $messageType = 'error';
-        } else {
-            $old = engineNightlyRate($roomTypeId, $stayDate);
-            $new = $newRate === '' ? null : max(0, (float) $newRate);
-            writeNightRateOverride($propId, $roomTypeId, $stayDate, $new, (float) ($rt['total_rooms'] ?? 1));
-            accAudit('pricing.night_rate_set', 'inventory_night', $roomTypeId . '|' . $stayDate, ['rate' => $old], ['rate' => $new, 'reason' => mb_substr($reason, 0, 300)]);
-            $message = ($new === null ? 'Cleared override — engine rate restored for ' : 'Changed ' . date('d M', strtotime($stayDate)) . ' to MWK ' . number_format($new)) . " ($reason).";
-        }
-    }
-    elseif ($action === 'season_save') {
-        $seasonId  = trim($_POST['season_id'] ?? '');
-        $name      = trim($_POST['season_name'] ?? 'Peak season');
-        $start     = trim($_POST['season_start'] ?? '');
-        $end       = trim($_POST['season_end'] ?? '');
-        $pct       = max(-100, min(500, (float) ($_POST['adjustment_percent'] ?? 0)));
-        $roomIds   = array_values(array_filter(array_map('intval', (array) ($_POST['room_type_ids'] ?? []))));
-        if ($start === '' || $end === '' || $roomIds === []) {
-            $message = 'Choose season dates and at least one room type.';
-            $messageType = 'error';
-        } else {
-            if ($seasonId === '') $seasonId = 'sea-' . uniqid();
-            dbExecute("INSERT INTO tie_accommodation_pricing_seasons (id, property_id, name, starts_at, ends_at, adjustment_percent, room_type_ids, created_by)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                       ON DUPLICATE KEY UPDATE name = VALUES(name), starts_at = VALUES(starts_at), ends_at = VALUES(ends_at), adjustment_percent = VALUES(adjustment_percent), room_type_ids = VALUES(room_type_ids), applied_at = NULL",
-                       [$seasonId, $propId, $name, $start, $end, $pct, json_encode($roomIds), $vendorId]);
-            accAudit('pricing.season_saved', 'season', $seasonId, null, ['name' => $name, 'start' => $start, 'end' => $end, 'adjustment_percent' => $pct]);
-            $message = "Season '$name' saved — click Apply to write the adjusted rates into the engine calendar.";
-        }
-    }
-    elseif ($action === 'season_delete') {
-        $seasonId = trim($_POST['season_id'] ?? '');
-        dbExecute("DELETE FROM tie_accommodation_pricing_seasons WHERE id = ? AND property_id = ?", [$seasonId, $propId]);
-        accAudit('pricing.season_deleted', 'season', $seasonId, null, []);
-        $message = 'Season removed.';
-    }
-    elseif ($action === 'season_apply') {
-        $seasonId = trim($_POST['season_id'] ?? '');
-        $season = dbQueryOne("SELECT * FROM tie_accommodation_pricing_seasons WHERE id = ? AND property_id = ?", [$seasonId, $propId]);
-        if (empty($season['id'])) {
-            $message = 'Season not found.';
-            $messageType = 'error';
-        } else {
-            $roomIds = json_decode((string) ($season['room_type_ids'] ?? '[]'), true) ?: [];
-            $pct     = (float) ($season['adjustment_percent'] ?? 0);
-            $applied = 0;
-            foreach ($roomIds as $rtId) {
-                $rt = dbQueryOne("SELECT id, total_rooms FROM room_types WHERE id = ? AND property_id = ?", [(int) $rtId, $propId]);
-                if (empty($rt['id'])) continue;
-                $cap = (float) ($rt['total_rooms'] ?? 1);
-                $cursor = new DateTime($season['starts_at']);
-                $end = new DateTime($season['ends_at']);
-                while ($cursor <= $end) {
-                    $day = $cursor->format('Y-m-d');
-                    $base = engineNightlyRate((int) $rtId, $day);
-                    if ($base > 0) {
-                        $adjusted = round($base * (1 + $pct / 100), 2);
-                        writeNightRateOverride($propId, (int) $rtId, $day, $adjusted, $cap);
-                        $applied++;
-                    }
-                    $cursor->modify('+1 day');
-                }
-            }
-            dbExecute("UPDATE tie_accommodation_pricing_seasons SET applied_at = NOW() WHERE id = ?", [$seasonId]);
-            accAudit('pricing.season_applied', 'season', $seasonId, null, ['adjustment_percent' => $pct, 'nights' => $applied]);
-            $message = "Season '{$season['name']}' applied — $applied room-night overrides written to the engine calendar (" . ($pct > 0 ? '+' : '') . "$pct%).";
-        }
-    }
-    elseif ($action === 'rule_save') {
-        $ruleId  = trim($_POST['rule_id'] ?? '');
-        $name    = trim($_POST['rule_name'] ?? 'Pricing rule');
-        $kind    = in_array(($_POST['rule_kind'] ?? 'WEEKEND'), ['WEEKEND', 'PEAK', 'LONG_STAY', 'EXTRA_GUEST'], true) ? $_POST['rule_kind'] : 'WEEKEND';
-        $vType   = in_array(($_POST['value_type'] ?? 'PERCENT'), ['PERCENT', 'FIXED'], true) ? $_POST['value_type'] : 'PERCENT';
-        $value   = (float) ($_POST['rule_value'] ?? 0);
-        $priority= max(0, (int) ($_POST['rule_priority'] ?? 0));
-        if ($ruleId === '') $ruleId = 'rule-' . uniqid();
-        dbExecute("INSERT INTO tie_accommodation_pricing_rules (id, property_id, name, rule_kind, value_type, value, priority, is_active, created_by)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
-                   ON DUPLICATE KEY UPDATE name = VALUES(name), rule_kind = VALUES(rule_kind), value_type = VALUES(value_type), value = VALUES(value), priority = VALUES(priority)",
-                   [$ruleId, $propId, $name, $kind, $vType, $value, $priority, $vendorId]);
-        accAudit('pricing.rule_saved', 'pricing_rule', $ruleId, null, ['kind' => $kind, 'value' => $value, 'value_type' => $vType]);
-        $message = "Rule '$name' saved (priority $priority).";
-    }
-    elseif ($action === 'rule_toggle') {
-        $ruleId = trim($_POST['rule_id'] ?? '');
-        $rule = dbQueryOne("SELECT id, name, is_active FROM tie_accommodation_pricing_rules WHERE id = ? AND property_id = ?", [$ruleId, $propId]);
-        if (!empty($rule['id'])) {
-            $next = $rule['is_active'] ? 0 : 1;
-            dbExecute("UPDATE tie_accommodation_pricing_rules SET is_active = ? WHERE id = ? AND property_id = ?", [$next, $ruleId, $propId]);
-            $message = "Rule '{$rule['name']}' " . ($next ? 'enabled' : 'disabled') . '.';
-        }
-    }
-    elseif ($action === 'rule_delete') {
-        $ruleId = trim($_POST['rule_id'] ?? '');
-        dbExecute("DELETE FROM tie_accommodation_pricing_rules WHERE id = ? AND property_id = ?", [$ruleId, $propId]);
-        $message = 'Rule removed.';
-    }
-    elseif ($action === 'promo_save') {
-        $promoId   = trim($_POST['promo_id'] ?? '');
-        $title     = trim($_POST['promo_title'] ?? 'New promotion');
-        $desc      = trim($_POST['promo_description'] ?? '');
-        $offerType = in_array(($_POST['offer_type'] ?? 'PERCENT'), ['PERCENT', 'FIXED', 'NIGHTLY_PRICE'], true) ? $_POST['offer_type'] : 'PERCENT';
-        $discount  = max(0, (float) ($_POST['discount_percent'] ?? 0));
-        $cap       = trim($_POST['discount_cap'] ?? '');
-        $roomIds   = array_values(array_filter(array_map('intval', (array) ($_POST['room_type_ids'] ?? []))));
-        $minNights = max(1, (int) ($_POST['min_nights'] ?? 1));
-        $maxNights = max($minNights, (int) ($_POST['max_nights'] ?? 14));
-        $bkStart   = trim($_POST['booking_start'] ?? '');
-        $bkEnd     = trim($_POST['booking_end'] ?? '');
-        $stStart   = trim($_POST['stay_start'] ?? '');
-        $stEnd     = trim($_POST['stay_end'] ?? '');
-        $nonRefund = !empty($_POST['restrict_nonrefund']);
-        $noStack   = !empty($_POST['restrict_nostack']);
-        if ($roomIds === [] || $stStart === '' || $stEnd === '') {
-            $message = 'Choose at least one room type and a stay window.';
-            $messageType = 'error';
-        } else {
-            // Conflict detection: an ACTIVE/SCHEDULED promotion overlapping the same room+dates must be released first
-            // (JSON_OVERLAPS is MySQL 8 only; MariaDB needs the overlap computed in PHP)
-            $overlap = null;
-            foreach (dbQuery("SELECT * FROM tie_accommodation_promotion_profiles WHERE property_id = ?", [$propId]) ?: [] as $ppRow) {
-                if (($ppRow['promo_id'] ?? '') === $promoId) continue;
-                if (($ppRow['stay_start'] ?? '') > $stEnd || ($ppRow['stay_end'] ?? '') < $stStart) continue;
-                $prRow = dbQueryOne("SELECT title FROM tie_accommodation_promotions WHERE id = ? AND status IN ('ACTIVE', 'SCHEDULED')", [$ppRow['promo_id'] ?? '']);
-                if (empty($prRow)) continue;
-                $existingRooms = json_decode((string) ($ppRow['room_type_ids'] ?? '[]'), true) ?: [];
-                if (array_intersect($existingRooms, $roomIds)) {
-                    $overlap = ['promo_id' => $ppRow['promo_id'], 'title' => $prRow['title']];
-                    break;
-                }
-            }
-            if (!empty($overlap['promo_id'])) {
-                $message = 'Promotion conflict: "' . $overlap['title'] . '" already offers a discount on these rooms during the same stay window. Customers never receive both — release or end that promotion first.';
-                $messageType = 'error';
-            } else {
-                if ($promoId === '') {
-                    $promoId = 'pm-' . uniqid();
-                    dbExecute("INSERT INTO tie_accommodation_promotions (id, vendor_id, listing_id, title, description, discount_percent, starts_at, ends_at, status)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT')",
-                               [$promoId, $vendorId, $listingId, $title, $desc, $discount, $bkStart !== '' ? $bkStart : $stStart, $stEnd]);
-                    accAudit('promotions.created', 'promotion', $promoId, null, ['title' => $title, 'offer_type' => $offerType, 'discount' => $discount]);
-                    $message = "Promotion '$title' drafted — publish it to write the offer into the engine calendar.";
-                } else {
-                    dbExecute("UPDATE tie_accommodation_promotions SET title = ?, description = ?, discount_percent = ?, starts_at = ?, ends_at = ?, status = IF(status = 'EXPIRED', 'DRAFT', status)
-                               WHERE id = ? AND vendor_id = ?", [$title, $desc, $discount, $bkStart !== '' ? $bkStart : $stStart, $stEnd, $promoId, $vendorId]);
-                    dbExecute("DELETE FROM tie_accommodation_promotion_profiles WHERE promo_id = ?", [$promoId]);
-                    $message = "Promotion '$title' updated.";
-                }
-                dbExecute("INSERT INTO tie_accommodation_promotion_profiles (id, property_id, promo_id, offer_type, discount_cap, room_type_ids, min_nights, max_nights, min_guests, booking_start, booking_end, stay_start, stay_end, restrictions, image_url)
-                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)",
-                           ['pp-' . uniqid(), $propId, $promoId, $offerType, $cap !== '' ? (float) $cap : null, json_encode($roomIds), $minNights, $maxNights,
-                            $bkStart !== '' ? $bkStart : null, $bkEnd !== '' ? $bkEnd : null, $stStart, $stEnd,
-                            json_encode(['non_refundable' => $nonRefund, 'no_stacking' => $noStack]),
-                            trim($_POST['promo_image'] ?? '') !== '' ? trim($_POST['promo_image']) : null]);
-            }
-        }
-    }
-    elseif ($action === 'promo_status') {
-        $promoId = trim($_POST['promo_id'] ?? '');
-        $status  = strtoupper(trim($_POST['promo_status'] ?? ''));
-        if (!in_array($status, ['DRAFT', 'SCHEDULED', 'ACTIVE', 'PAUSED', 'CANCELLED', 'EXPIRED'], true)) {
-            $message = 'Invalid promotion status.';
-            $messageType = 'error';
-        } else {
-            dbExecute("UPDATE tie_accommodation_promotions SET status = ? WHERE id = ? AND vendor_id = ?", [$status, $promoId, $vendorId]);
-            accAudit('promotions.status_changed', 'promotion', $promoId, null, ['status' => $status]);
-            $message = "Promotion " . strtolower($status) . ".";
-        }
-    }
-    elseif ($action === 'promo_delete') {
-        $promoId = trim($_POST['promo_id'] ?? '');
-        dbExecute("DELETE FROM tie_accommodation_promotion_profiles WHERE promo_id = ?", [$promoId]);
-        dbExecute("DELETE FROM tie_accommodation_promotions WHERE id = ? AND vendor_id = ?", [$promoId, $vendorId]);
-        accAudit('promotions.deleted', 'promotion', $promoId, null, []);
-        $message = 'Promotion deleted.';
-    }
-    elseif ($action === 'promo_publish') {
-        $promoId = trim($_POST['promo_id'] ?? '');
-        $promo = dbQueryOne("SELECT p.*, pp.* FROM tie_accommodation_promotions p
-                             LEFT JOIN tie_accommodation_promotion_profiles pp ON pp.promo_id = p.id
-                             WHERE p.id = ? AND p.vendor_id = ?", [$promoId, $vendorId]);
-        if (empty($promo['id'])) {
-            $message = 'Promotion not found.';
-            $messageType = 'error';
-        } else {
-            $roomIds = json_decode((string) ($promo['room_type_ids'] ?? '[]'), true) ?: [];
-            $offerType = $promo['offer_type'] ?? 'PERCENT';
-            $discount  = (float) ($promo['discount_percent'] ?? 0);
-            $cap       = isset($promo['discount_cap']) ? (float) $promo['discount_cap'] : null;
-            $written = 0;
-            foreach ($roomIds as $rtId) {
-                $rt = dbQueryOne("SELECT id, total_rooms FROM room_types WHERE id = ? AND property_id = ?", [(int) $rtId, $propId]);
-                if (empty($rt['id'])) continue;
-                $capN = (float) ($rt['total_rooms'] ?? 1);
-                $cursor = new DateTime($promo['stay_start']);
-                $end = new DateTime($promo['stay_end']);
-                while ($cursor <= $end) {
-                    $day = $cursor->format('Y-m-d');
-                    $base = engineNightlyRate((int) $rtId, $day);
-                    if ($base > 0) {
-                        $effective = $base;
-                        if ($offerType === 'PERCENT') {
-                            $saving = round($base * $discount / 100, 2);
-                            if ($cap !== null && $saving > $cap) $saving = $cap;
-                            $effective = max(1, round($base - $saving, 2));
-                        } elseif ($offerType === 'FIXED') {
-                            $effective = max(1, round($base - $discount, 2));
-                        } else { // NIGHTLY_PRICE
-                            $effective = max(1, $discount);
-                        }
-                        writeNightRateOverride($propId, (int) $rtId, $day, $effective, $capN);
-                        $written++;
-                    }
-                    $cursor->modify('+1 day');
-                }
-            }
-            dbExecute("UPDATE tie_accommodation_promotions SET status = 'ACTIVE' WHERE id = ? AND vendor_id = ?", [$promoId, $vendorId]);
-            dbExecute("UPDATE tie_accommodation_promotion_profiles SET applied_at = NOW() WHERE promo_id = ?", [$promoId]);
-            accAudit('promotions.published', 'promotion', $promoId, null, ['room_nights_written' => $written, 'offer_type' => $offerType]);
-            $message = "Promotion '{$promo['title']}' published — discounted rates written to $written room-nights on the engine calendar. Customers now quote the offer.";
-        }
-    }
-    elseif ($action === 'promo_revert') {
-        $promoId = trim($_POST['promo_id'] ?? '');
-        $promo = dbQueryOne("SELECT p.*, pp.* FROM tie_accommodation_promotions p
-                             LEFT JOIN tie_accommodation_promotion_profiles pp ON pp.promo_id = p.id
-                             WHERE p.id = ? AND p.vendor_id = ?", [$promoId, $vendorId]);
-        if (empty($promo['id'])) {
-            $message = 'Promotion not found.';
-            $messageType = 'error';
-        } else {
-            // Restore the non-promotional engine rate for every affected night
-            $roomIds = json_decode((string) ($promo['room_type_ids'] ?? '[]'), true) ?: [];
-            $restored = 0;
-            foreach ($roomIds as $rtId) {
-                $rt = dbQueryOne("SELECT id, total_rooms FROM room_types WHERE id = ? AND property_id = ?", [(int) $rtId, $propId]);
-                if (empty($rt['id'])) continue;
-                $cursor = new DateTime($promo['stay_start']);
-                $end = new DateTime($promo['stay_end']);
-                while ($cursor <= $end) {
-                    writeNightRateOverride($propId, (int) $rtId, $cursor->format('Y-m-d'), null, (float) ($rt['total_rooms'] ?? 1));
-                    $restored++;
-                    $cursor->modify('+1 day');
-                }
-            }
-            dbExecute("UPDATE tie_accommodation_promotions SET status = 'PAUSED' WHERE id = ? AND vendor_id = ?", [$promoId, $vendorId]);
-            accAudit('promotions.reverted', 'promotion', $promoId, null, ['nights_restored' => $restored]);
-            $message = "Promotion '{$promo['title']}' reverted — standard engine rates restored on $restored room-nights.";
-        }
-    }
-    elseif ($action === 'review_reply') {
-        $reviewId = trim($_POST['review_id'] ?? '');
-        $reply    = trim($_POST['review_response'] ?? '');
-        $review = dbQueryOne("SELECT id FROM tie_accommodation_reviews WHERE id = ? AND property_id = ?", [$reviewId, $propId]);
-        if (empty($review['id']) || $reply === '') {
-            $message = 'Review not found or empty response.';
-            $messageType = 'error';
-        } else {
-            dbExecute("UPDATE tie_accommodation_reviews SET response = ?, responded_by = ?, responded_at = NOW() WHERE id = ? AND property_id = ?", [mb_substr($reply, 0, 2000), $vendorId, $reviewId, $propId]);
-            accAudit('reputation.review_responded', 'review', $reviewId, null, ['response_length' => mb_strlen($reply)]);
-            $message = 'Response published to the guest review.';
-        }
-    }
-    elseif ($action === 'review_flag') {
-        $reviewId = trim($_POST['review_id'] ?? '');
-        dbExecute("UPDATE tie_accommodation_reviews SET flagged = 1 - flagged WHERE id = ? AND property_id = ?", [$reviewId, $propId]);
-        $message = 'Review flag updated.';
-    }
-    elseif ($action === 'review_hide') {
-        $reviewId = trim($_POST['review_id'] ?? '');
-        $review = dbQueryOne("SELECT status FROM tie_accommodation_reviews WHERE id = ? AND property_id = ?", [$reviewId, $propId]);
-        if (!empty($review['status'])) {
-            $next = $review['status'] === 'PUBLISHED' ? 'HIDDEN' : 'PUBLISHED';
-            dbExecute("UPDATE tie_accommodation_reviews SET status = ? WHERE id = ? AND property_id = ?", [$next, $reviewId, $propId]);
-            accAudit('reputation.review_visibility', 'review', $reviewId, ['status' => $review['status']], ['status' => $next]);
-            $message = "Review " . ($next === 'HIDDEN' ? 'hidden from customer-facing trust signals.' : 're-published.');
-        }
-    }
-    elseif ($action === 'save_settings') {
-        $hotelName   = trim($_POST['hotel_name']   ?? '');
-        $phone       = trim($_POST['phone']        ?? '');
-        $email       = trim($_POST['email']        ?? '');
-        $checkInTime = trim($_POST['check_in_time'] ?? '14:00');
-        $checkOutTime= trim($_POST['check_out_time']?? '10:00');
-        $description = trim($_POST['description'] ?? '');
-
-        dbExecute("UPDATE tie_accommodation_properties SET name = ?, phone = ?, email = ?, check_in_time = ?, check_out_time = ?, description = ? WHERE id = ? AND vendor_id = ?",
-            [$hotelName !== '' ? $hotelName : $activeProperty['name'], $phone, $email, $checkInTime, $checkOutTime, $description, $propId, $vendorId]);
-        $message = "Hotel configurations saved successfully!";
-    }
-    elseif ($action === 'change_password') {
-        $current = trim($_POST['current_password'] ?? '');
-        $newPw   = trim($_POST['new_password'] ?? '');
-        if (strlen($newPw) < 8) {
-            $message = 'New password must be at least 8 characters.';
-            $messageType = 'error';
-        } else {
-            $me = dbQueryOne("SELECT password_hash FROM users WHERE id = ? LIMIT 1", [$vendorId]);
-            if (!$me || !password_verify($current, (string) ($me['password_hash'] ?? ''))) {
-                $message = 'Current password is incorrect.';
-                $messageType = 'error';
-            } else {
-                dbExecute("UPDATE users SET password_hash = ? WHERE id = ?", [password_hash($newPw, PASSWORD_BCRYPT), $vendorId]);
-                $message = 'Password changed successfully.';
-            }
-        }
-    }
-    elseif ($action === 'save_profile') {
-        $pName  = trim($_POST['profile_name']  ?? '');
-        $pPhone = trim($_POST['profile_phone'] ?? '');
-        $pLang  = trim($_POST['profile_language'] ?? 'English');
-        $pTz    = trim($_POST['profile_timezone'] ?? 'Africa/Blantyre');
-        dbExecute("UPDATE users SET name = ?, phone = ? WHERE id = ?", [$pName !== '' ? $pName : $vendor['name'], $pPhone, $vendorId]);
-        $_SESSION['acc_profile_prefs'] = ['language' => $pLang, 'timezone' => $pTz];
-        $message = 'Profile updated successfully.';
-    }
-    elseif ($action === 'message_send') {
-        $recipientType  = trim($_POST['recipient_type'] ?? 'GUEST');
-        $recipientRef   = trim($_POST['recipient_reference'] ?? '');
-        $msgBody        = trim($_POST['message_body'] ?? '');
-        if ($msgBody !== '') {
-            dbExecute("INSERT INTO tie_accommodation_messages (vendor_id, listing_id, recipient_type, recipient_reference, body) VALUES (?, ?, ?, ?, ?)",
-                [$vendorId, $listingId, $recipientType === 'STAFF' ? 'STAFF' : 'GUEST', $recipientRef !== '' ? $recipientRef : 'ALL-GUESTS', mb_substr($msgBody, 0, 1000)]);
-            $message = "Message sent to " . ($recipientRef !== '' ? $recipientRef : 'guests') . ".";
-        }
-    }
-    elseif ($action === 'deactivate_vendor') {
-        dbExecute("UPDATE users SET account_status = 'suspended' WHERE id = ?", [$vendorId]);
-        session_destroy();
-        redirect(BASE_URL . 'login.php');
-    }
-    elseif ($action === 'signout_all_devices') {
-        session_destroy();
-        redirect(BASE_URL . 'login.php');
+        [$message, $messageType] = $frontDesk('WALK_IN', $roomType, $guestName, $guestPhone, '', date('Y-m-d'), date('Y-m-d', strtotime('+1 day')), 1);
     }
     elseif ($action === 'set_active_property') {
         $targetPropId = trim($_POST['property_id'] ?? $_GET['select_property'] ?? '');
@@ -1549,7 +492,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ];
             dbExecute("
                 INSERT INTO listings (id, listing_type, title, description, location, image, gallery, vendor_id, vendor_name, rating, featured, is_active, meta)
-                VALUES (?, 'accommodation', ?, ?, ?, ?, ?, ?, ?, 4.9, 1, ?, ?)
+                VALUES (?, 'accommodation', ?, ?, ?, ?, ?, ?, ?, 0, 0, ?, ?)
             ", [
                 $listingId, $propName, $description, "$address, $city",
                 $imageUrl, json_encode([$imageUrl]),
@@ -1754,7 +697,7 @@ $realProperties = dbQuery("
            (SELECT COUNT(*) FROM tie_accommodation_reservations r WHERE r.property_id = p.id) as booking_count,
            (SELECT rating FROM listings l WHERE l.id = p.listing_id) as listing_rating
     FROM tie_accommodation_properties p
-    WHERE p.vendor_id = ?
+    WHERE p.vendor_id = ? AND p.status <> 'ARCHIVED'
     ORDER BY p.created_at DESC
 ", [$vendorId]) ?: [];
 
@@ -1797,16 +740,16 @@ if ($activeProperty) {
 } else {
     $activeProperty = [
         'id'             => 'prop-default',
-        'name'           => 'Sunrise Hotel & Luxury Suites',
-        'address'        => 'Capital City Highway, Lilongwe',
-        'city'           => 'Lilongwe',
+        'name'           => 'Add your first place',
+        'address'        => '',
+        'city'           => '',
         'timezone'       => 'Africa/Blantyre',
         'currency'       => 'MWK',
         'check_in_time'  => '14:00:00',
         'check_out_time' => '10:00:00',
-        'status'         => 'ACTIVE',
-        'phone'          => '+265 88 123 0000',
-        'email'          => 'info@sunrisehotel.mw',
+        'status'         => 'PRIVATE_DRAFT',
+        'phone'          => '',
+        'email'          => '',
     ];
 }
 $propId = $activeProperty['id'] ?? '';
@@ -2448,7 +1391,7 @@ $payStatusBadge = [
 
 
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="<?= e(uthenga_theme_preference()) ?>">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2660,7 +1603,7 @@ $payStatusBadge = [
     /* HEADER TOP BAR */
     .acc-header {
       height: 64px;
-      background: var(--acc-sidebar);
+      background: var(--acc-card);
       border-bottom: 1px solid var(--acc-border);
       padding: 0 1.6rem;
       display: flex;
@@ -2703,7 +1646,7 @@ $payStatusBadge = [
     .acc-context-menu {
       position: absolute; top: calc(100% + 0.5rem); left: 0;
       width: min(360px, calc(100vw - 2rem));
-      background: var(--acc-sidebar); border: 1px solid var(--acc-border);
+      background: var(--acc-card); border: 1px solid var(--acc-border);
       border-radius: 12px; box-shadow: 0 16px 48px rgba(0,0,0,0.35);
       padding: 0.5rem; display: none; z-index: 60;
     }
@@ -2772,7 +1715,7 @@ $payStatusBadge = [
       width: 100%;
       box-sizing: border-box;
       height: 40px;
-      background: var(--acc-sidebar);
+      background: var(--acc-card);
       border: 1px solid var(--acc-border);
       border-radius: 10px;
       padding: 0.65rem 0.85rem;
@@ -2802,7 +1745,7 @@ $payStatusBadge = [
       padding-right: 2.2rem;
       cursor: pointer;
     }
-    select.acc-search-box option { background: var(--acc-sidebar); color: var(--acc-text); }
+    select.acc-search-box option { background: var(--acc-card); color: var(--acc-text); }
     .acc-search-box { position: relative; width: 280px; }
     .acc-search-input {
       width: 100%;
@@ -2888,7 +1831,7 @@ $payStatusBadge = [
       display: flex;
       align-items: center;
       justify-content: center;
-      border: 2px solid var(--acc-sidebar);
+      border: 2px solid var(--acc-card);
       box-shadow: 0 2px 6px rgba(230, 57, 70, 0.5);
     }
 
@@ -3159,7 +2102,7 @@ $payStatusBadge = [
       flex: 1;
     }
     .acc-hk-card {
-      background: var(--acc-sidebar);
+      background: var(--acc-card);
       border: 1px solid var(--acc-border);
       border-radius: 12px;
       padding: 0.9rem;
@@ -3183,7 +2126,7 @@ $payStatusBadge = [
       flex: 1;
     }
     .acc-qa-btn {
-      background: var(--acc-sidebar);
+      background: var(--acc-card);
       border: 1px solid var(--acc-border);
       border-radius: 12px;
       padding: 0.9rem 0.5rem;
@@ -3300,7 +2243,7 @@ $payStatusBadge = [
       font-family: inherit;
       cursor: pointer;
       border: 1px solid var(--acc-border);
-      background: var(--acc-sidebar);
+      background: var(--acc-card);
       color: var(--acc-text);
       transition: all 0.2s ease;
       text-decoration: none;
@@ -3338,7 +2281,7 @@ $payStatusBadge = [
     .acc-page-hd p { font-size:.83rem; color:var(--acc-text-muted); margin:0; }
     .acc-actions { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
 
-    .acc-seg { display:flex; background:var(--acc-sidebar); border:1px solid var(--acc-border); border-radius:10px; padding:.25rem; gap:.2rem; }
+    .acc-seg { display:flex; background:var(--acc-card); border:1px solid var(--acc-border); border-radius:10px; padding:.25rem; gap:.2rem; }
     .acc-seg button { background:transparent; border:none; color:var(--acc-text-muted); font-size:.74rem; font-weight:800; font-family:inherit; padding:.42rem .8rem; border-radius:7px; cursor:pointer; display:inline-flex; align-items:center; gap:.35rem; transition:all .18s; }
     .acc-seg button:hover { color:var(--acc-text); }
     .acc-seg button.active { background:var(--acc-card-hover); color:var(--acc-text); box-shadow:var(--acc-shadow-sm); }
@@ -3353,7 +2296,7 @@ $payStatusBadge = [
 
     .acc-tab-tools { display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:1rem; }
     .acc-tab-tools-left { display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; }
-    .acc-tab-tools select { height:36px; background:var(--acc-sidebar); color:var(--acc-text); border:1px solid var(--acc-border); border-radius:9px; padding:0 .6rem; font-size:.75rem; font-weight:700; font-family:inherit; outline:none; cursor:pointer; }
+    .acc-tab-tools select { height:36px; background:var(--acc-card); color:var(--acc-text); border:1px solid var(--acc-border); border-radius:9px; padding:0 .6rem; font-size:.75rem; font-weight:700; font-family:inherit; outline:none; cursor:pointer; }
     .acc-results-count { font-size:.72rem; color:var(--acc-text-muted); font-weight:700; }
 
     .acc-legend { display:flex; gap:.8rem; align-items:center; flex-wrap:wrap; font-size:.68rem; color:var(--acc-text-soft); font-weight:700; }
@@ -3378,11 +2321,11 @@ $payStatusBadge = [
     .rm-card-hd .rm-sub { font-size:.68rem; color:var(--acc-text-muted); font-weight:600; }
     .rm-price { font-size:1rem; font-weight:900; color:var(--acc-green); white-space:nowrap; }
     .rm-amic { display:flex; flex-wrap:wrap; gap:.3rem; padding:0 1.1rem .7rem; }
-    .rm-amic span { font-size:.62rem; font-weight:700; background:var(--acc-sidebar); border:1px solid var(--acc-border); color:var(--acc-text-soft); padding:.18rem .5rem; border-radius:99px; }
+    .rm-amic span { font-size:.62rem; font-weight:700; background:var(--acc-card); border:1px solid var(--acc-border); color:var(--acc-text-soft); padding:.18rem .5rem; border-radius:99px; }
     .rm-occbar { height:7px; background:var(--acc-border); border-radius:99px; overflow:hidden; margin:.2rem 0 .35rem; }
     .rm-occbar i { display:block; height:100%; background:var(--acc-green); border-radius:99px; }
     .rm-stats { display:grid; grid-template-columns:repeat(3,1fr); gap:.5rem; padding:0 1.1rem .9rem; }
-    .rm-stat { background:var(--acc-sidebar); border:1px solid var(--acc-border); border-radius:9px; padding:.5rem; text-align:center; }
+    .rm-stat { background:var(--acc-card); border:1px solid var(--acc-border); border-radius:9px; padding:.5rem; text-align:center; }
     .rm-stat b { display:block; font-size:.85rem; color:var(--acc-text); }
     .rm-stat span { font-size:.6rem; color:var(--acc-text-muted); font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
     .rm-card footer { border-top:1px solid var(--acc-border); padding:.6rem .8rem; display:flex; gap:.4rem; }
@@ -3406,7 +2349,7 @@ $payStatusBadge = [
     .acc-modal-content.acc-wide { max-width:680px; }
     .acc-modal-content.acc-xl { max-width:780px; }
     .acc-detail-grid { display:grid; grid-template-columns:1fr 1fr; gap:.65rem; margin-bottom:1rem; }
-    .acc-detail-item { background:var(--acc-sidebar); border:1px solid var(--acc-border); border-radius:10px; padding:.7rem .85rem; }
+    .acc-detail-item { background:var(--acc-card); border:1px solid var(--acc-border); border-radius:10px; padding:.7rem .85rem; }
     .acc-detail-item span { display:block; font-size:.62rem; color:var(--acc-text-muted); font-weight:800; text-transform:uppercase; letter-spacing:.04em; margin-bottom:.2rem; }
     .acc-detail-item b { font-size:.85rem; color:var(--acc-text); }
     .acc-detail-item b.acc-green { color:var(--acc-green); }
@@ -3414,12 +2357,12 @@ $payStatusBadge = [
     .acc-detail-item b.acc-blue { color:var(--acc-blue); }
     .acc-sec-hd { display:flex; justify-content:space-between; align-items:center; margin:.35rem 0 .6rem; }
     .acc-sec-hd h4 { margin:0; font-size:.85rem; font-weight:900; color:var(--acc-text); display:flex; align-items:center; gap:.4rem; }
-    .acc-note-item { background:var(--acc-sidebar); border:1px solid var(--acc-border); border-radius:10px; padding:.7rem .85rem; margin-bottom:.5rem; }
+    .acc-note-item { background:var(--acc-card); border:1px solid var(--acc-border); border-radius:10px; padding:.7rem .85rem; margin-bottom:.5rem; }
     .acc-note-item p { margin:0 0 .35rem; font-size:.78rem; color:var(--acc-text); }
     .acc-note-meta { font-size:.63rem; color:var(--acc-text-muted); font-weight:700; }
     .acc-modal-form label { display:block; font-size:.72rem; font-weight:800; color:var(--acc-text-soft); margin-bottom:.3rem; }
     .acc-modal-form input, .acc-modal-form select, .acc-modal-form textarea {
-      width:100%; height:38px; border-radius:8px; border:1px solid var(--acc-border); background:var(--acc-sidebar);
+      width:100%; height:38px; border-radius:8px; border:1px solid var(--acc-border); background:var(--acc-card);
       color:var(--acc-text); padding:0 .75rem; font-family:inherit; font-size:.8rem; outline:none; box-sizing:border-box; margin-bottom:.7rem;
     }
     .acc-modal-form textarea { height:auto; min-height:72px; padding:.6rem .75rem; resize:vertical; }
@@ -3443,7 +2386,7 @@ $payStatusBadge = [
     @keyframes accFadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
     .acc-properties-loading{padding:3rem;color:var(--acc-text-muted);text-align:center;font-size:.86rem;letter-spacing:.02em}
     .acc-prop-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.9rem}
-    .acc-prop-summary article{position:relative;padding:1.05rem 1.15rem;background:linear-gradient(160deg,var(--acc-card),var(--acc-sidebar));border:1px solid var(--acc-border);border-radius:var(--acc-radius);overflow:hidden;transition:border-color .18s,transform .18s}
+    .acc-prop-summary article{position:relative;padding:1.05rem 1.15rem;background:linear-gradient(160deg,var(--acc-card),var(--acc-card));border:1px solid var(--acc-border);border-radius:var(--acc-radius);overflow:hidden;transition:border-color .18s,transform .18s}
     .acc-prop-summary article::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--acc-blue);opacity:.8}
     .acc-prop-summary article:nth-child(2)::before{background:var(--acc-green)}
     .acc-prop-summary article:nth-child(3)::before{background:var(--acc-purple)}
@@ -3453,11 +2396,11 @@ $payStatusBadge = [
     .acc-prop-summary span{font-size:.72rem;color:var(--acc-text-muted);font-weight:700;letter-spacing:.02em}
     /* ═══════════ Portfolio toolbar ═══════════ */
     .acc-prop-tools{display:flex;gap:.7rem;align-items:center}
-    .acc-prop-tools input,.acc-prop-tools select{background:var(--acc-sidebar);color:var(--acc-text);border:1px solid var(--acc-border);border-radius:10px;padding:.68rem .85rem;font-family:inherit;font-size:.78rem;transition:border-color .15s,box-shadow .15s}
+    .acc-prop-tools input,.acc-prop-tools select{background:var(--acc-card);color:var(--acc-text);border:1px solid var(--acc-border);border-radius:10px;padding:.68rem .85rem;font-family:inherit;font-size:.78rem;transition:border-color .15s,box-shadow .15s}
     .acc-prop-tools input:focus,.acc-prop-tools select:focus{outline:none;border-color:rgba(230,57,70,.5);box-shadow:0 0 0 3px rgba(230,57,70,.13)}
     .acc-prop-tools input{flex:1;padding-left:2.3rem;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cline x1='21' y1='21' x2='16.5' y2='16.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:.8rem center;background-size:15px}
     /* ═══════════ Portfolio hero ═══════════ */
-    .acc-prop-hero{display:flex;gap:1.2rem;padding:1.25rem;border-radius:var(--acc-radius);background:linear-gradient(150deg,var(--acc-card) 0%,var(--acc-sidebar) 55%,#101c36 100%);border:1px solid var(--acc-border);position:relative;overflow:hidden}
+    .acc-prop-hero{display:flex;gap:1.2rem;padding:1.25rem;border-radius:var(--acc-radius);background:linear-gradient(150deg,var(--acc-card) 0%,var(--acc-card) 55%,#101c36 100%);border:1px solid var(--acc-border);position:relative;overflow:hidden}
     .acc-prop-hero::after{content:"";position:absolute;inset:0;background:radial-gradient(640px 220px at 88% -30%,rgba(56,189,248,.12),transparent 60%);pointer-events:none}
     .acc-prop-hero>*{position:relative}
     .acc-prop-hero-cover{width:190px;height:128px;border-radius:12px;overflow:hidden;flex:none;background:linear-gradient(135deg,#173d44,#17263c);box-shadow:0 10px 30px rgba(0,0,0,.4);border:1px solid var(--acc-border-light)}
@@ -3481,7 +2424,7 @@ $payStatusBadge = [
     .acc-prop-hero-health small{font-size:.68rem;color:var(--acc-text-muted);font-weight:700}
     /* ═══════════ Alerts ═══════════ */
     .acc-alert-strip{display:grid;gap:.45rem}
-    .acc-alert-row{display:flex;align-items:flex-start;gap:.6rem;padding:.6rem .85rem;border-radius:10px;font-size:.76rem;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text-soft);font-weight:600}
+    .acc-alert-row{display:flex;align-items:flex-start;gap:.6rem;padding:.6rem .85rem;border-radius:10px;font-size:.76rem;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text-soft);font-weight:600}
     .acc-alert-row.warn{border-color:rgba(245,158,11,.32);background:rgba(245,158,11,.07)}
     .acc-alert-row.err{border-color:rgba(239,68,68,.32);background:rgba(239,68,68,.07)}
     .acc-alert-row.ok{border-color:rgba(16,185,129,.32);background:rgba(16,185,129,.06)}
@@ -3496,7 +2439,7 @@ $payStatusBadge = [
     /* ═══════════ Card grid ═══════════ */
     .acc-prop-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:1rem}
     /* ── Property card: no overflow:hidden on article; clip only the cover image ── */
-    .acc-prop-card{background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:var(--acc-radius);display:flex;flex-direction:column;transition:transform .2s,border-color .2s,box-shadow .2s;position:relative}
+    .acc-prop-card{background:var(--acc-card);border:1px solid var(--acc-border);border-radius:var(--acc-radius);display:flex;flex-direction:column;transition:transform .2s,border-color .2s,box-shadow .2s;position:relative}
     .acc-prop-card:hover{transform:translateY(-3px);border-color:var(--acc-border-light);box-shadow:var(--acc-shadow)}
     /* Cover image area clips itself; the card itself must NOT overflow:hidden so the menu can escape */
     .acc-prop-cover{height:160px;display:grid;place-items:center;position:relative;background:linear-gradient(135deg,#173d44,#17263c);color:var(--acc-primary);font-size:2rem;overflow:hidden;border-radius:calc(var(--acc-radius) - 1px) calc(var(--acc-radius) - 1px) 0 0;flex-shrink:0}
@@ -3531,14 +2474,14 @@ $payStatusBadge = [
     .acc-prop-menu-btn{border:1px solid var(--acc-border);background:var(--acc-bg);color:var(--acc-text-soft);border-radius:8px;width:32px;height:32px;cursor:pointer;font-size:1.1rem;line-height:1;display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0}
     .acc-prop-menu-btn:hover{border-color:var(--acc-primary);color:var(--acc-primary);background:var(--acc-primary-soft)}
     /* Menu uses position:fixed — coordinates set by JS on open */
-    .acc-prop-menu{position:fixed;min-width:210px;background:var(--acc-sidebar);border:1px solid var(--acc-border-light);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06);padding:.4rem;z-index:9999;display:none;animation:accFadeIn .15s ease}
+    .acc-prop-menu{position:fixed;min-width:210px;background:var(--acc-card);border:1px solid var(--acc-border-light);border-radius:12px;box-shadow:0 12px 40px rgba(0,0,0,.45),0 0 0 1px rgba(255,255,255,.06);padding:.4rem;z-index:9999;display:none;animation:accFadeIn .15s ease}
     .acc-prop-menu.open{display:block}
     .acc-prop-menu button{display:flex;width:100%;gap:.55rem;align-items:center;background:transparent;border:none;color:var(--acc-text);font:inherit;font-size:.74rem;font-weight:700;text-align:left;padding:.5rem .7rem;border-radius:8px;cursor:pointer;transition:background .12s;white-space:nowrap}
     .acc-prop-menu button:hover{background:var(--acc-card-hover)}
     .acc-prop-menu button.danger{color:var(--acc-red)}
     .acc-prop-menu button.danger:hover{background:rgba(239,68,68,.1)}
     /* ═══════════ Manage property workspace ═══════════ */
-    .acc-mgmt{display:grid;grid-template-columns:218px minmax(0,1fr);gap:0;border:1px solid var(--acc-border);border-radius:var(--acc-radius);overflow:hidden;background:var(--acc-sidebar);box-shadow:var(--acc-shadow-sm)}
+    .acc-mgmt{display:grid;grid-template-columns:218px minmax(0,1fr);gap:0;border:1px solid var(--acc-border);border-radius:var(--acc-radius);overflow:hidden;background:var(--acc-card);box-shadow:var(--acc-shadow-sm)}
     .acc-mgmt-nav{border-right:1px solid var(--acc-border);padding:.7rem 0;background:var(--acc-bg)}
     .acc-mgmt-nav button{display:flex;gap:.7rem;align-items:center;width:100%;background:transparent;border:none;color:var(--acc-text-soft);font:inherit;font-size:.76rem;font-weight:800;text-align:left;padding:.6rem 1.1rem;cursor:pointer;border-left:3px solid transparent;transition:color .13s,background .13s}
     .acc-mgmt-nav button:hover{color:var(--acc-text);background:var(--acc-card-hover)}
@@ -3548,7 +2491,7 @@ $payStatusBadge = [
     .acc-mgmt-nav-ico svg{width:17px;height:17px}
     .acc-mgmt-nav small{display:block;font-size:.58rem;font-weight:700;color:var(--acc-text-muted);text-transform:uppercase;letter-spacing:.1em;padding:.6rem 1.1rem .3rem}
     .acc-mgmt-main{min-width:0;padding:1.35rem 1.5rem;background:var(--acc-card)}
-    .acc-mgmt-hd{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem 1.15rem;border-radius:var(--acc-radius);border:1px solid var(--acc-border);background:linear-gradient(150deg,var(--acc-card),var(--acc-sidebar));margin-bottom:1rem}
+    .acc-mgmt-hd{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1rem 1.15rem;border-radius:var(--acc-radius);border:1px solid var(--acc-border);background:linear-gradient(150deg,var(--acc-card),var(--acc-card));margin-bottom:1rem}
     .acc-mgmt-hd .acc-back{background:var(--acc-bg);border:1px solid var(--acc-border);color:var(--acc-text-soft);border-radius:9px;padding:.5rem .8rem;font:inherit;font-size:.72rem;font-weight:800;cursor:pointer;transition:all .15s;flex:none}
     .acc-mgmt-hd .acc-back:hover{border-color:var(--acc-primary);color:var(--acc-primary);background:var(--acc-primary-soft)}
     .acc-mgmt-title-row{display:flex;align-items:center;gap:.5rem;flex-wrap:wrap}
@@ -3589,13 +2532,13 @@ $payStatusBadge = [
     .acc-prop-policy label{grid-template-columns:auto 1fr;align-items:center;gap:.55rem;background:var(--acc-bg);border:1px solid var(--acc-border);border-radius:10px;padding:.6rem .75rem;cursor:pointer;transition:border-color .13s}
     .acc-prop-policy label:hover{border-color:var(--acc-border-light)}
     .acc-prop-policy input[type="checkbox"]{accent-color:var(--acc-green);width:15px;height:15px}
-    .acc-prop-policy input[type="time"]{background:var(--acc-sidebar);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:7px;padding:.4rem .55rem;font-family:inherit}
+    .acc-prop-policy input[type="time"]{background:var(--acc-card);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:7px;padding:.4rem .55rem;font-family:inherit}
     .acc-mgmt-grp{font-size:.78rem;font-weight:800;color:var(--acc-text);letter-spacing:.02em;margin:1rem 0 .55rem;display:flex;align-items:center;gap:.5rem}
     .acc-mgmt-grp::after{content:"";flex:1;height:1px;background:var(--acc-border)}
     .acc-mgmt-grp:first-child{margin-top:0}
     .acc-mgmt-policy-add{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:.6rem;align-items:end;margin-top:1rem;padding:1rem;border:1px solid var(--acc-border);border-radius:12px;background:var(--acc-bg)}
     .acc-mgmt-policy-add label{display:grid;gap:.35rem;font-size:.7rem;font-weight:700;color:var(--acc-text-soft)}
-    .acc-mgmt-policy-add input{background:var(--acc-sidebar);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:8px;padding:.55rem .7rem;font-family:inherit;font-size:.76rem;width:100%;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
+    .acc-mgmt-policy-add input{background:var(--acc-card);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:8px;padding:.55rem .7rem;font-family:inherit;font-size:.76rem;width:100%;box-sizing:border-box;transition:border-color .15s,box-shadow .15s}
     .acc-mgmt-policy-add input:focus{outline:none;border-color:rgba(230,57,70,.5);box-shadow:0 0 0 3px rgba(230,57,70,.13)}
     @media(max-width:760px){.acc-mgmt-policy-add{grid-template-columns:1fr 1fr}}
     @media(max-width:460px){.acc-mgmt-policy-add{grid-template-columns:1fr}}
@@ -3635,7 +2578,7 @@ $payStatusBadge = [
     .acc-savebar .saved{font-size:.7rem;color:var(--acc-green);font-weight:800}
     /* ═══════════ Wizard modal ═══════════ */
     .acc-prop-overlay{position:fixed;inset:0;background:rgba(1,8,18,.8);backdrop-filter:blur(6px);z-index:200;display:grid;place-items:center;padding:1rem}
-    .acc-prop-modal{width:min(840px,100%);max-height:94vh;overflow:auto;padding:1.5rem;background:var(--acc-sidebar);border:1px solid var(--acc-border-light);border-radius:16px;box-shadow:var(--acc-shadow-lg)}
+    .acc-prop-modal{width:min(840px,100%);max-height:94vh;overflow:auto;padding:1.5rem;background:var(--acc-card);border:1px solid var(--acc-border-light);border-radius:16px;box-shadow:var(--acc-shadow-lg)}
     .acc-prop-modal header{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid var(--acc-border);padding-bottom:.9rem}
     .acc-prop-modal header h3{margin:.25rem 0;font-size:1.15rem;color:var(--acc-text)}
     .acc-prop-modal header small{color:var(--acc-primary);font-weight:800;letter-spacing:.12em;font-size:.62rem}
@@ -3646,7 +2589,7 @@ $payStatusBadge = [
     .acc-prop-stepper span.active{color:var(--acc-primary);background:var(--acc-primary-soft);border-color:rgba(230,57,70,.35)}
     .acc-prop-upload{border:1.5px dashed var(--acc-border-light);padding:1.15rem;border-radius:11px;background:var(--acc-bg);font-size:.76rem;color:var(--acc-text-soft);display:grid;gap:.55rem}
     .acc-prop-upload b{color:var(--acc-text);font-size:.84rem}
-    .acc-prop-upload input{background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:8px;padding:.55rem;color:var(--acc-text);font-family:inherit;font-size:.74rem;width:100%;box-sizing:border-box}
+    .acc-prop-upload input{background:var(--acc-card);border:1px solid var(--acc-border);border-radius:8px;padding:.55rem;color:var(--acc-text);font-family:inherit;font-size:.74rem;width:100%;box-sizing:border-box}
     .acc-prop-review{display:grid;gap:.5rem}
     .acc-prop-review p{margin:0;padding:.65rem .8rem;border-radius:9px;background:var(--acc-bg);font-size:.78rem;border:1px solid var(--acc-border)}
     .acc-prop-review .done{color:var(--acc-green);border-color:rgba(16,185,129,.3);background:rgba(16,185,129,.07)}
@@ -3691,7 +2634,7 @@ $payStatusBadge = [
     @media (max-width:720px){ .acc-kpi-strip-6,.acc-kpi-strip-5{grid-template-columns:repeat(2,1fr);} }
 
     .acc-notice-strip { display:flex; flex-direction:column; gap:.45rem; margin-bottom:1.1rem; }
-    .acc-notice-row { display:flex; align-items:center; gap:.6rem; padding:.55rem .8rem; border-radius:10px; font-size:.76rem; border:1px solid var(--acc-border); background:var(--acc-sidebar); color:var(--acc-text-soft); }
+    .acc-notice-row { display:flex; align-items:center; gap:.6rem; padding:.55rem .8rem; border-radius:10px; font-size:.76rem; border:1px solid var(--acc-border); background:var(--acc-card); color:var(--acc-text-soft); }
     .acc-notice-row .acc-notice-ico { width:22px; height:22px; border-radius:6px; display:grid; place-items:center; font-size:.7rem; font-weight:900; flex-shrink:0; }
     .acc-notice-row.tone-danger { border-color:rgba(239,68,68,.35); background:rgba(239,68,68,.08); color:#fca5a5; }
     .acc-notice-row.tone-danger .acc-notice-ico { background:rgba(239,68,68,.2); color:#ef4444; }
@@ -3703,7 +2646,7 @@ $payStatusBadge = [
     .acc-notice-row.tone-info .acc-notice-ico { background:var(--acc-border); color:var(--acc-text-soft); }
 
     .acc-kanban { display:grid; grid-template-columns:repeat(5,minmax(215px,1fr)); gap:.9rem; align-items:stretch; overflow-x:auto; padding-bottom:.4rem; }
-    .acc-kb-col { background:var(--acc-sidebar); border:1px solid var(--acc-border); border-radius:14px; display:flex; flex-direction:column; min-height:240px; }
+    .acc-kb-col { background:var(--acc-card); border:1px solid var(--acc-border); border-radius:14px; display:flex; flex-direction:column; min-height:240px; }
     .acc-kb-hd { padding:.75rem .9rem; border-bottom:1px solid var(--acc-border); display:flex; justify-content:space-between; align-items:center; gap:.5rem; }
     .acc-kb-hd b { font-size:.72rem; letter-spacing:.06em; text-transform:uppercase; font-weight:900; }
     .acc-kb-count { border-radius:99px; padding:.14rem .55rem; font-size:.66rem; font-weight:900; }
@@ -3722,7 +2665,7 @@ $payStatusBadge = [
     .acc-kb-actions form { margin:0; }
     .acc-kb-empty { border:1px dashed var(--acc-border); border-radius:10px; padding:.8rem; text-align:center; font-size:.66rem; color:var(--acc-text-muted); font-weight:700; }
 
-    .acc-btn-sm { padding:.34rem .65rem; border-radius:7px; border:1px solid var(--acc-border); background:var(--acc-sidebar); color:var(--acc-text-soft); font-size:.66rem; font-weight:800; cursor:pointer; font-family:inherit; }
+    .acc-btn-sm { padding:.34rem .65rem; border-radius:7px; border:1px solid var(--acc-border); background:var(--acc-card); color:var(--acc-text-soft); font-size:.66rem; font-weight:800; cursor:pointer; font-family:inherit; }
     .acc-btn-sm:hover { border-color:var(--acc-border-light); color:var(--acc-text); }
     .acc-btn-sm.solid-green { background:rgba(16,185,129,.16); border-color:rgba(16,185,129,.4); color:#6ee7b7; }
     .acc-btn-sm.solid-blue { background:rgba(59,130,246,.16); border-color:rgba(59,130,246,.4); color:#93c5fd; }
@@ -3751,23 +2694,23 @@ $payStatusBadge = [
     .acc-pay-timeline-item span { font-size:.66rem; color:var(--acc-text-muted); font-weight:700; }
 
     .acc-checklist { display:grid; gap:.5rem; }
-    .acc-checklist-row { display:flex; align-items:center; gap:.6rem; padding:.55rem .7rem; background:var(--acc-sidebar); border:1px solid var(--acc-border); border-radius:9px; font-size:.77rem; color:var(--acc-text-soft); cursor:pointer; }
+    .acc-checklist-row { display:flex; align-items:center; gap:.6rem; padding:.55rem .7rem; background:var(--acc-card); border:1px solid var(--acc-border); border-radius:9px; font-size:.77rem; color:var(--acc-text-soft); cursor:pointer; }
     .acc-checklist-row input { accent-color:var(--acc-primary); }
     .acc-checklist-row.checked { color:var(--acc-green); border-color:rgba(16,185,129,.35); }
 
     .acc-member-row { display:flex; align-items:center; gap:.75rem; }
     .acc-alert-inline { display:flex; gap:.6rem; align-items:flex-start; padding:.8rem .95rem; border-radius:11px; border:1px solid rgba(56,189,248,.3); background:rgba(56,189,248,.07); font-size:.76rem; color:var(--acc-text-soft); margin-bottom:1rem; }
 
-    .acc-pay-method-chip { display:inline-flex; align-items:center; gap:.35rem; font-size:.66rem; font-weight:800; padding:.2rem .55rem; border-radius:99px; background:var(--acc-sidebar); border:1px solid var(--acc-border); color:var(--acc-text-soft); }
-    .acc-pay-drawer-total { text-align:center; padding:1rem; border-radius:12px; background:var(--acc-sidebar); border:1px solid var(--acc-border); }
+    .acc-pay-method-chip { display:inline-flex; align-items:center; gap:.35rem; font-size:.66rem; font-weight:800; padding:.2rem .55rem; border-radius:99px; background:var(--acc-card); border:1px solid var(--acc-border); color:var(--acc-text-soft); }
+    .acc-pay-drawer-total { text-align:center; padding:1rem; border-radius:12px; background:var(--acc-card); border:1px solid var(--acc-border); }
     .acc-pay-drawer-total b { font-size:1.5rem; font-weight:900; color:var(--acc-green); display:block; }
     .acc-pay-drawer-total span { font-size:.64rem; color:var(--acc-text-muted); font-weight:800; text-transform:uppercase; letter-spacing:.07em; }
-    .acc-pay-break { display:flex; justify-content:space-between; padding:.55rem .8rem; border-radius:9px; background:var(--acc-sidebar); border:1px solid var(--acc-border); font-size:.78rem; color:var(--acc-text-soft); }
+    .acc-pay-break { display:flex; justify-content:space-between; padding:.55rem .8rem; border-radius:9px; background:var(--acc-card); border:1px solid var(--acc-border); font-size:.78rem; color:var(--acc-text-soft); }
     .acc-pay-break b { color:var(--acc-text); }
 
     /* ─── Revenue & Reputation: pricing calendar, promo cards, review feed ─── */
     .acc-rate-matrix th, .acc-rate-matrix td { border-bottom:1px solid var(--acc-border); }
-    .acc-rate-matrix thead th { background:var(--acc-sidebar); padding:.5rem .35rem; font-size:.68rem; text-transform:none; letter-spacing:0; }
+    .acc-rate-matrix thead th { background:var(--acc-card); padding:.5rem .35rem; font-size:.68rem; text-transform:none; letter-spacing:0; }
     .acc-rate-matrix thead th.cal-wk { background:rgba(245,158,11,.08); }
     .acc-rate-matrix td.cal-wk { background:rgba(245,158,11,.05); }
     .acc-cal-cell { display:flex; flex-direction:column; align-items:center; gap:.12rem; width:100%; background:transparent; border:1px solid transparent; border-radius:8px; padding:.32rem .15rem; cursor:pointer; font-family:inherit; transition:border-color .15s, background .15s; }
@@ -3788,10 +2731,10 @@ $payStatusBadge = [
     .acc-promo-body h3 { margin:0; font-size:.95rem; font-weight:900; }
     .acc-promo-body p { margin:0; font-size:.72rem; color:var(--acc-text-muted); font-weight:700; }
     .acc-promo-meta { display:flex; gap:.4rem; flex-wrap:wrap; font-size:.62rem; color:var(--acc-text-soft); font-weight:700; }
-    .acc-promo-meta span { background:var(--acc-sidebar); border:1px solid var(--acc-border); border-radius:99px; padding:.18rem .5rem; }
+    .acc-promo-meta span { background:var(--acc-card); border:1px solid var(--acc-border); border-radius:99px; padding:.18rem .5rem; }
     .acc-promo-stats { display:flex; gap:.5rem; flex-wrap:wrap; margin:.55rem 0 .35rem; font-size:.64rem; color:var(--acc-text-muted); font-weight:700; }
     .acc-promo-stats b { color:var(--acc-text); }
-    .acc-promo-actions { display:flex; gap:.35rem; flex-wrap:wrap; padding:.7rem .9rem; border-top:1px solid var(--acc-border); background:var(--acc-sidebar); }
+    .acc-promo-actions { display:flex; gap:.35rem; flex-wrap:wrap; padding:.7rem .9rem; border-top:1px solid var(--acc-border); background:var(--acc-card); }
 
     .acc-review-item { background:var(--acc-card); border:1px solid var(--acc-border); border-radius:14px; padding:1rem 1.1rem; }
     .acc-review-item:hover { border-color:var(--acc-border-light); }
@@ -3806,7 +2749,7 @@ $payStatusBadge = [
     .acc-bar-track i { display:block; height:100%; background:linear-gradient(90deg,var(--acc-green),#10b981); border-radius:99px; }
     /* ═══════════ Management intelligence layer: Analytics · Reports · Documents ═══════════ */
     .acc-intel{display:grid;gap:1rem;animation:accFadeIn .25s ease}
-    .acc-intel-hd{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1.1rem 1.25rem;border-radius:var(--acc-radius);border:1px solid var(--acc-border);background:linear-gradient(150deg,var(--acc-card),var(--acc-sidebar));position:relative;overflow:hidden}
+    .acc-intel-hd{display:flex;align-items:center;gap:1rem;flex-wrap:wrap;padding:1.1rem 1.25rem;border-radius:var(--acc-radius);border:1px solid var(--acc-border);background:linear-gradient(150deg,var(--acc-card),var(--acc-card));position:relative;overflow:hidden}
     .acc-intel-hd::after{content:"";position:absolute;inset:0;background:radial-gradient(560px 200px at 90% -40%,rgba(139,92,246,.14),transparent 60%);pointer-events:none}
     .acc-intel-hd>*{position:relative}
     .acc-intel-hd h1{margin:0;font-size:1.25rem;color:var(--acc-text);letter-spacing:-.01em}
@@ -3821,7 +2764,7 @@ $payStatusBadge = [
     .acc-seg-c button.on{background:var(--acc-card-hover);color:var(--acc-text);box-shadow:var(--acc-shadow-sm)}
     .acc-seg-c button.on[data-tone="primary"]{background:var(--acc-primary);color:#fff}
     .acc-intel-strip{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.8rem}
-    .acc-kpi-lg{position:relative;padding:.95rem 1rem;border-radius:var(--acc-radius);border:1px solid var(--acc-border);background:linear-gradient(160deg,var(--acc-card),var(--acc-sidebar));overflow:hidden;transition:transform .18s,border-color .18s;cursor:pointer}
+    .acc-kpi-lg{position:relative;padding:.95rem 1rem;border-radius:var(--acc-radius);border:1px solid var(--acc-border);background:linear-gradient(160deg,var(--acc-card),var(--acc-card));overflow:hidden;transition:transform .18s,border-color .18s;cursor:pointer}
     .acc-kpi-lg:hover{transform:translateY(-2px);border-color:var(--acc-border-light)}
     .acc-kpi-lg .k-lbl{font-size:.64rem;font-weight:900;color:var(--acc-text-muted);text-transform:uppercase;letter-spacing:.09em;display:flex;align-items:center;gap:.4rem}
     .acc-kpi-lg .k-ico{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;margin-bottom:.55rem}
@@ -3833,7 +2776,7 @@ $payStatusBadge = [
     .acc-kpi-lg .k-delta.flat{background:rgba(148,163,184,.14);color:var(--acc-text-muted)}
     .acc-intel-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:.9rem;align-items:stretch}
     .acc-intel-grid.tri{grid-template-columns:1fr 1fr 1fr}
-    .acc-chart-card{border:1px solid var(--acc-border);border-radius:var(--acc-radius);background:var(--acc-sidebar);overflow:hidden;display:flex;flex-direction:column}
+    .acc-chart-card{border:1px solid var(--acc-border);border-radius:var(--acc-radius);background:var(--acc-card);overflow:hidden;display:flex;flex-direction:column}
     .acc-chart-card-hd{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.85rem 1rem;border-bottom:1px solid var(--acc-border)}
     .acc-chart-card-hd h3{margin:0;font-size:.82rem;color:var(--acc-text);font-weight:900}
     .acc-chart-card-hd p{margin:.15rem 0 0;font-size:.66rem;color:var(--acc-text-muted);font-weight:700}
@@ -3884,14 +2827,14 @@ $payStatusBadge = [
     .acc-starbar .n{width:16px}
     .acc-starbar .pct{width:38px;text-align:right}
     .acc-ql-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.8rem}
-    .acc-ql-card{border:1px solid var(--acc-border);border-radius:var(--acc-radius);background:var(--acc-sidebar);padding:1rem;display:flex;flex-direction:column;gap:.5rem;cursor:pointer;transition:transform .18s,border-color .18s}
+    .acc-ql-card{border:1px solid var(--acc-border);border-radius:var(--acc-radius);background:var(--acc-card);padding:1rem;display:flex;flex-direction:column;gap:.5rem;cursor:pointer;transition:transform .18s,border-color .18s}
     .acc-ql-card:hover{transform:translateY(-3px);border-color:var(--acc-border-light)}
     .acc-ql-card .acc-ql-ico{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:1.05rem}
     .acc-ql-card b{color:var(--acc-text);font-size:.84rem;font-weight:900}
     .acc-ql-card p{margin:0;color:var(--acc-text-muted);font-size:.7rem;line-height:1.5;flex:1}
     .acc-ql-card .acc-ql-foot{display:flex;align-items:center;gap:.4rem;font-size:.64rem;color:var(--acc-text-muted);font-weight:800}
     .acc-doc-family{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:.8rem}
-    .acc-doc-family-card{border:1px solid var(--acc-border);border-radius:var(--acc-radius);background:var(--acc-sidebar);padding:1rem;cursor:pointer;transition:transform .18s,border-color .18s;position:relative;overflow:hidden}
+    .acc-doc-family-card{border:1px solid var(--acc-border);border-radius:var(--acc-radius);background:var(--acc-card);padding:1rem;cursor:pointer;transition:transform .18s,border-color .18s;position:relative;overflow:hidden}
     .acc-doc-family-card:hover{transform:translateY(-2px);border-color:var(--acc-border-light)}
     .acc-doc-family-card .df-top{display:flex;align-items:center;gap:.6rem}
     .acc-doc-family-card .df-ico{width:36px;height:36px;border-radius:10px;display:grid;place-items:center}
@@ -3908,15 +2851,15 @@ $payStatusBadge = [
     .acc-doc-badge.expired{background:rgba(239,68,68,.15);color:var(--acc-red)}
     .acc-doc-badge.pending{background:rgba(56,189,248,.15);color:var(--acc-blue)}
     .acc-intel-overlay{position:fixed;inset:0;background:rgba(1,8,18,.82);backdrop-filter:blur(6px);z-index:260;display:grid;place-items:center;padding:1rem}
-    .acc-intel-modal{width:min(860px,100%);max-height:92vh;overflow:auto;background:var(--acc-sidebar);border:1px solid var(--acc-border-light);border-radius:16px;box-shadow:var(--acc-shadow-lg);animation:accFadeIn .18s ease}
+    .acc-intel-modal{width:min(860px,100%);max-height:92vh;overflow:auto;background:var(--acc-card);border:1px solid var(--acc-border-light);border-radius:16px;box-shadow:var(--acc-shadow-lg);animation:accFadeIn .18s ease}
     .acc-intel-modal.wide{width:min(1080px,100%)}
-    .acc-intel-modal-hd{display:flex;align-items:flex-start;gap:1rem;padding:1.15rem 1.3rem;border-bottom:1px solid var(--acc-border);position:sticky;top:0;background:var(--acc-sidebar);z-index:2}
+    .acc-intel-modal-hd{display:flex;align-items:flex-start;gap:1rem;padding:1.15rem 1.3rem;border-bottom:1px solid var(--acc-border);position:sticky;top:0;background:var(--acc-card);z-index:2}
     .acc-intel-modal-hd h3{margin:.2rem 0 .15rem;font-size:1.05rem;color:var(--acc-text)}
     .acc-intel-modal-hd small{color:var(--acc-primary);font-weight:800;letter-spacing:.1em;font-size:.6rem}
     .acc-intel-modal-hd p{margin:0;color:var(--acc-text-muted);font-size:.72rem}
     .acc-intel-modal-hd .x{background:var(--acc-bg);border:1px solid var(--acc-border);color:var(--acc-text-soft);border-radius:9px;width:32px;height:32px;font-size:1rem;cursor:pointer;margin-left:auto;flex:none}
     .acc-intel-modal-bd{padding:1.2rem 1.3rem}
-    .acc-intel-modal-ft{display:flex;justify-content:flex-end;gap:.55rem;padding:1rem 1.3rem;border-top:1px solid var(--acc-border);position:sticky;bottom:0;background:var(--acc-sidebar)}
+    .acc-intel-modal-ft{display:flex;justify-content:flex-end;gap:.55rem;padding:1rem 1.3rem;border-top:1px solid var(--acc-border);position:sticky;bottom:0;background:var(--acc-card)}
     .acc-builder-steps{display:flex;gap:.45rem;overflow:auto;margin-bottom:1.1rem}
     .acc-builder-steps span{white-space:nowrap;font-size:.66rem;font-weight:800;color:var(--acc-text-muted);padding:.38rem .7rem;border-radius:99px;border:1px solid transparent;cursor:pointer}
     .acc-builder-steps span.on{color:var(--acc-primary);background:var(--acc-primary-soft);border-color:rgba(230,57,70,.35)}
@@ -4118,6 +3061,7 @@ $payStatusBadge = [
     @media(max-width:1100px){.acc-intel-strip{grid-template-columns:repeat(3,1fr)}.acc-intel-grid,.acc-intel-grid.tri{grid-template-columns:1fr}}
     @media(max-width:680px){.acc-intel-strip{grid-template-columns:repeat(2,1fr)}.acc-doc-viewer{grid-template-columns:1fr}.acc-doc-side{border-left:none;border-top:1px solid var(--acc-border)}.acc-fields-sm{grid-template-columns:1fr}}
   </style>
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/console-skin.css?v=<?= uthenga_asset_version('assets/css/console-skin.css') ?>">
 </head>
 <body>
 
@@ -4250,7 +3194,7 @@ $payStatusBadge = [
         <div class="acc-property-select" id="acc-context-switcher">
           <button type="button" class="acc-context-trigger" onclick="document.getElementById('acc-context-menu').classList.toggle('open')">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16"/></svg>
-            <span class="acc-context-name" title="<?= e($activeProperty['name'] ?: 'Sunrise Hotel') ?>"><?= e($activeProperty['name'] ?: 'Sunrise Hotel') ?></span>
+            <span class="acc-context-name" title="<?= e($activeProperty['name'] ?: 'Your place') ?>"><?= e($activeProperty['name'] ?: 'Your place') ?></span>
             <?php
               $actSt = $activeProperty['status'] ?? 'ACTIVE';
               $actStBadgeStyle = in_array($actSt, ['ACTIVE', 'PUBLISHED']) ? 'background:rgba(16,185,129,0.18);color:#10b981' : 'background:rgba(245,158,11,0.18);color:#f59e0b';
@@ -4633,9 +3577,7 @@ $payStatusBadge = [
                    <button class="acc-qa-btn" onclick="openModal('modal-walk-in')"><div class="acc-qa-icon">${ic(I.userPlus, 18)}</div><span>Walk-in Guest</span></button>
                    <button class="acc-qa-btn" onclick="openModal('modal-add-promo')"><div class="acc-qa-icon">${ic(I.tag, 18)}</div><span>New Promotion</span></button>
                    <button class="acc-qa-btn" onclick="openModal('modal-send-msg')"><div class="acc-qa-icon">${ic(I.msg, 18)}</div><span>Send Message</span></button>
-                   <button class="acc-qa-btn" onclick="openModal('modal-create-inv')"><div class="acc-qa-icon">${ic(I.doc, 18)}</div><span>Create Invoice</span></button>
                  </div>
-                 <button class="acc-qa-btn" onclick="openModal('modal-calendar')" style="flex-direction:row;justify-content:center;gap:.5rem;padding:.6rem;margin-top:.7rem"><div class="acc-qa-icon" style="width:26px;height:26px">${ic(I.cal, 15)}</div><span>View Calendar</span></button>
                </div>
              </div>
              <div class="acc-chart-card">
@@ -5803,7 +4745,7 @@ $payStatusBadge = [
                 <label>Applies to Room Types</label>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-bottom:.7rem;" id="pm-rooms-box">
                   <?php foreach ($realRoomTypes as $rtRow): ?>
-                  <label class="acc-checkbox-row" style="display:flex;align-items:center;gap:.45rem;font-size:.75rem;cursor:pointer;padding:.4rem .5rem;background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:8px;">
+                  <label class="acc-checkbox-row" style="display:flex;align-items:center;gap:.45rem;font-size:.75rem;cursor:pointer;padding:.4rem .5rem;background:var(--acc-card);border:1px solid var(--acc-border);border-radius:8px;">
                     <input type="checkbox" name="room_type_ids[]" value="<?= (int) $rtRow['id'] ?>" class="pm-room-cb" style="width:auto;height:auto;margin:0;accent-color:var(--acc-primary);"> <?= e($rtRow['room_name']) ?>
                   </label>
                   <?php endforeach; ?>
@@ -5930,7 +4872,7 @@ $payStatusBadge = [
               const cover = document.getElementById('pp-cover');
               cover.innerHTML = p.image_url ? '<img src="' + esc(p.image_url) + '" alt="" style="width:100%;height:100%;object-fit:cover;">' : '<span>★ ' + esc(p.title) + '</span>';
               document.getElementById('pp-name').textContent = p.title;
-              document.getElementById('pp-loc').textContent = 'Sunrise Hotel · Lilongwe';
+              document.getElementById('pp-loc').textContent = <?= json_encode((string) ($activeProperty['name'] . ($activeProperty['city'] ? ', ' . $activeProperty['city'] : '')), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS) ?>;
               document.getElementById('pp-offer').textContent = p.offer_type === 'PERCENT' ? p.discount + '% OFF EVERY NIGHT' : (p.offer_type === 'FIXED' ? 'MWK ' + Number(p.discount).toLocaleString() + ' OFF PER NIGHT' : 'MWK ' + Number(p.discount).toLocaleString() + ' / NIGHT');
               document.getElementById('pp-window').textContent = 'Stays ' + (p.stay_start || '—') + ' → ' + (p.stay_end || '—') + ' · min ' + p.min_nights + ' night' + (p.min_nights > 1 ? 's' : '');
               document.getElementById('pp-from').textContent = p.discount > 0 ? 'MWK ' + p.discount + '%' : '—';
@@ -6206,7 +5148,7 @@ $payStatusBadge = [
           <!-- Calendar -->
           <div id="pricing-panel-calendar" class="pricing-panel" style="display:none;">
             <div class="acc-board-tools">
-              <select id="cal-room-filter" style="background:var(--acc-sidebar);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:8px;padding:.55rem .8rem;font-family:inherit;font-size:.78rem;" onchange="filterCalendar()">
+              <select id="cal-room-filter" style="background:var(--acc-card);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:8px;padding:.55rem .8rem;font-family:inherit;font-size:.78rem;" onchange="filterCalendar()">
                 <option value="ALL">All room types</option>
                 <?php foreach ($realRoomTypes as $rtRow): ?>
                 <option value="<?= (int) $rtRow['id'] ?>"><?= e($rtRow['room_name']) ?></option>
@@ -6486,7 +5428,7 @@ $payStatusBadge = [
                 <label>Applies to Room Types</label>
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:.4rem;margin-bottom:.7rem;" id="sea-rooms-box">
                   <?php foreach ($realRoomTypes as $rtRow): ?>
-                  <label class="acc-checkbox-row" style="display:flex;align-items:center;gap:.45rem;font-size:.75rem;cursor:pointer;padding:.4rem .5rem;background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:8px;">
+                  <label class="acc-checkbox-row" style="display:flex;align-items:center;gap:.45rem;font-size:.75rem;cursor:pointer;padding:.4rem .5rem;background:var(--acc-card);border:1px solid var(--acc-border);border-radius:8px;">
                     <input type="checkbox" name="room_type_ids[]" value="<?= (int) $rtRow['id'] ?>" class="sea-room-cb" style="width:auto;height:auto;margin:0;accent-color:var(--acc-primary);"> <?= e($rtRow['room_name']) ?>
                   </label>
                   <?php endforeach; ?>
@@ -6548,7 +5490,7 @@ $payStatusBadge = [
               <div class="acc-form-2col" style="margin-bottom:.9rem;">
                 <div>
                   <label style="font-size:.72rem;font-weight:800;color:var(--acc-text-soft);display:block;margin-bottom:.3rem;">Room Type</label>
-                  <select id="qp-room" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
+                  <select id="qp-room" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
                     <?php foreach ($realRoomTypes as $rtRow): ?>
                     <option value="<?= (int) $rtRow['id'] ?>"><?= e($rtRow['room_name']) ?></option>
                     <?php endforeach; ?>
@@ -6557,15 +5499,15 @@ $payStatusBadge = [
                 <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:.5rem;">
                   <div>
                     <label style="font-size:.72rem;font-weight:800;color:var(--acc-text-soft);display:block;margin-bottom:.3rem;">Check-in</label>
-                    <input type="date" id="qp-in" value="<?= date('Y-m-d') ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
+                    <input type="date" id="qp-in" value="<?= date('Y-m-d') ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
                   </div>
                   <div>
                     <label style="font-size:.72rem;font-weight:800;color:var(--acc-text-soft);display:block;margin-bottom:.3rem;">Check-out</label>
-                    <input type="date" id="qp-out" value="<?= date('Y-m-d', strtotime('+2 days')) ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
+                    <input type="date" id="qp-out" value="<?= date('Y-m-d', strtotime('+2 days')) ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
                   </div>
                   <div>
                     <label style="font-size:.72rem;font-weight:800;color:var(--acc-text-soft);display:block;margin-bottom:.3rem;">Rooms</label>
-                    <input type="number" id="qp-qty" value="1" min="1" max="9" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
+                    <input type="number" id="qp-qty" value="1" min="1" max="9" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;font-size:.8rem;">
                   </div>
                 </div>
               </div>
@@ -6711,7 +5653,7 @@ $payStatusBadge = [
                   ).join('');
                   box.innerHTML =
                     '<div class="acc-table-card"><table class="acc-table"><thead><tr><th>Night</th><th style="text-align:right;">Engine Rate</th><th style="text-align:right;">Line Total</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
-                    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:.8rem;padding:1rem;border-radius:12px;background:var(--acc-sidebar);border:1px solid var(--acc-border);">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:.8rem;padding:1rem;border-radius:12px;background:var(--acc-card);border:1px solid var(--acc-border);">' +
                     '<div><span style="font-size:.66rem;color:var(--acc-text-muted);font-weight:800;text-transform:uppercase;">' + q.nights + ' nights × ' + q.quantity + ' room' + (q.quantity > 1 ? 's' : '') + '</span><br><span style="font-size:.72rem;color:var(--acc-text-muted);">Nightly avg MWK ' + Number(q.nightly_avg).toLocaleString() + '</span></div>' +
                     '<div style="text-align:right;"><span style="font-size:.66rem;color:var(--acc-text-muted);font-weight:800;text-transform:uppercase;">Customer total</span><br><b style="font-size:1.3rem;color:var(--acc-green);">MWK ' + Number(q.total).toLocaleString() + '</b></div></div>';
                 })
@@ -6849,7 +5791,7 @@ $payStatusBadge = [
               <p>Guest collections processed by the <strong style="color:var(--acc-text);">Uthenga Payment Engine</strong> for <?= e($activeProperty['name']) ?> — gross less engine fees equals vendor net.</p>
             </div>
             <div class="acc-actions">
-              <button class="acc-btn" onclick="alert('Exporting payment ledger to CSV (past 90 days)...')">Export CSV</button>
+              <button class="acc-btn" onclick="accCsv(this, 'payments')">Export CSV</button>
               <button class="acc-btn" onclick="openModal('modal-request-refund')">Request Refund</button>
             </div>
           </div>
@@ -6991,7 +5933,7 @@ $payStatusBadge = [
               <p>Gateway-level collection records and refunds for <strong style="color:var(--acc-text);"><?= e($activeProperty['name']) ?></strong>.</p>
             </div>
             <div class="acc-actions">
-              <button class="acc-btn" onclick="alert('Exporting transaction ledger to CSV...')">Export CSV</button>
+              <button class="acc-btn" onclick="accCsv(this, 'transactions')">Export CSV</button>
             </div>
           </div>
 
@@ -7065,7 +6007,6 @@ $payStatusBadge = [
               <p>Vendor settlement ledger — net earnings queued for transfer to your bank or mobile money account.</p>
             </div>
             <div class="acc-actions">
-              <button class="acc-btn" onclick="alert('Payout schedule: automatic every Monday 09:00 CAT. Manual requests processed within 24h.')">Payout Policy</button>
             </div>
           </div>
 
@@ -7322,7 +6263,7 @@ $payStatusBadge = [
                 </div>
                 <button onclick="closeModal('modal-review-reply')" style="background:none;border:none;color:var(--acc-text-muted);font-size:1.2rem;cursor:pointer;">✕</button>
               </div>
-              <div id="rr-quote" style="font-size:.74rem;color:var(--acc-text-soft);background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:9px;padding:.7rem .85rem;margin-bottom:.9rem;line-height:1.5;"></div>
+              <div id="rr-quote" style="font-size:.74rem;color:var(--acc-text-soft);background:var(--acc-card);border:1px solid var(--acc-border);border-radius:9px;padding:.7rem .85rem;margin-bottom:.9rem;line-height:1.5;"></div>
               <form method="POST" class="acc-modal-form">
                 <input type="hidden" name="action" value="review_reply">
                 <input type="hidden" name="review_id" id="rr-review-id" value="">
@@ -7517,7 +6458,6 @@ $payStatusBadge = [
   const DOC_URL = id => `${base}api/tie/accommodation/document.php?id=${encodeURIComponent(id)}`;
   const UPLOAD_URL = `${base}api/tie/vendor/accommodation/property-document.php`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmtDate = s => { try { return new Date(s + (s.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); } catch { return s; } };
   const fmtFull = s => { try { return new Date(s + (s.length === 10 ? 'T00:00:00' : '')).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }); } catch { return s; } };
   const cur = (D.report && D.report.property && D.report.property.currency) || (D.dashboard && D.dashboard.metrics && D.dashboard.metrics.currency) || 'MWK';
   const money = n => { try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: cur, maximumFractionDigits: 0 }).format(n || 0); } catch { return (n || 0).toFixed(0); } };
@@ -8780,10 +7720,10 @@ $payStatusBadge = [
 
         <?php else: ?>
           <!-- PRODUCTION OPERATIONAL CONSOLE FOR ANALYTICS, REPORTS, DOCUMENTS -->
-          <div style="padding:1.5rem;background:var(--acc-sidebar);border-radius:12px;border:1px solid var(--acc-border);">
+          <div style="padding:1.5rem;background:var(--acc-card);border-radius:12px;border:1px solid var(--acc-border);">
             <h3 style="font-size:1.1rem;font-weight:900;margin-bottom:.5rem;">Active <?= ucfirst($activeTab) ?> Console</h3>
             <p style="font-size:.85rem;color:var(--acc-text-soft);margin-bottom:1rem;">Live operational parameters and backend data filters for <?= e($activeProperty['name']) ?>.</p>
-            <button onclick="alert('Exporting <?= ucfirst($activeTab) ?> report...')" style="padding:.55rem 1.1rem;background:var(--acc-primary);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">
+            <button onclick="accCsv(this, <?= e(json_encode($activeTab)) ?>)" style="padding:.55rem 1.1rem;background:var(--acc-primary);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">
               Export <?= ucfirst($activeTab) ?> Data
             </button>
           </div>
@@ -9295,7 +8235,7 @@ $payStatusBadge = [
     .pw-shell { display: grid; grid-template-columns: 272px minmax(0,1fr); max-height: 92vh; background: var(--acc-card); }
 
     /* ── Left rail ── */
-    .pw-rail { background: var(--acc-sidebar); border-right: 1px solid var(--acc-border); padding: 1.5rem 1.05rem 1.05rem; display: flex; flex-direction: column; gap: 1.4rem; overflow-y: auto; }
+    .pw-rail { background: var(--acc-card); border-right: 1px solid var(--acc-border); padding: 1.5rem 1.05rem 1.05rem; display: flex; flex-direction: column; gap: 1.4rem; overflow-y: auto; }
     .pw-rail-kicker { font-size: .63rem; font-weight: 900; letter-spacing: .14em; text-transform: uppercase; color: var(--acc-primary); margin-bottom: .35rem; }
     .pw-rail-title { font-size: 1.08rem; font-weight: 900; letter-spacing: -.01em; color: var(--acc-text); margin: 0; }
     .pw-rail-sub { font-size: .7rem; color: var(--acc-text-muted); margin: .3rem 0 0; line-height: 1.5; }
@@ -9341,7 +8281,7 @@ $payStatusBadge = [
     .pw-label .req { color: var(--acc-primary); }
     .pw-label .opt { color: var(--acc-text-muted); font-weight: 700; text-transform: none; letter-spacing: 0; font-size: .62rem; }
     .pw-input, .pw-select, .pw-textarea {
-      width: 100%; background: var(--acc-sidebar); border: 1px solid var(--acc-border); border-radius: 10px;
+      width: 100%; background: var(--acc-card); border: 1px solid var(--acc-border); border-radius: 10px;
       color: var(--acc-text); font-family: inherit; font-size: .84rem; padding: 0 .85rem; height: 42px;
       transition: border-color .2s ease, box-shadow .2s ease; outline: none;
     }
@@ -9354,7 +8294,7 @@ $payStatusBadge = [
     .pw-count { font-size: .66rem; color: var(--acc-text-muted); font-weight: 700; text-align: right; margin-top: .35rem; }
     .pw-count b { color: var(--acc-text-soft); }
 
-    .pw-box { background: var(--acc-sidebar); border: 1px solid var(--acc-border); border-radius: 14px; padding: 1.25rem; }
+    .pw-box { background: var(--acc-card); border: 1px solid var(--acc-border); border-radius: 14px; padding: 1.25rem; }
     .pw-box-title { font-size: .85rem; font-weight: 900; color: var(--acc-text); margin: 0 0 .3rem; display: flex; align-items: center; gap: .5rem; }
     .pw-box-title svg { color: var(--acc-primary); }
     .pw-box-sub { font-size: .74rem; color: var(--acc-text-muted); margin: 0 0 1rem; }
@@ -9368,7 +8308,7 @@ $payStatusBadge = [
 
     /* ── Property type cards ── */
     .pw-type-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .9rem; }
-    .pw-type-card { position: relative; background: var(--acc-sidebar); border: 1.5px solid var(--acc-border); border-radius: 14px; padding: 1.35rem 1rem 1.15rem; text-align: center; cursor: pointer; transition: all .2s ease; }
+    .pw-type-card { position: relative; background: var(--acc-card); border: 1.5px solid var(--acc-border); border-radius: 14px; padding: 1.35rem 1rem 1.15rem; text-align: center; cursor: pointer; transition: all .2s ease; }
     .pw-type-card:hover { border-color: var(--acc-border-light); transform: translateY(-2px); }
     .pw-type-card.selected { border-color: var(--acc-primary); background: linear-gradient(180deg, rgba(230,57,70,.1), rgba(230,57,70,.02)); box-shadow: 0 10px 26px rgba(230,57,70,.14); }
     .pw-type-ic { width: 46px; height: 46px; margin: 0 auto .65rem; border-radius: 13px; display: flex; align-items: center; justify-content: center; background: rgba(230,57,70,.1); color: var(--acc-primary); transition: all .2s ease; }
@@ -9378,7 +8318,7 @@ $payStatusBadge = [
     .pw-type-card.selected .pw-type-check { background: var(--acc-primary); border-color: var(--acc-primary); color: #fff; }
 
     /* ── Map preview ── */
-    .pw-map { background: var(--acc-sidebar); border: 1px solid var(--acc-border); border-radius: 14px; padding: .9rem; display: flex; flex-direction: column; }
+    .pw-map { background: var(--acc-card); border: 1px solid var(--acc-border); border-radius: 14px; padding: .9rem; display: flex; flex-direction: column; }
     .pw-map-search { position: relative; display: flex; align-items: center; margin-bottom: .8rem; }
     .pw-map-search svg { position: absolute; left: .8rem; color: var(--acc-text-muted); pointer-events: none; }
     .pw-map-search input {
@@ -9405,7 +8345,7 @@ $payStatusBadge = [
     .pw-lf-pin::after { content: ''; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; background: #fff; border-radius: 50%; transform: translate(-50%,-50%); }
 
     /* ── Description editor ── */
-    .pw-textarea-shell { border: 1px solid var(--acc-border); border-radius: 10px; overflow: hidden; background: var(--acc-sidebar); }
+    .pw-textarea-shell { border: 1px solid var(--acc-border); border-radius: 10px; overflow: hidden; background: var(--acc-card); }
     .pw-textarea-shell:focus-within { border-color: var(--acc-primary); box-shadow: 0 0 0 3px rgba(230,57,70,.16); }
     .pw-editor-bar { display: flex; gap: .35rem; padding: .45rem .75rem; background: var(--acc-card); border-bottom: 1px solid var(--acc-border); }
     .pw-editor-btn { background: none; border: none; color: var(--acc-text-muted); font-size: .78rem; font-weight: 700; cursor: pointer; padding: .15rem .4rem; border-radius: 6px; font-family: inherit; }
@@ -9461,19 +8401,19 @@ $payStatusBadge = [
     .pw-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
     .pw-chip { position: relative; display: block; }
     .pw-chip input { position: absolute; opacity: 0; pointer-events: none; }
-    .pw-chip span { display: flex; align-items: center; gap: .5rem; padding: .6rem .8rem; background: var(--acc-sidebar); border: 1.5px solid var(--acc-border); border-radius: 10px; font-size: .78rem; font-weight: 700; color: var(--acc-text-soft); cursor: pointer; transition: all .18s ease; }
+    .pw-chip span { display: flex; align-items: center; gap: .5rem; padding: .6rem .8rem; background: var(--acc-card); border: 1.5px solid var(--acc-border); border-radius: 10px; font-size: .78rem; font-weight: 700; color: var(--acc-text-soft); cursor: pointer; transition: all .18s ease; }
     .pw-chip-check { width: 17px; height: 17px; border-radius: 50%; border: 1.5px solid var(--acc-border-light); display: inline-flex; align-items: center; justify-content: center; font-size: .58rem; font-style: normal; color: transparent; transition: all .18s ease; flex-shrink: 0; }
     .pw-chip span:hover { border-color: var(--acc-border-light); color: var(--acc-text); }
     .pw-chip input:checked + span { background: rgba(230,57,70,.1); border-color: var(--acc-primary); color: var(--acc-text); }
     .pw-chip input:checked + span .pw-chip-check { background: var(--acc-primary); border-color: var(--acc-primary); color: #fff; }
 
     /* ── Document dropzone ── */
-    .pw-drop { border: 1.5px dashed var(--acc-border-light); border-radius: 14px; background: var(--acc-sidebar); padding: 1.5rem; text-align: center; transition: all .2s ease; }
+    .pw-drop { border: 1.5px dashed var(--acc-border-light); border-radius: 14px; background: var(--acc-card); padding: 1.5rem; text-align: center; transition: all .2s ease; }
     .pw-drop:hover { border-color: var(--acc-primary); background: rgba(230,57,70,.04); }
 
     /* ── Review tiles ── */
     .pw-review-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .85rem; }
-    .pw-tile { background: var(--acc-sidebar); border: 1px solid var(--acc-border); border-radius: 12px; padding: .9rem 1rem; }
+    .pw-tile { background: var(--acc-card); border: 1px solid var(--acc-border); border-radius: 12px; padding: .9rem 1rem; }
     .pw-tile-kicker { font-size: .62rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--acc-text-muted); margin-bottom: .4rem; display: flex; align-items: center; gap: .4rem; }
     .pw-tile-kicker svg { color: var(--acc-primary); }
     .pw-tile-val { font-size: .82rem; font-weight: 800; color: var(--acc-text); line-height: 1.4; }
@@ -9487,7 +8427,7 @@ $payStatusBadge = [
     .pw-footer-right { display: flex; align-items: center; gap: .7rem; }
     .pw-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; height: 42px; padding: 0 1.3rem; border-radius: 10px; font-family: inherit; font-size: .8rem; font-weight: 800; cursor: pointer; transition: all .2s ease; white-space: nowrap; }
     .pw-btn:active { transform: translateY(1px); }
-    .pw-btn-ghost { background: var(--acc-sidebar); border: 1px solid var(--acc-border); color: var(--acc-text-soft); }
+    .pw-btn-ghost { background: var(--acc-card); border: 1px solid var(--acc-border); color: var(--acc-text-soft); }
     .pw-btn-ghost:hover { border-color: var(--acc-border-light); color: var(--acc-text); }
     .pw-btn-primary { background: linear-gradient(135deg, var(--acc-primary), var(--acc-primary-hover)); border: none; color: #fff; box-shadow: 0 6px 18px rgba(230,57,70,.4); }
     .pw-btn-primary:hover { transform: translateY(-1px); box-shadow: 0 9px 24px rgba(230,57,70,.5); }
@@ -10158,20 +9098,20 @@ $payStatusBadge = [
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.85rem;">
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Guest Full Name</label>
-            <input type="text" name="guest_name" required placeholder="e.g. Chisomo Phiri" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+            <input type="text" name="guest_name" required placeholder="e.g. Chisomo Phiri" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
           </div>
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Guest Phone</label>
-            <input type="text" name="guest_phone" required placeholder="+265 88 123 4567" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+            <input type="text" name="guest_phone" required placeholder="+265 88 123 4567" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
           </div>
         </div>
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Guest Email</label>
-          <input type="email" name="guest_email" placeholder="guest@email.com" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="email" name="guest_email" placeholder="guest@email.com" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Room Type</label>
-          <select name="room_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+          <select name="room_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
             <?php foreach ($realRooms as $rm): ?>
             <option value="<?= e($rm['room_name']) ?>"><?= e($rm['room_name']) ?> &mdash; MWK <?= number_format($rm['price_per_night']) ?>/night (<?= $rm['available_rooms'] ?> available)</option>
             <?php endforeach; ?>
@@ -10185,15 +9125,15 @@ $payStatusBadge = [
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.75rem;margin-bottom:0.85rem;">
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Check-in Date</label>
-            <input type="date" name="check_in" required value="<?= date('Y-m-d') ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+            <input type="date" name="check_in" required value="<?= date('Y-m-d') ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
           </div>
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Check-out Date</label>
-            <input type="date" name="check_out" required value="<?= date('Y-m-d', strtotime('+2 days')) ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+            <input type="date" name="check_out" required value="<?= date('Y-m-d', strtotime('+2 days')) ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
           </div>
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Adults</label>
-            <input type="number" name="adults" value="2" min="1" max="10" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+            <input type="number" name="adults" value="2" min="1" max="10" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
           </div>
         </div>
         <button type="submit" style="width:100%;padding:0.75rem;background:var(--acc-primary);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;margin-top:0.5rem;">Confirm Reservation</button>
@@ -10280,7 +9220,7 @@ $payStatusBadge = [
           <input type="checkbox" name="is_room_active" id="er-active" style="width:auto;height:auto;margin:0;"> Room type is active and sellable
         </label>
         <div style="display:flex;gap:.5rem;">
-          <button type="button" onclick="closeModal('modal-edit-room')" style="flex:1;padding:.75rem;background:var(--acc-sidebar);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Cancel</button>
+          <button type="button" onclick="closeModal('modal-edit-room')" style="flex:1;padding:.75rem;background:var(--acc-card);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Cancel</button>
           <button type="submit" style="flex:1.4;padding:.75rem;background:var(--acc-green);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Save Changes</button>
         </div>
       </form>
@@ -10298,15 +9238,15 @@ $payStatusBadge = [
         <input type="hidden" name="action" value="walk_in">
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Guest Name &amp; ID/Passport</label>
-          <input type="text" name="guest_name" required placeholder="e.g. John Tembo — ID #MW-94821" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="text" name="guest_name" required placeholder="e.g. John Tembo — ID #MW-94821" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Guest Phone</label>
-          <input type="text" name="guest_phone" placeholder="e.g. +265 88 123 4567" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="text" name="guest_phone" placeholder="e.g. +265 88 123 4567" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Room Type</label>
-          <select name="room_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+          <select name="room_type" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
             <?php foreach ($realRooms as $rwi): ?>
             <option value="<?= e($rwi['room_name']) ?>"><?= e($rwi['room_name']) ?> — MWK <?= number_format($rwi['price_per_night']) ?>/night</option>
             <?php endforeach; ?>
@@ -10331,20 +9271,20 @@ $payStatusBadge = [
         <input type="hidden" name="action" value="create_promo">
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Promotion Title</label>
-          <input type="text" name="promo_title" required placeholder="e.g. Weekend Special Offer — 15% OFF" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="text" name="promo_title" required placeholder="e.g. Weekend Special Offer — 15% OFF" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Discount Percent (%)</label>
-          <input type="number" name="discount_percent" value="15" min="1" max="90" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="number" name="discount_percent" value="15" min="1" max="90" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.85rem;">
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Valid From</label>
-            <input type="date" name="starts_at" value="<?= date('Y-m-d') ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+            <input type="date" name="starts_at" value="<?= date('Y-m-d') ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
           </div>
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Valid Until</label>
-            <input type="date" name="ends_at" value="<?= date('Y-m-d', strtotime('+30 days')) ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+            <input type="date" name="ends_at" value="<?= date('Y-m-d', strtotime('+30 days')) ?>" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
           </div>
         </div>
         <button type="submit" style="width:100%;padding:0.75rem;background:var(--acc-purple);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;margin-top:0.5rem;">Activate Promotion</button>
@@ -10364,7 +9304,7 @@ $payStatusBadge = [
         <label>Recipient (phone or email)</label>
         <input type="text" name="msg_target" id="msg-target" placeholder="+265 88 123 4567 or guest@email.com — leave empty to broadcast">
         <label>Message Text</label>
-        <textarea name="message_text" required rows="3" placeholder="Welcome to Sunrise Hotel..."></textarea>
+        <textarea name="message_text" required rows="3" placeholder="Welcome. Here is what you need to know..."></textarea>
         <button type="submit" style="width:100%;padding:0.75rem;background:var(--acc-cyan);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Send SMS / Notification</button>
       </form>
     </div>
@@ -10381,7 +9321,7 @@ $payStatusBadge = [
         <button onclick="closeModal('modal-booking-detail')" style="background:none;border:none;color:var(--acc-text-muted);font-size:1.2rem;cursor:pointer;">✕</button>
       </div>
 
-      <div style="display:flex;align-items:center;gap:.8rem;background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:12px;padding:.9rem 1rem;margin-bottom:1rem;">
+      <div style="display:flex;align-items:center;gap:.8rem;background:var(--acc-card);border:1px solid var(--acc-border);border-radius:12px;padding:.9rem 1rem;margin-bottom:1rem;">
         <span id="bk-guest-avatar" class="acc-initials acc-initials-md" style="background:rgba(59,130,246,.3);">—</span>
         <div style="flex:1;min-width:0;">
           <div id="bk-guest-name" style="font-weight:900;color:var(--acc-text);">—</div>
@@ -10484,7 +9424,7 @@ $payStatusBadge = [
           Current Stay
         </h4>
       </div>
-      <div id="cp-current-stay" style="background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:12px;padding:.9rem 1rem;margin-bottom:1rem;">
+      <div id="cp-current-stay" style="background:var(--acc-card);border:1px solid var(--acc-border);border-radius:12px;padding:.9rem 1rem;margin-bottom:1rem;">
         <p style="margin:0;color:var(--acc-text-muted);font-size:.78rem;">No active stay — guest is not in-house right now.</p>
       </div>
 
@@ -10534,7 +9474,7 @@ $payStatusBadge = [
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.85rem;">
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Unit Code</label>
-            <select name="unit_code" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+            <select name="unit_code" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
               <?php foreach ($realUnits as $mdu): ?>
               <option value="<?= e($mdu['unit_code']) ?>"><?= e($mdu['unit_code']) ?> — <?= e($mdu['unit_name'] ?? $mdu['unit_code']) ?></option>
               <?php endforeach; ?>
@@ -10546,7 +9486,7 @@ $payStatusBadge = [
           </div>
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Task Kind</label>
-            <select name="task_kind" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+            <select name="task_kind" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
               <option value="HOUSEKEEPING">HOUSEKEEPING</option>
               <option value="INSPECTION">INSPECTION</option>
               <option value="MAINTENANCE">MAINTENANCE</option>
@@ -10556,7 +9496,7 @@ $payStatusBadge = [
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.75rem;margin-bottom:0.85rem;">
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Priority</label>
-            <select name="priority" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+            <select name="priority" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
               <option value="NORMAL">NORMAL</option>
               <option value="HIGH">HIGH</option>
               <option value="URGENT">URGENT</option>
@@ -10565,12 +9505,12 @@ $payStatusBadge = [
           </div>
           <div>
             <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Due</label>
-            <input type="datetime-local" name="due_at" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+            <input type="datetime-local" name="due_at" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
           </div>
         </div>
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Note / Task Details</label>
-          <input type="text" name="note" required placeholder="e.g. Clean room after checkout — guest departed 10am" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="text" name="note" required placeholder="e.g. Clean room after checkout — guest departed 10am" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <button type="submit" style="width:100%;padding:0.75rem;background:var(--acc-orange);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Assign Task</button>
       </form>
@@ -10588,11 +9528,11 @@ $payStatusBadge = [
         <input type="hidden" name="action" value="invite_staff">
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Staff Email Address</label>
-          <input type="email" name="staff_email" required placeholder="e.g. staff@sunrisehotel.test" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="email" name="staff_email" required placeholder="e.g. staff@sunrisehotel.test" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <div style="margin-bottom:0.85rem;">
           <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Role Key</label>
-          <select name="role_key" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+          <select name="role_key" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
             <option value="GENERAL_MANAGER">GENERAL_MANAGER</option>
             <option value="FRONT_DESK">FRONT_DESK</option>
             <option value="RESERVATIONS">RESERVATIONS</option>
@@ -10604,48 +9544,6 @@ $payStatusBadge = [
       </form>
     </div>
   </div>
-
-  <!-- Modal: Create Invoice -->
-  <div id="modal-create-inv" class="acc-modal-bg">
-    <div class="acc-modal-content">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-        <h3 style="font-size:1.1rem;font-weight:900;">Generate Guest Invoice</h3>
-        <button onclick="closeModal('modal-create-inv')" style="background:none;border:none;color:var(--acc-text-muted);font-size:1.2rem;cursor:pointer;">✕</button>
-      </div>
-      <form onsubmit="event.preventDefault(); alert('PDF Invoice generated and emailed to guest!'); closeModal('modal-create-inv');">
-        <div style="margin-bottom:0.85rem;">
-          <label style="font-size:0.75rem;font-weight:700;display:block;margin-bottom:0.3rem;">Guest Name / Reservation Code</label>
-          <input type="text" required placeholder="e.g. Chisomo Phiri — UTH-8492" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
-        </div>
-        <button type="submit" style="width:100%;padding:0.75rem;background:var(--acc-orange);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Generate Official Invoice</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Modal: Calendar -->
-  <div id="modal-calendar" class="acc-modal-bg">
-    <div class="acc-modal-content" style="max-width:700px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;">
-        <h3 style="font-size:1.1rem;font-weight:900;">Hotel Reservation Calendar Overview</h3>
-        <button onclick="closeModal('modal-calendar')" style="background:none;border:none;color:var(--acc-text-muted);font-size:1.2rem;cursor:pointer;">✕</button>
-      </div>
-      <div style="background:var(--acc-sidebar);border:1px solid var(--acc-border);border-radius:12px;padding:1rem;font-size:0.8rem;">
-        <div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:0.85rem;border-bottom:1px solid var(--acc-border);padding-bottom:0.5rem;">
-          <span>Room</span><span>Mon 12</span><span>Tue 13</span><span>Wed 14</span><span>Thu 15</span><span>Fri 16</span><span>Sat 17</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid var(--acc-border);">
-          <span>Room 101 (Standard)</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span>Available</span><span>Available</span><span style="color:var(--acc-orange);">Booked</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;border-bottom:1px solid var(--acc-border);">
-          <span>Room 204 (Deluxe)</span><span>Available</span><span>Available</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-orange);">Booked</span><span style="color:var(--acc-orange);">Booked</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;padding:0.4rem 0;">
-          <span>Suite 401 (Executive)</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-green);">Occupied</span><span style="color:var(--acc-orange);">Booked</span><span style="color:var(--acc-orange);">Booked</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
 
   <!-- Modal: Room Inspection (housekeeping flow) -->
   <div id="modal-hk-inspect" class="acc-modal-bg" onclick="if(event.target===this)closeModal('modal-hk-inspect')">
@@ -10660,7 +9558,7 @@ $payStatusBadge = [
         <input type="hidden" name="task_id" id="hk-inspect-task" value="">
         <div style="margin-bottom:.9rem;">
           <label style="font-size:.75rem;font-weight:700;display:block;margin-bottom:.35rem;">Room to Inspect</label>
-          <select id="hk-inspect-select" onchange="hkInspectSelect()" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
+          <select id="hk-inspect-select" onchange="hkInspectSelect()" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .5rem;font-family:inherit;">
             <?php foreach ($realUnits as $iu): ?>
             <option value="<?= e($iu['id']) ?>" data-task="<?php
               $iTaskId = '';
@@ -10682,7 +9580,7 @@ $payStatusBadge = [
         </div>
         <div style="margin:.9rem 0;">
           <label style="font-size:.75rem;font-weight:700;display:block;margin-bottom:.35rem;">Fail Reason (if sending back)</label>
-          <input type="text" name="fail_reason" id="hk-fail-reason" placeholder="e.g. Bathroom not sanitized" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-sidebar);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
+          <input type="text" name="fail_reason" id="hk-fail-reason" placeholder="e.g. Bathroom not sanitized" style="width:100%;height:38px;border-radius:8px;border:1px solid var(--acc-border);background:var(--acc-card);color:var(--acc-text);padding:0 .75rem;font-family:inherit;">
         </div>
         <div style="display:flex;gap:.6rem;">
           <button type="submit" onclick="document.getElementById('hk-inspect-action').value='inspection_pass'" style="flex:1;padding:.7rem;background:var(--acc-green);color:#fff;border:none;border-radius:8px;font-weight:800;cursor:pointer;font-family:inherit;">Approve Room</button>
@@ -10911,7 +9809,6 @@ $payStatusBadge = [
       <div class="acc-sec-hd" style="margin-top:1rem;"><h4>Actions</h4></div>
       <div style="display:flex;gap:.6rem;">
         <a class="acc-btn" href="?tab=housekeeping">Open Task Board</a>
-        <button class="acc-btn" onclick="alert('Editing staff profile & permissions...')">Edit Profile</button>
       </div>
     </div>
   </div>
@@ -10922,21 +9819,33 @@ $payStatusBadge = [
   <script>
     const baseUrl = <?= json_encode(BASE_URL) ?>;
 
+    // Saves the table on screen as a spreadsheet file.
+    function accCsv(button, name) {
+      let box = button; let table = null;
+      while (box && !(table = box.querySelector('table'))) box = box.parentElement;
+      if (!table) return;
+      const cell = c => { let t = c.innerText.trim().replace(/\s+/g, ' '); if (/^[=+@-]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+      const rows = [...table.rows].filter(r => r.offsetParent).map(r => [...r.cells].map(cell).join(','));
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv' }));
+      link.download = name + '-' + new Date().toISOString().slice(0, 10) + '.csv'; link.click();
+    }
+
     // Theme Switcher Logic (Dark / Light)
     function applyAccommodationTheme(theme) {
       document.documentElement.setAttribute('data-theme', theme);
-      localStorage.setItem('uthenga_acc_theme', theme);
+      localStorage.setItem('uthenga-theme', theme); document.cookie = 'uthenga-theme=' + theme + '; path=/; max-age=31536000; SameSite=Lax';
       
       const themeText = document.getElementById('acc-theme-text');
       const themeIcon = document.getElementById('acc-theme-icon');
       const logoImg = document.getElementById('acc-logo-img');
 
       if (theme === 'light') {
-        if (themeText) themeText.textContent = 'Light Mode';
+        if (themeText) themeText.textContent = 'Dark mode';
         if (themeIcon) themeIcon.innerHTML = '<path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/>';
         if (logoImg) logoImg.src = baseUrl + 'assets/images/logo-light.png';
       } else {
-        if (themeText) themeText.textContent = 'Dark Mode';
+        if (themeText) themeText.textContent = 'Light mode';
         if (themeIcon) themeIcon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
         if (logoImg) logoImg.src = baseUrl + 'assets/images/logo-dark.png';
       }
@@ -10950,7 +9859,7 @@ $payStatusBadge = [
 
     // Initialize saved theme preference
     (function() {
-      const savedTheme = localStorage.getItem('uthenga_acc_theme') || 'dark';
+      const savedTheme = localStorage.getItem('uthenga-theme') || document.documentElement.dataset.theme || 'light';
       applyAccommodationTheme(savedTheme);
     })();
 
@@ -11753,8 +10662,7 @@ $payStatusBadge = [
           'settled'  => $lr['settled_at'] ?? '',
       ], $realLedgerRows), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
-  const mw = value => 'MWK ' + Number(value || 0).toLocaleString();
-  const fmtDate = raw => { if (!raw) return '—'; const s = String(raw).slice(0, 10); const p = s.split('-'); return p.length === 3 ? `${p[2]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1]-1]} ${p[0]}` : s; };
+  const joinedOn = raw => { if (!raw) return '—'; const s = String(raw).slice(0, 10); const p = s.split('-'); return p.length === 3 ? `${p[2]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1]-1]} ${p[0]}` : s; };
 
   function hkView(view) {
     document.querySelectorAll('#hk-view-seg .acc-seg-btn').forEach(b => b.classList.toggle('active', b.dataset.hkView === view));
@@ -11859,7 +10767,7 @@ $payStatusBadge = [
     document.getElementById('sp-grid').innerHTML = `
       <div class="acc-detail-item"><span>Role</span><b>${esc(s.role)}</b></div>
       <div class="acc-detail-item"><span>Status</span><b class="${s.status === 'ACTIVE' ? 'acc-green' : s.status === 'SUSPENDED' ? 'acc-red' : 'acc-blue'}">${esc(s.status)}</b></div>
-      <div class="acc-detail-item"><span>Joined</span><b>${fmtDate(s.joined)}</b></div>
+      <div class="acc-detail-item"><span>Joined</span><b>${joinedOn(s.joined)}</b></div>
       <div class="acc-detail-item"><span>Current Shift</span><b>${esc(s.shift || 'Morning 06:00 — 14:00')}</b></div>`;
     document.getElementById('sp-active').textContent = s.active;
     document.getElementById('sp-completed').textContent = s.completed;
@@ -11934,8 +10842,6 @@ $payStatusBadge = [
       </div>
       <div style="display:flex;flex-direction:column;gap:.5rem;">
         ${bookingRef ? `<a class="acc-btn" style="text-align:center;" href="?tab=bookings&focus=${encodeURIComponent(bookingRef)}">View Booking</a>` : ''}
-        <button class="acc-btn" onclick="alert('Opening customer profile from payment: ${esc(p.customer)}')">View Customer</button>
-        <button class="acc-btn" onclick="alert('Downloading receipt for ${esc(p.ref)}...')">Download Receipt</button>
         <button class="acc-btn" onclick="closePayDrawer(); openModal('modal-request-refund')">Request Refund</button>
       </div>`;
     document.getElementById('pay-drawer').classList.add('open');
