@@ -144,38 +144,6 @@ function replaceEmojiWithIcons(root) {
   });
 }
 
-// Preserve scroll position across PHP page reloads so sidebar navigation feels stable.
-(function () {
-  try {
-    if ('scrollRestoration' in history) {
-      history.scrollRestoration = 'manual';
-    }
-  } catch (e) {}
-
-  const key = () => `uthenga-scroll:${location.pathname}${location.search}`;
-
-  const restore = () => {
-    try {
-      if (location.hash) return;
-      const saved = sessionStorage.getItem(key());
-      if (!saved) return;
-      const y = parseInt(saved, 10);
-      if (!Number.isNaN(y)) window.scrollTo(0, y);
-    } catch (e) {}
-  };
-
-  const save = () => {
-    try {
-      sessionStorage.setItem(key(), String(window.scrollY || window.pageYOffset || 0));
-    } catch (e) {}
-  };
-
-  window.addEventListener('beforeunload', save);
-  window.addEventListener('pagehide', save);
-  window.addEventListener('load', restore);
-  window.addEventListener('pageshow', restore);
-})();
-
 // Gentle page transitions for internal navigation links.
 (function () {
   const selectors = '.sidebar-link, .dashboard-brand, .dashboard-icon-link, .navbar-links a, .navbar-actions a, .navbar-mobile-actions a';

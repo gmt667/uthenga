@@ -91,3 +91,6 @@ button.cs-menu { padding: 0 !important; } .acc-header .acc-header-left .cs-menu 
 html body :is(.boc-kpi-title, .boc-nav-label, .boc-sidebar [class*="group"], .boc-sidebar [class*="section"]) { text-transform: none !important; letter-spacing: 0 !important; }
 @media (max-width: 900px) { .boc-pair { grid-template-columns: minmax(0, 1fr); } .boc-pair > *, .boc-grid-mid > * { min-width: 0; } .boc-grid-mid { grid-template-columns: minmax(0, 1fr) !important; } .boc-card-header { flex-wrap: wrap; gap: .5rem; } .boc-kpi-card { padding: .9rem !important; } .boc-kpi-val { font-size: 1.15rem !important; } }
 html[data-theme="light"] .vc-view-btn.active { color: #06283d !important; }
+
+@media (min-width: 901px) { .boc-sidebar { position: sticky; top: 0; align-self: flex-start; height: 100vh; height: 100dvh; } .boc-nav { overscroll-behavior: contain; } }
+.boc-header { position: sticky; top: 0; z-index: 60; }
