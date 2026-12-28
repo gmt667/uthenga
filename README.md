@@ -30,7 +30,9 @@ Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MariaDB 10.6 or newer (t
 5. Set `UTHENGA_SMTP_*`. Without a mail server nobody receives a sign-up code.
 6. Set `UTHENGA_TICKET_SIGNATURE_SECRET` once and keep it. Changing it breaks tickets already sold.
 
-`setup.sql` creates starter administrator accounts. Change their passwords before going live.
+Set `UTHENGA_SUPER_ADMIN_EMAIL`, `UTHENGA_SUPER_ADMIN_PASSWORD`, `UTHENGA_ADMIN_EMAIL` and `UTHENGA_ADMIN_PASSWORD` in
+`.env`. The super admin and admin sign in with exactly those, and no page can change them. Once they are set,
+the starter administrator accounts from `setup.sql` stop working.
 
 ## Payments are off
 

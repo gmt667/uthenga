@@ -3,12 +3,14 @@
  * Database-backed administrator authentication.
  *
  * Privileged account recovery must be performed through a future CLI-only,
- * expiring and audited procedure. Web login never creates, promotes,
- * reactivates or resets administrator accounts.
+ * expiring and audited procedure. Web login never promotes, reactivates or
+ * resets an account. The two people named in .env are the exception: their
+ * account is made the first time they sign in with the password set there.
  */
 
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
+require_once __DIR__ . '/../includes/predefined_staff.php';
 
 const ADMIN_LOGIN_FAILURE_MESSAGE = 'Unable to sign in with those credentials.';
 
@@ -25,14 +27,17 @@ function authenticateAdmin(string $email, string $password): array {
     }
 
     try {
-        $user = dbQueryOne('SELECT * FROM users WHERE email = ?', [$email]);
+        $predefined = UthengaPredefinedStaff::has($email);
+        $user = ($predefined ? UthengaPredefinedStaff::signIn($email, $password) : null) ?? dbQueryOne('SELECT * FROM users WHERE email = ?', [$email]);
 
         if (!$user) {
             logUnknownAdminAuthAttempt('Admin Login Failed', 'reason=account_not_found');
             return ['success' => false, 'error' => ADMIN_LOGIN_FAILURE_MESSAGE];
         }
 
-        if (!password_verify($password, (string) ($user['password_hash'] ?? ''))) {
+        // For predefined staff only the password in .env counts, never one stored earlier.
+        $hash = (string) ($user['password_hash'] ?? '');
+        if (($predefined && !hash_equals(UthengaPredefinedStaff::all()[$email]['password'], $password)) || !password_verify($password, $hash) || UthengaPredefinedStaff::isStarterHash($hash)) {
             logAdminAuthAttempt($user, 'Failed Admin Login', 'reason=invalid_credentials');
             return ['success' => false, 'error' => ADMIN_LOGIN_FAILURE_MESSAGE];
         }

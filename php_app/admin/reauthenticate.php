@@ -16,7 +16,7 @@ $requiresTwoFactor = !empty($accountForForm['two_factor_enabled']);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validateCsrf()) {
-        $error = 'Security check failed. Please refresh and try again.';
+        $error = 'Your session has expired. Please try again.';
     } else {
         $account = adminCurrentAccount();
         $password = (string) ($_POST['password'] ?? '');
@@ -30,7 +30,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stored = $account ? dbQueryOne('SELECT password_hash FROM users WHERE id = ?', [$account['id']]) : null;
         if (!$account || !$stored || !password_verify($password, (string) ($stored['password_hash'] ?? '')) || !$twoFactorValid) {
             adminLogAuthorizationDenied('reauthentication_failed');
-            $error = 'Unable to confirm your identity. Please try again.';
+            $error = 'That is not right. Please try again.';
         } else {
             $_SESSION['admin_reauth'][$category] = time();
             logAction('Admin Reauthenticated', 'category=' . $category);
@@ -38,5 +38,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 }
-?>
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Confirm identity | Uthenga</title><link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>"></head><body><main style="max-width:480px;margin:8vh auto;padding:1.5rem"><h1>Confirm your identity</h1><p>Confirm your account before continuing with this sensitive administrative action.</p><?php if ($error): ?><p role="alert"><?= e($error) ?></p><?php endif; ?><form method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="category" value="<?= e($category) ?>"><input type="hidden" name="return" value="<?= e($returnTo) ?>"><label>Password<input required type="password" name="password" autocomplete="current-password"></label><?php if ($requiresTwoFactor): ?><label>Authentication code<input required inputmode="numeric" name="code" autocomplete="one-time-code"></label><?php endif; ?><button type="submit">Confirm and continue</button></form></main></body></html>
+require_once __DIR__ . '/../includes/auth_shell.php';
+uthenga_auth_card('Enter your password again', true);
+uthenga_auth_say($error); ?>
+  <p>This change is important, so we check it is really you.</p>
+  <form class="ut-auth__form" method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><input type="hidden" name="category" value="<?= e($category) ?>"><input type="hidden" name="return" value="<?= e($returnTo) ?>">
+    <label class="form-label" for="password">Password</label><input class="form-control" type="password" id="password" name="password" autocomplete="current-password" required autofocus>
+    <?php if ($requiresTwoFactor): ?><label class="form-label" for="code">Code from your app</label><input class="form-control ut-code" id="code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required><?php endif; ?>
+    <button class="btn btn-primary btn-lg" type="submit">Continue</button></form>
+  <div class="ut-auth__alt"><a href="<?= BASE_URL ?>admin/dashboard.php">Cancel</a></div>
+<?php uthenga_auth_end();

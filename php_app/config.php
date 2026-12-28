@@ -48,7 +48,8 @@ if (!function_exists('uthenga_load_env_file')) {
                 continue;
             }
 
-            $hashPos = strpos($value, ' #');
+            // A # inside quotes is part of the value, as in a password.
+            $hashPos = $value !== '' && ($value[0] === '"' || $value[0] === "'") && substr($value, -1) === $value[0] ? false : strpos($value, ' #');
             if ($hashPos !== false) {
                 $value = trim(substr($value, 0, $hashPos));
             }

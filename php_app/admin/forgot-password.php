@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/account_verification.php';
 require_once __DIR__ . '/../includes/auth_shell.php';
+require_once __DIR__ . '/../includes/predefined_staff.php';
 
 $error = '';
 $link = '';
@@ -17,7 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Never say whether the address belongs to staff.
         $sent = true;
         $user = dbQueryOne('SELECT id, email, role, is_approved FROM users WHERE LOWER(email) = ?', [$email]);
-        if ($user && !empty($user['is_approved']) && in_array($user['role'], ADMIN_ROLES, true)) $link = uthenga_auth_send_reset($user);
+        if ($user && !UthengaPredefinedStaff::has($email) && !empty($user['is_approved']) && in_array($user['role'], ADMIN_ROLES, true)) $link = uthenga_auth_send_reset($user);
     }
 }
 uthenga_auth_card($sent ? 'Check your email' : 'Forgot your password?', true);

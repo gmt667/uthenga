@@ -76,6 +76,7 @@ if (!function_exists('adminManagementGeneratePassword')) {
 
 [$hasPhoneColumn, $permissionsReady] = adminManagementEnsureSchema();
 
+require_once __DIR__ . '/../includes/predefined_staff.php';
 $flashSuccess = '';
 $flashError = '';
 $permissionKeys = array_keys(adminManagementPermissionSet());
@@ -243,6 +244,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
                 if (!$target) {
                     throw new RuntimeException('Admin account not found.');
                 }
+                if (UthengaPredefinedStaff::has((string) $target['email'])) throw new RuntimeException('This person’s password is set in the .env file on the server. Change it there.');
                 $tempPassword = adminManagementGeneratePassword();
                 $hash = password_hash($tempPassword, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]);
                 dbExecute('UPDATE users SET password_hash = ?, must_change_pw = 1 WHERE id = ?', [$hash, $userId]);
@@ -557,12 +559,13 @@ if (!empty($admins)) {
                     </button>
                   </form>
 
+                  <?php if (UthengaPredefinedStaff::has((string) $admin['email'])): ?><span class="text-muted">Password set on the server</span><?php else: ?>
                   <form method="POST" style="margin:0;">
                     <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
                     <input type="hidden" name="admin_action" value="reset_password">
                     <input type="hidden" name="user_id" value="<?= e($admin['id']) ?>">
                     <button type="submit" class="btn btn-sm btn-secondary" onclick="return confirm('Reset this password and force a change on next login?');">Reset Password</button>
-                  </form>
+                  </form><?php endif; ?>
 
                   <?php if ($admin['id'] !== $_SESSION['user_id']): ?>
                     <form method="POST" style="margin:0;">

@@ -3,11 +3,13 @@
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes/auth_check.php';
 require_once __DIR__ . '/includes/auth_shell.php';
+require_once __DIR__ . '/includes/predefined_staff.php';
 header('Referrer-Policy: no-referrer');
 
 $token = trim((string) ($_GET['token'] ?? ($_POST['token'] ?? '')));
 $find = static fn(string $lock = ''): ?array => $token === '' ? null : (dbQueryOne('SELECT r.id, r.user_id, u.email, u.role FROM password_resets r INNER JOIN users u ON u.id = r.user_id WHERE r.reset_token_hash = ? AND r.used_at IS NULL AND r.expires_at > ?' . $lock, [hash('sha256', $token), date('Y-m-d H:i:s')]) ?: null);
 $reset = $find();
+if ($reset && UthengaPredefinedStaff::has((string) $reset['email'])) $reset = null; // Their password lives in .env.
 $staff = ($reset && in_array($reset['role'], ADMIN_ROLES, true)) || UTHENGA_ON_ADMIN_HOST;
 $error = '';
 $done = false;
