@@ -25,10 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
     if ($postAction === 'cancel_mbanda_trip') {
         $tripId = trim($_POST['trip_id'] ?? '');
         if ($tripId) {
-            dbExecute("UPDATE ride_sharing_trips SET status = 'cancelled' WHERE id = ?", [$tripId]);
-            dbExecute("UPDATE ride_sharing_bookings SET status = 'cancelled' WHERE trip_id = ?", [$tripId]);
+            require_once __DIR__ . '/../includes/shared_taxi.php';
+            try { UthengaTaxi::cancelTrip($tripId, null, ''); $actionMsg = 'Trip cancelled. The passengers have been told.'; } catch (RuntimeException $problem) { $actionErr = $problem->getMessage(); }
             logAction('Cancel Quick Taxi Trip', "Trip ID: $tripId");
-            $actionMsg = 'Quick Taxi trip cancelled.';
         }
     } else {
         $lid  = trim($_POST['listing_id'] ?? '');

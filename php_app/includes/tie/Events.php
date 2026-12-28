@@ -395,6 +395,7 @@ final class UthengaEventsService
         $totalQuantity = UthengaEventsContracts::integer($input['total_quantity'] ?? 0, 0, 1000000, 'total_quantity');
         $saleStart = UthengaEventsContracts::nullableText($input['sale_start'] ?? null, 25);
         $saleEnd = UthengaEventsContracts::nullableText($input['sale_end'] ?? null, 25);
+        if ($saleEnd !== null && strlen($saleEnd) === 10) $saleEnd .= ' 23:59:59'; // the whole of that last day
         $accessScope = UthengaEventsContracts::nullableText($input['access_scope'] ?? null, 80);
         $tier = in_array($input['tier'] ?? null, ['standard', 'vip', 'other'], true) ? $input['tier'] : 'other';
         $category = (string) ($input['category'] ?? '');

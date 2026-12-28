@@ -28,6 +28,6 @@ renderDashboardChromeStart(['title' => $ride['title'], 'active' => 'dashboard.ph
   <?php if ($state === 'asked'): ?><p>We will tell you here as soon as it is confirmed. You have not paid anything.</p><?php endif; ?>
   <?php if ($state === 'confirmed'): ?><p><a class="btn btn-primary" href="<?= BASE_URL ?>pay.php?type=<?= $ride['kind'] ?>&amp;id=<?= rawurlencode($id) ?>">Pay <?= formatMWK($ride['fare']) ?></a></p><?php endif; ?>
   <p class="cx-none">Reference <?= e($id) ?></p>
-  <?php if (in_array($state, ['asked', 'confirmed'], true)): ?><form method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="ut-link" data-confirm="Cancel this request?">Cancel this request</button></form><?php endif; ?>
+  <?php if (in_array($state, ['asked', 'confirmed'], true)): ?><form data-confirm="Cancel this request?" method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="ut-link">Cancel this request</button></form><?php endif; ?>
 </div>
 <?php renderDashboardChromeEnd();

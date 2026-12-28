@@ -32,7 +32,7 @@ function dashboard_vendor_services(string $vendorId, string $role): array
         'accommodation' => ['Rooms and stays', 'bed', 'vendor/accommodation-control-center.php'],
         'tour' => ['Tours', 'map', 'vendor/tours-control-center.php'],
         'bus' => ['Buses', 'vehicle', 'vendor/bus-control-center.php'],
-        'transport' => ['Taxi driving', 'vehicle', 'ai.php#/driver'],
+        'transport' => ['Taxi trips', 'vehicle', 'vendor/taxi.php'],
     ];
     $active = match ($role) {
         ROLE_EVENT_ORG => ['event'], ROLE_HOTEL_MGR => ['accommodation'], ROLE_TOUR_OP => ['tour'], ROLE_TRANSPORT => ['bus', 'transport'], default => [],

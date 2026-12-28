@@ -37,7 +37,7 @@ function vendor_home_event(string $vendorId): void
         $types = dbQuery('SELECT name, price, total_quantity, remaining_quantity FROM ticket_types WHERE listing_id = ? AND is_active = 1 ORDER BY price', [$first['id']]);
         $sold = dbQueryOne("SELECT COALESCE(SUM(quantity), 0) AS n, COALESCE(SUM(total_price), 0) AS m FROM bookings WHERE listing_id = ? AND LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled'", [$first['id']]);
         $gate = UthengaGate::count($first['id']);
-        $isToday = $first['start_date'] <= date('Y-m-d');
+        $isToday = $first['start_date'] <= uthenga_malawi('Y-m-d');
     ?>
     <section class="ev-next">
       <img src="<?= e($first['image']) ?>" alt="">
@@ -62,7 +62,7 @@ function vendor_home_event(string $vendorId): void
 function vendor_home_transport(string $vendorId): void
 {
     $day = (string) ($_GET['day'] ?? '');
-    $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime($day) ? $day : date('Y-m-d');
+    $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime($day) ? $day : uthenga_malawi('Y-m-d');
     // Departures are kept in UTC; the board shows a Malawi day.
     $zone = new DateTimeZone('Africa/Blantyre');
     $from = (new DateTimeImmutable($day . ' 00:00', $zone))->setTimezone(new DateTimeZone('UTC'));
@@ -86,7 +86,7 @@ function vendor_home_transport(string $vendorId): void
           <tr class="is-<?= e($r['status']) ?>"><td><?= uthenga_local_time($r['departure_at'], 'H:i') ?></td><td><?= e($m['routeTo'] ?? $r['title']) ?></td><td><?= e($m['routeFrom'] ?? '') ?></td>
             <td><?= $r['reg_number'] ? e($r['reg_number']) . ($r['driver_name'] ? '<small>' . e($r['driver_name']) . '</small>' : '') : 'No bus yet' ?></td><td><?= $r['sold'] ?> / <?= $r['seats'] ?></td><td><?= $r['boarded'] ?></td>
             <td><?= $r['status'] === 'scheduled' ? ($full ? 'Full' : 'On time') : e(ucfirst($r['status'])) ?></td>
-            <td><?php if (in_array($r['status'], ['scheduled', 'boarding'], true) && $day === date('Y-m-d')): ?><a href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode('bus:' . $r['id']) ?>">Board</a><?php endif; ?></td></tr>
+            <td><?php if (in_array($r['status'], ['scheduled', 'boarding'], true) && $day === uthenga_malawi('Y-m-d')): ?><a href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode('bus:' . $r['id']) ?>">Board</a><?php endif; ?></td></tr>
         <?php endforeach; ?>
         <?php if (!$rows): ?><tr><td colspan="8">No departures on this day.</td></tr><?php endif; ?></tbody></table>
     </section>
@@ -99,7 +99,7 @@ function vendor_home_transport(string $vendorId): void
 /* ── Accommodation: the front desk ───────────────────────────────────────── */
 function vendor_home_accommodation(string $vendorId): void
 {
-    $today = date('Y-m-d');
+    $today = uthenga_malawi('Y-m-d');
     $stays = array_filter(vendor_bookings($vendorId, ['kind' => 'accommodation'], 2000), static fn(array $b): bool => $b['from'] && $b['to'] && in_array($b['state'], ['upcoming', 'past'], true));
     $in = array_filter($stays, static fn(array $b): bool => $b['from'] === $today);
     $out = array_filter($stays, static fn(array $b): bool => $b['to'] === $today);
@@ -133,14 +133,14 @@ function vendor_home_tour(string $vendorId): void
     $dates = [];
     foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 1", [$vendorId]) as $t) {
         $m = json_decode((string) $t['meta'], true) ?: [];
-        foreach ((array) ($m['datesAvailable'] ?? []) as $d) if ($d >= date('Y-m-d')) $dates[] = [$d, $t, (int) ($m['maxGroupSize'] ?? 0), uthenga_tour_places_left($t, $d)];
+        foreach ((array) ($m['datesAvailable'] ?? []) as $d) if ($d >= uthenga_malawi('Y-m-d')) $dates[] = [$d, $t, (int) ($m['maxGroupSize'] ?? 0), uthenga_tour_places_left($t, $d)];
     }
     usort($dates, static fn(array $a, array $b): int => strcmp($a[0], $b[0]));
     $payable = uthenga_vendor_payable_summary($vendorId);
     $week = vendor_sales_between($vendorId, date('Y-m-d', strtotime('-6 days')), date('Y-m-d', strtotime('+1 day')));
     vendor_figures([['Sales, last 7 days', formatMWK($week['sales']), $week['bookings'] . ' bookings'], ['Departures planned', count($dates), $dates ? 'Next on ' . date('j F', strtotime($dates[0][0])) : 'Add dates to sell places'], ['Owed to you', formatMWK($payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
     ?>
-    <div class="vw-split"><section><div class="cx-head"><h2>Departures</h2><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=new">Add a tour</a></div><?php if (!$dates): ?><p class="cx-none">No dates are open.</p><?php else: ?><ul class="ev-list"><?php foreach (array_slice($dates, 0, 20) as [$d, $t, $size, $left]): ?><li><span class="cx-date"><b><?= date('j', strtotime($d)) ?></b><?= date('M', strtotime($d)) ?></span><div><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=<?= rawurlencode($t['id']) ?>"><?= e($t['title']) ?></a><p><?= e($t['location']) ?></p><?php if ($d === date('Y-m-d')): ?><p><a href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode($t['id'] . '@' . $d) ?>">Check people in</a></p><?php endif; ?></div><div class="ev-sold"><i><b style="width:<?= $size ? round(($size - $left) / $size * 100) : 0 ?>%"></b></i><span><?= $size - $left ?> of <?= $size ?></span></div></li><?php endforeach; ?></ul><?php endif; ?></section>
+    <div class="vw-split"><section><div class="cx-head"><h2>Departures</h2><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=new">Add a tour</a></div><?php if (!$dates): ?><p class="cx-none">No dates are open.</p><?php else: ?><ul class="ev-list"><?php foreach (array_slice($dates, 0, 20) as [$d, $t, $size, $left]): ?><li><span class="cx-date"><b><?= date('j', strtotime($d)) ?></b><?= date('M', strtotime($d)) ?></span><div><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=<?= rawurlencode($t['id']) ?>"><?= e($t['title']) ?></a><p><?= e($t['location']) ?></p><?php if ($d === uthenga_malawi('Y-m-d')): ?><p><a href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode($t['id'] . '@' . $d) ?>">Check people in</a></p><?php endif; ?></div><div class="ev-sold"><i><b style="width:<?= $size ? round(($size - $left) / $size * 100) : 0 ?>%"></b></i><span><?= $size - $left ?> of <?= $size ?></span></div></li><?php endforeach; ?></ul><?php endif; ?></section>
       <div><?php vendor_todo_list($vendorId); ?><section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section></div></div>
     <?php
 }

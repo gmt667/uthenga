@@ -181,7 +181,7 @@ try {
                 $ticketTypeId = (int) (dbQueryOne('SELECT id FROM ticket_types WHERE listing_id = ? AND is_active = 1 AND UPPER(name) = UPPER(?) LIMIT 1', [$listingId, $ticketType])['id'] ?? 0);
             }
             if ($ticketTypeId > 0 && $listingType === 'event') {
-                $ticketRule = dbQueryOne('SELECT name, max_per_customer, min_qty, sale_start, sale_end, (sale_start IS NOT NULL AND sale_start > NOW()) AS too_early, (sale_end IS NOT NULL AND sale_end < NOW()) AS too_late FROM ticket_types WHERE id = ? AND listing_id = ? AND is_active = 1', [$ticketTypeId, $listingId]);
+                $ticketRule = dbQueryOne('SELECT name, max_per_customer, min_qty, sale_start, sale_end, (sale_start IS NOT NULL AND sale_start > DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS too_early, (sale_end IS NOT NULL AND sale_end < DATE_ADD(UTC_TIMESTAMP(), INTERVAL 2 HOUR)) AS too_late FROM ticket_types WHERE id = ? AND listing_id = ? AND is_active = 1', [$ticketTypeId, $listingId]);
                 $problem = '';
                 if (!$ticketRule) $problem = 'That ticket is no longer on sale.';
                 elseif ($ticketRule['too_early']) $problem = 'Sales for this ticket have not opened yet.';

@@ -357,7 +357,8 @@ final class UthengaTicketsService
             $saleStart = date('Y-m-d H:i:s', strtotime((string) $input['sale_start'])) ?: null;
         }
         if (!empty($input['sale_end'])) {
-            $saleEnd = date('Y-m-d H:i:s', strtotime((string) $input['sale_end'])) ?: null;
+            // A date on its own means the whole of that last day.
+            $saleEnd = date('Y-m-d H:i:s', strtotime((string) $input['sale_end'] . (strlen(trim((string) $input['sale_end'])) === 10 ? ' 23:59:59' : ''))) ?: null;
         }
         if ($saleStart && $saleEnd && $saleEnd < $saleStart) $errors['sale_end'] = 'Sales end must be after sales start.';
 
