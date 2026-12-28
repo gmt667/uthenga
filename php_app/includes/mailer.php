@@ -44,10 +44,12 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
     }
     if (uthenga_mail_withheld($to)) return true;
     $clean = static fn(string $value): string => trim(preg_replace('/[\r\n]+/', ' ', $value));
-    $encode = static fn(string $value): string => '=?UTF-8?B?' . base64_encode($clean($value)) . '?=';
+    // Plain words stay plain: needless encoding makes spam filters suspicious.
+    $encode = static fn(string $value): string => preg_match('/^[\x20-\x7e]*$/', $clean($value)) ? $clean($value) : '=?UTF-8?B?' . base64_encode($clean($value)) . '?=';
     if ($text === '') {
         $text = trim(html_entity_decode(strip_tags(preg_replace('~<(?:br|/p|/tr|/h\d|/div)[^>]*>~i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
     }
+    if (stripos($html, '<html') === false) $html = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>' . htmlspecialchars($clean($subject), ENT_QUOTES, 'UTF-8') . '</title></head><body>' . $html . '</body></html>';
     $boundary = 'uth-' . bin2hex(random_bytes(12));
     $headers = [
         'From: ' . $encode(MAIL_FROM_NAME) . ' <' . $from . '>',
@@ -60,7 +62,7 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
     ];
     $body = '';
     foreach (['text/plain' => $text, 'text/html' => $html] as $type => $content) {
-        $body .= "--{$boundary}\r\nContent-Type: {$type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($content)) . "\r\n";
+        $body .= "--{$boundary}\r\nContent-Type: {$type}; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" . quoted_printable_encode(preg_replace('/\r\n|\r|\n/', "\r\n", $content)) . "\r\n";
     }
     $body .= "--{$boundary}--\r\n";
 
@@ -68,8 +70,12 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
         // The return address must be on our own domain too, or receivers trust the message less.
         if (!preg_match('/^[\w.+-]+@[\w.-]+$/', $from)) throw new RuntimeException('The sender address is not valid.');
         if (uthenga_env('UTHENGA_SMTP_HOST', '') !== '') {
-            uthenga_smtp_send($from, $to, array_merge(['To: ' . $to, 'Subject: ' . $encode($subject)], $headers), $body);
-            return true;
+            try {
+                uthenga_smtp_send($from, $to, array_merge(['To: ' . $to, 'Subject: ' . $encode($subject)], $headers), $body);
+                return true;
+            } catch (Throwable $error) { // Better in the spam folder than not sent at all.
+                error_log('[Uthenga mail] The mail service failed, using the server instead. ' . $error->getMessage());
+            }
         }
         $sent = @mail($to, $encode($subject), $body, implode("\r\n", $headers), '-f' . $from);
         if (!$sent) error_log('[Uthenga mail] The local mail transport refused a message.');

@@ -17,7 +17,7 @@ $from = MAIL_FROM_EMAIL !== '' ? MAIL_FROM_EMAIL : SUPPORT_EMAIL;
 $domain = substr(strrchr($from, '@'), 1);
 
 if (!empty($argv[1])) {
-    $sent = uthenga_send_mail($argv[1], 'Uthenga test message', '<p>This is a test from uthenga.co. Your email is working.</p>');
+    $sent = uthenga_send_mail($argv[1], 'Your Uthenga email check', '<p>Hello,</p><p>You asked us to check that email from Uthenga reaches you. It does.</p><p>Uthenga, Malawi</p>');
     echo $sent ? "handed over for delivery\n" : "REFUSED\n";
     sleep(12);
 }

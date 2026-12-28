@@ -76,7 +76,8 @@ require_once __DIR__ . '/includes/header.php';
 <section class="ut-auth">
   <div class="ut-auth__card">
     <h1>Enter your code</h1>
-    <p>We sent a <?= UthengaAccountVerification::CODE_LENGTH ?>-digit code to <strong><?= e($canChange ? (string) $user['email'] : UthengaAccountVerification::mask($user)) ?></strong>. It works for <?= UthengaAccountVerification::TTL_MINUTES ?> minutes. Check your spam folder if you can't see it.</p>
+    <p>We sent a <?= UthengaAccountVerification::CODE_LENGTH ?>-digit code to <strong><?= e($canChange ? (string) $user['email'] : UthengaAccountVerification::mask($user)) ?></strong>. It works for <?= UthengaAccountVerification::TTL_MINUTES ?> minutes.</p>
+    <p><strong>Not in your inbox? Look in Spam or Junk.</strong> Open it there and choose "Not spam". Still nothing? Call <a style="white-space:nowrap" href="tel:<?= e(preg_replace('/[^\d+]/', '', SUPPORT_PHONE)) ?>"><?= e(SUPPORT_PHONE) ?></a> and we will confirm you by phone.</p>
     <?php if ($error): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
     <div class="alert alert-error" role="alert" data-undelivered hidden></div>
     <?php if ($notice): ?><div class="alert alert-success" role="status"><?= e($notice) ?></div><?php endif; ?>
