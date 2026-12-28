@@ -247,7 +247,7 @@ define('DB_SOCKET',  uthenga_env('DB_SOCKET', uthenga_env('UTHENGA_DB_SOCKET', '
 define('DB_CHARSET', 'utf8mb4');
 
 // Mail and password reset
-define('SUPPORT_EMAIL',     uthenga_env('UTHENGA_SUPPORT_EMAIL', 'support@uthenga.co'));
+define('SUPPORT_EMAIL',     uthenga_env('UTHENGA_SUPPORT_EMAIL', 'info@uthenga.co'));
 define('MAIL_FROM_EMAIL',   uthenga_env('UTHENGA_MAIL_FROM_EMAIL', SUPPORT_EMAIL));
 define('MAIL_FROM_NAME',    uthenga_env('UTHENGA_MAIL_FROM_NAME', APP_NAME));
 define('SUPPORT_PHONE',     uthenga_env('UTHENGA_SUPPORT_PHONE', '+265 885 362 150'));
@@ -563,6 +563,8 @@ function hasRole($roles) {
     }
     $roles = (array) $roles;
     $role = $_SESSION['user_role'] ?? $_SESSION['role'] ?? '';
+    // A business is also a customer: one account books and sells, so nobody needs two.
+    if (in_array(ROLE_CUSTOMER, $roles, true) && in_array($role, VENDOR_ROLES, true)) return true;
     return in_array($role, $roles, true);
 }
 

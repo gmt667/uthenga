@@ -110,7 +110,7 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-menu > div a { display: block; padding: .6rem .75rem; border-radius: 6px; color: var(--clr-text); }
 .ut-menu > div a:hover { background: var(--clr-surface2); }
 .ut-menu > div a:last-child { border-top: 1px solid var(--clr-border); border-radius: 0 0 6px 6px; margin-top: .3rem; }
-@media (max-width: 1020px) {
+@media (max-width: 1080px) {
   :root { --navbar-height: 62px; }
   .ut-nav .logo-img { height: 42px; }
   .ut-nav__burger { display: grid; place-items: center; order: 3; }
@@ -119,7 +119,7 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
   .ut-nav__links a { padding: .85rem 0; border-bottom: 1px solid var(--clr-border); font-size: 1.1rem; }
   .ut-nav__links a[aria-current] { color: var(--clr-accent); border-color: var(--clr-border); }
 }
-@media (min-width: 1021px) { .ut-nav__extra { display: none; } }
+@media (min-width: 1081px) { .ut-nav__extra { display: none; } }
 @media (max-width: 480px) { .ut-nav__side .ut-hide-small { display: none; } .ut-menu summary span { display: none; } .ut-menu summary { padding-right: .25rem; } }
 
 /* The pages inside one category */
@@ -154,6 +154,8 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-auth__form .btn { margin-top: .75rem; justify-content: center; }
 .ut-auth__alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.25rem; margin-top: 1.5rem; }
 .ut-auth__alt form { display: flex; gap: 1.25rem; }
+.ut-auth__fix { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--clr-border); }
+.ut-auth__fix summary { cursor: pointer; font-weight: 600; } .ut-auth__fix form { margin-top: 1rem; }
 .ut-code { font-size: 1.9rem; font-weight: 700; letter-spacing: .32em; text-align: center; min-height: 64px; font-variant-numeric: tabular-nums; }
 .ut-link { padding: 0; min-height: 0; line-height: inherit; vertical-align: baseline; border: 0; background: none; color: var(--clr-accent); font: inherit; cursor: pointer; }
 .ut-link:hover { text-decoration: underline; }

@@ -25,13 +25,15 @@ if ($token !== '') {
     $request = UthengaScanToPay::find($token);
     $state = $request ? UthengaScanToPay::state($request) : '';
     $vendor = $request ? UthengaScanToPay::vendor((string) $request['vendor_id']) : null;
-    if (!$request || !$vendor) $problem = 'This payment code is not valid. Ask the business to show it again.';
+    if ($request && $customerId !== '' && (string) $request['vendor_id'] === $customerId) $problem = 'This is your own payment code. Show it to your customer to scan.';
+    elseif (!$request || !$vendor) $problem = 'This payment code is not valid. Ask the business to show it again.';
     elseif ($state === 'paid') $problem = $customerId !== '' && $request['paid_by'] === $customerId ? 'You have paid this. Your receipt is ' . $request['receipt_number'] . '.' : 'This has already been paid.';
     elseif ($state !== 'open') $problem = $state === 'cancelled' ? 'The business cancelled this payment.' : 'This code has expired. Ask the business for a new one.';
     else $bill = ['payee' => $vendor['name'], 'for' => $request['description'], 'amount' => (float) $request['amount'], 'service' => 'request', 'id' => $token];
 } elseif ($code !== '') {
     $counter = UthengaScanToPay::vendorByCounterCode($code);
     if (!$counter) $problem = 'This payment code no longer works. Ask the business for their current one.';
+    elseif ($customerId !== '' && (string) $counter['id'] === $customerId) $problem = 'This is your own counter code. Print it and let customers scan it.';
     elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && $customerId !== '') {
         try {
             if (!validateCsrf()) throw new UthengaPaymentRejected('Your session has expired. Please try again.');
@@ -87,7 +89,7 @@ require __DIR__ . '/includes/header.php';
     <?php endif; ?>
   <?php endif; ?>
   <?php if ($customerId === '' && $problem === ''): ?>
-    <?php if (isLoggedIn()): ?><p>You are signed in as a business. Sign in with a customer account to pay.</p>
+    <?php if (isLoggedIn()): ?><p>Staff accounts cannot pay here. Use your own account.</p>
     <?php else: ?><p><a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= rawurlencode($here) ?>">Sign in to pay</a></p><p>New here? <a href="<?= BASE_URL ?>register.php?redirect=<?= rawurlencode($here) ?>">Create an account</a>. It takes a minute.</p><?php endif; ?>
   <?php endif; ?>
 </div></section>

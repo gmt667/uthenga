@@ -49,7 +49,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (empty($errors)) {
             $existing = dbQueryOne('SELECT id FROM users WHERE email = ?', [strtolower($old['email'])]);
-            if ($existing) $errors[] = 'You already have an account with this email. Sign in to continue.';
+            $restart = $existing ? uthenga_auth_find_user_by_email($old['email']) : null;
+            if ($restart && !uthenga_signup_unfinished($restart)) $restart = null;
+            if ($existing && !$restart) $errors[] = 'You already have an account with this email. Sign in to continue.';
         }
 
         if (empty($errors)) {
@@ -57,7 +59,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $hashPw = password_hash($password, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]);
             $hasJoinedDate = uthenga_column_exists('users', 'joined_date');
 
-            if ($hasJoinedDate) {
+            if ($restart) {
+                // Signed up before but never confirmed. Whoever reads the code we send owns the account.
+                $userId = (string) $restart['id'];
+                dbExecute('UPDATE users SET name = ?, phone = ?, password_hash = ?, role = ?, is_approved = 1 WHERE id = ?', [$old['name'], $old['phone'], $hashPw, ROLE_CUSTOMER, $userId]);
+                unset($_SESSION['verify_code_sent_for']);
+            } elseif ($hasJoinedDate) {
                 dbExecute(
                     'INSERT INTO users (id, name, email, phone, password_hash, role, is_approved, joined_date) VALUES (?, ?, ?, ?, ?, ?, ?, CURDATE())',
                     [$userId, $old['name'], strtolower($old['email']), $old['phone'], $hashPw, ROLE_CUSTOMER, 1]

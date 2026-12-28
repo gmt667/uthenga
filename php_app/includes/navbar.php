@@ -50,8 +50,8 @@ $navHere = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
           <summary><b><?= e(mb_strtoupper(mb_substr($navName, 0, 1))) ?></b><span><?= e($navName) ?></span></summary>
           <div>
             <?php foreach ($navIsCustomer
-                ? ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders', 'dashboard.php?tab=saved' => 'Saved', 'scan.php' => 'Scan to pay', 'profile.php' => 'Account']
-                : ['vendor/portal.php' => 'Business dashboard', 'vendor/get-paid.php' => 'Scan to pay', 'vendor/portal.php?tab=money' => 'Money', 'profile.php' => 'Account'] as $path => $label): ?>
+                ? ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders', 'dashboard.php?tab=saved' => 'Saved', 'scan.php' => 'Scan to pay', 'profile.php' => 'Account', 'vendor/register.php' => 'Add your business']
+                : ['vendor/portal.php' => 'Business dashboard', 'vendor/get-paid.php' => 'Scan to pay', 'vendor/portal.php?tab=money' => 'Money', 'dashboard.php' => 'My own tickets', 'shop-orders.php' => 'Cart and orders', 'profile.php' => 'Account'] as $path => $label): ?>
               <a href="<?= BASE_URL . $path ?>"><?= e($label) ?></a>
             <?php endforeach; ?>
             <a href="<?= BASE_URL ?>logout.php">Sign out</a>

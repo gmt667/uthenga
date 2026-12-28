@@ -44,7 +44,7 @@ require_once __DIR__ . '/../includes/header.php';
       <?php if ($error !== ''): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
       <?php if ($mine): ?><p>You have seats on this trip.</p><a class="btn btn-primary btn-lg" href="<?= BASE_URL ?>mbanda/seat.php?id=<?= rawurlencode($mine['id']) ?>">Open my ticket</a>
       <?php elseif (!$open || $left < 1): ?><p><?= $trip['status'] === 'cancelled' ? 'The driver cancelled this trip.' : ($at <= uthenga_malawi_now() ? 'This trip has left.' : 'Every seat is taken. If someone cancels, it opens again here.') ?></p>
-      <?php elseif (isLoggedIn() && !$customer): ?><p>Sign in with a customer account to book seats.</p>
+      <?php elseif (isLoggedIn() && !$customer): ?><p>Staff accounts cannot book. Use your own account.</p>
       <?php else: ?><form method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
         <label class="form-label" for="tx-seats">Seats</label><select class="form-control" id="tx-seats" name="seats" data-fare="<?= (float) $trip['price_per_seat'] ?>"><?php for ($n = 1; $n <= $left; $n++): ?><option><?= $n ?></option><?php endfor; ?></select>
         <label class="form-label" for="tx-note">Note to the driver</label><input class="form-control" id="tx-note" name="note" maxlength="500" placeholder="I have a large suitcase.">

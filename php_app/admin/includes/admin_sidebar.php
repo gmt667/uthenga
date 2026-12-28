@@ -13,6 +13,7 @@ $menuGroups = [
         ['key' => 'admin-dashboard', 'label' => 'Overview', 'href' => 'admin/dashboard.php', 'icon' => 'grid'],
         ['key' => 'admin-bookings', 'label' => 'Bookings', 'href' => 'admin/bookings.php', 'icon' => 'file'],
         ['key' => 'admin-vendors', 'label' => 'Businesses', 'href' => 'admin/vendors.php', 'icon' => 'store'],
+        ['key' => 'admin-signups', 'label' => 'Waiting for a code', 'href' => 'admin/signups.php', 'icon' => 'users'],
         ['key' => 'admin-support', 'label' => 'Support', 'href' => 'admin/support.php', 'icon' => 'help'],
     ]],
     ['label' => 'On the site', 'items' => [

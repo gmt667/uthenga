@@ -8,21 +8,25 @@ require_once __DIR__ . '/../includes/brand_icons.php';
 require_once __DIR__ . '/../includes/account_verification.php';
 require_once __DIR__ . '/../includes/identity.php';
 
+// A signed-in customer adds a business to the account they already have. Their bookings stay with it.
+$member = null;
 if (isLoggedIn()) {
-    $role = $_SESSION['user_role'] ?? '';
-    if ($role === ROLE_SUPER_ADMIN) {
-        redirect(BASE_URL . 'admin/super-dashboard.php');
-    } elseif (in_array($role, ADMIN_ROLES, true)) {
+    if (currentRole() !== ROLE_CUSTOMER) {
+        if (in_array(currentRole(), VENDOR_ROLES, true)) {
+            $current = dbQueryOne('SELECT is_approved FROM users WHERE id = ?', [$_SESSION['user_id']]);
+            redirect(BASE_URL . ($current && !$current['is_approved'] ? 'vendor/pending.php' : 'vendor/dashboard.php'));
+        }
         redirect(BASE_URL . 'admin/dashboard.php');
-    } elseif (in_array($role, VENDOR_ROLES, true)) {
-        $current = dbQueryOne('SELECT is_approved FROM users WHERE id = ?', [$_SESSION['user_id']]);
-        redirect(($current && !$current['is_approved']) ? BASE_URL . 'vendor/pending.php' : BASE_URL . 'vendor/dashboard.php');
     }
-    redirect(BASE_URL . 'dashboard.php');
+    $member = dbQueryOne('SELECT id, name, email, phone, role FROM users WHERE id = ?', [$_SESSION['user_id']]);
+    if (!$member) redirect(BASE_URL . 'logout.php');
 }
 
 $errors = [];
-$old = [];
+// What someone typed before being sent to sign in. Never their password or ID number.
+$old = (array) ($_SESSION['business_draft'] ?? []);
+if ($member) $old = ['name' => $member['name'], 'email' => $member['email'], 'phone' => $old['phone'] ?? $member['phone']] + $old;
+$known = false; // an account with this email exists and has been used
 $categories = ['Hotel', 'Lodge', 'Tour Operator', 'Transport Provider', 'Event Organizer', 'Quick Taxi Provider', 'Other'];
 $socialLoginEnabled = (
     (defined('GOOGLE_CLIENT_ID') && GOOGLE_CLIENT_ID !== '' && defined('GOOGLE_CLIENT_SECRET') && GOOGLE_CLIENT_SECRET !== '') ||
@@ -44,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'address'       => trim($_POST['address'] ?? ''),
             'description'   => trim($_POST['description'] ?? ''),
         ];
+        if ($member) { $old['name'] = (string) $member['name']; $old['email'] = (string) $member['email']; }
         $password  = (string) ($_POST['password'] ?? '');
         $password2 = (string) ($_POST['password2'] ?? '');
 
@@ -55,49 +60,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($old['business_name'] === '') $errors[] = 'Business name is required.';
         if ($old['category'] === '') $errors[] = 'Business category is required.';
         if (!in_array($old['category'], $categories, true)) $errors[] = 'Please choose a valid business category.';
-        if ($password === '') $errors[] = 'Password is required.';
-        if (strlen($password) < MIN_PASSWORD_LEN) $errors[] = 'Password must be at least ' . MIN_PASSWORD_LEN . ' characters.';
-        if ($password !== $password2) $errors[] = 'Passwords do not match.';
+        if (!$member) {
+            if (strlen($password) < MIN_PASSWORD_LEN) $errors[] = 'Password must be at least ' . MIN_PASSWORD_LEN . ' characters.';
+            if ($password !== $password2) $errors[] = 'Passwords do not match.';
+        }
 
         [$identity, $identityErrors] = uthenga_identity_input($_POST);
         $errors = array_merge($errors, $identityErrors);
         $old += $identity;
 
-        if (empty($errors)) {
-            $exists = dbQueryOne('SELECT id FROM users WHERE email = ? OR phone = ?', [strtolower($old['email']), $old['phone']]);
-            if ($exists) {
-                $errors[] = 'An account with this email or phone already exists.';
+        // Three cases: a customer who is signed in, a sign-up that was never confirmed, and someone new.
+        // A shared phone number is fine: families and shops share one.
+        $unfinished = null;
+        if (!$errors && !$member && ($account = uthenga_auth_find_user_by_email($old['email']))) {
+            if (uthenga_signup_unfinished($account)) $unfinished = $account;
+            else {
+                $known = true;
+                $_SESSION['business_draft'] = array_intersect_key($old, array_flip(['phone', 'business_name', 'category', 'city', 'address', 'description', 'nationality', 'district']));
             }
         }
 
-        if (empty($errors)) {
-            $userId = generateId('U');
-            $hashPw = password_hash($password, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]);
+        if (!$errors && !$known) {
             $email = strtolower($old['email']);
-            $hasJoinedDate = uthenga_column_exists('users', 'joined_date');
-
-            if ($hasJoinedDate) {
-                dbExecute(
-                    'INSERT INTO users (id, name, email, phone, password_hash, role, is_approved, joined_date) VALUES (?, ?, ?, ?, ?, ?, 0, CURDATE())',
-                    [$userId, $old['name'], $email, $old['phone'], $hashPw, ROLE_VENDOR]
-                );
-            } else {
-                dbExecute(
-                    'INSERT INTO users (id, name, email, phone, password_hash, role, is_approved) VALUES (?, ?, ?, ?, ?, ?, 0)',
-                    [$userId, $old['name'], $email, $old['phone'], $hashPw, ROLE_VENDOR]
-                );
-            }
-
+            global $pdo;
+            $pdo->beginTransaction();
             try {
+                if ($member) {
+                    $userId = (string) $member['id'];
+                    dbExecute('UPDATE users SET role = ?, is_approved = 0, phone = ? WHERE id = ? AND role = ?', [ROLE_VENDOR, $old['phone'], $userId, ROLE_CUSTOMER]);
+                } else {
+                    $hashPw = password_hash($password, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]);
+                    if ($unfinished) {
+                        // Nobody has proved this email is theirs yet. The code we send next goes to it, so whoever reads that mail owns the account.
+                        $userId = (string) $unfinished['id'];
+                        dbExecute('UPDATE users SET name = ?, phone = ?, password_hash = ?, role = ?, is_approved = 0 WHERE id = ?', [$old['name'], $old['phone'], $hashPw, ROLE_VENDOR, $userId]);
+                    } else {
+                        $userId = generateId('U');
+                        dbExecute('INSERT INTO users (id, name, email, phone, password_hash, role, is_approved) VALUES (?, ?, ?, ?, ?, ?, 0)', [$userId, $old['name'], $email, $old['phone'], $hashPw, ROLE_VENDOR]);
+                    }
+                    if (uthenga_column_exists('users', 'joined_date')) dbExecute('UPDATE users SET joined_date = COALESCE(joined_date, CURDATE()) WHERE id = ?', [$userId]);
+                }
                 dbExecute(
-                    'INSERT INTO vendor_profiles (vendor_id, business_name, phone, address, city, category, description, approval_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-                    [$userId, $old['business_name'], $old['phone'], $old['address'], $old['city'], $old['category'], $old['description'], 'pending']
+                    "INSERT INTO vendor_profiles (vendor_id, business_name, phone, address, city, category, description, approval_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')
+                     ON DUPLICATE KEY UPDATE business_name = VALUES(business_name), phone = VALUES(phone), address = VALUES(address), city = VALUES(city), category = VALUES(category), description = VALUES(description), approval_status = 'pending'",
+                    [$userId, $old['business_name'], $old['phone'], $old['address'], $old['city'], $old['category'], $old['description']]
                 );
                 uthenga_identity_save($userId, $identity);
+                $pdo->commit();
             } catch (Throwable $e) {
-                error_log('[Uthenga vendor register] vendor_profiles insert failed: ' . $e->getMessage());
+                // All or nothing: half an account is what used to lock people out.
+                if ($pdo->inTransaction()) $pdo->rollBack();
+                error_log('[Uthenga vendor register] ' . $e->getMessage());
+                $errors[] = 'We could not save your application just now. Nothing was kept, so you can send it again in a minute.';
             }
+        }
 
+        if (!$errors && !$known) {
+            unset($_SESSION['business_draft']);
             dbExecute(
                 'INSERT INTO audit_logs (user_id, user_name, user_role, action, details) VALUES (?, ?, ?, ?, ?)',
                 [$userId, $old['name'], ROLE_VENDOR, 'Vendor Registration', "New vendor application submitted for {$old['business_name']}"]
@@ -133,6 +152,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>";
             @uthenga_send_mail(SUPPORT_EMAIL, $adminSubject, $adminHtml);
 
+            if ($member) {
+                $_SESSION['user_role'] = ROLE_VENDOR;
+                session_regenerate_id(true);
+                redirect(BASE_URL . 'vendor/pending.php');
+            }
+            unset($_SESSION['verify_code_sent_for']);
             UthengaAccountVerification::begin(['id' => $userId]);
             redirect(BASE_URL . 'verify-account.php');
         }
@@ -152,7 +177,8 @@ $field = static function (string $name, string $label, array $attributes = []) u
 <section class="ut-auth">
   <div class="ut-auth__card ut-auth__card--wide">
     <h1>List your business</h1>
-    <p>Fill this in, confirm your email with a code, and our team reviews your application. You'll get an email as soon as it's approved.</p>
+    <p><?= $member ? 'You are signed in as ' . e($member['email']) . '. Your business joins this account, and your own tickets and orders stay where they are.' : "Fill this in, confirm your email with a code, and our team reviews your application. You'll get an email as soon as it's approved." ?></p>
+    <?php if ($known): ?><div class="alert alert-info" role="status"><strong>You already have an account with <?= e($old['email']) ?>.</strong> Sign in and we will add your business to it. We have kept what you typed, except your password and ID number.<p><a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= rawurlencode(BASE_URL . 'vendor/register.php') ?>">Sign in and carry on</a> <a class="btn btn-secondary" href="<?= BASE_URL ?>forgot_password.php">I forgot my password</a></p></div><?php endif; ?>
     <?php foreach ($errors as $message): ?><div class="alert alert-error" role="alert"><?= e($message) ?></div><?php endforeach; ?>
     <form class="ut-auth__form" method="post" id="vendor-register-form">
       <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
@@ -167,18 +193,19 @@ $field = static function (string $name, string $label, array $attributes = []) u
       <textarea class="form-control" id="description" name="description" rows="3"><?= e($old['description'] ?? '') ?></textarea>
       <h2 class="ut-auth__part">You</h2>
       <div class="ut-pair">
-        <?php $field('name', 'Full name', ['required' => true, 'autocomplete' => 'name']); $field('phone', 'Phone', ['type' => 'tel', 'required' => true, 'autocomplete' => 'tel']);
+        <?php if (!$member) $field('name', 'Full name', ['required' => true, 'autocomplete' => 'name']); $field('phone', 'Business phone', ['type' => 'tel', 'required' => true, 'autocomplete' => 'tel']);
+        if (!$member):
         $field('email', 'Email', ['type' => 'email', 'required' => true, 'autocomplete' => 'email']); ?><span></span><?php
         $field('password', 'Password (' . MIN_PASSWORD_LEN . ' characters or more)', ['type' => 'password', 'required' => true, 'minlength' => MIN_PASSWORD_LEN, 'autocomplete' => 'new-password']);
-        $field('password2', 'Password again', ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password', 'data-match' => 'password']); ?>
+        $field('password2', 'Password again', ['type' => 'password', 'required' => true, 'autocomplete' => 'new-password', 'data-match' => 'password']); endif; ?>
       </div>
-      <label class="ut-check"><input type="checkbox" data-show-password="password password2"> Show passwords</label>
+      <?php if (!$member): ?><label class="ut-check"><input type="checkbox" data-show-password="password password2"> Show passwords</label><?php endif; ?>
       <h2 class="ut-auth__part">Your identity</h2>
       <p>We check who is selling before money can be paid out. Only our review team sees these.</p>
       <?php uthenga_identity_fields($old); ?>
       <button class="btn btn-primary btn-lg" type="submit">Send application</button>
     </form>
-    <div class="ut-auth__alt"><a href="<?= BASE_URL ?>login.php">I already have an account</a><a href="<?= BASE_URL ?>register.php">I only want to book</a></div>
+    <?php if (!$member): ?><div class="ut-auth__alt"><a href="<?= BASE_URL ?>login.php?redirect=<?= rawurlencode(BASE_URL . 'vendor/register.php') ?>">I already have an account</a><a href="<?= BASE_URL ?>register.php">I only want to book</a></div><?php endif; ?>
   </div>
 </section>
 <?php $pageFooterScripts = ['assets/js/account.js']; require_once __DIR__ . '/../includes/footer.php'; ?>

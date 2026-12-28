@@ -131,7 +131,7 @@ function renderDashboardChromeStart(array $options = []): void
       <?= $link('vendor/payment-settings.php', 'Payout details', 'wallet') . $link('profile.php', 'Account', 'user') . $link('support.php', 'Ask the office', 'list') ?>
       <?php if ($services['other']): ?><details><summary>Add a service</summary><?php foreach ($services['other'] as [$label, $icon, $href]) echo $link($href, $label, $icon); ?></details><?php endif; ?>
     </nav>
-    <div class="vw-side__end"><a href="<?= BASE_URL ?>index.php">Uthenga website</a><a href="<?= BASE_URL ?>logout.php">Sign out</a></div>
+    <div class="vw-side__end"><a href="<?= BASE_URL ?>dashboard.php">My own tickets</a><a href="<?= BASE_URL ?>index.php">Uthenga website</a><a href="<?= BASE_URL ?>logout.php">Sign out</a></div>
   </aside>
   <div class="vw-page">
     <header class="vw-top">

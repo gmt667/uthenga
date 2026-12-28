@@ -76,7 +76,7 @@ function ut_event_row(array $event): void
         <?php if (isset($event['elsewhere'])): ?><?php if (!empty($event['elsewhere']['image_url'])): ?><img src="<?= e(uthenga_shop_asset_url((string) $event['elsewhere']['image_url'])) ?>" alt="" loading="lazy" width="84" height="84"><?php else: ?><?= ut_poster($event['elsewhere'], true) ?><?php endif; ?><?php else: ?><img src="<?= e($event['image']) ?>" alt="" loading="lazy" width="84" height="84"><?php endif; ?>
         <span class="ut-gig__what"><strong><?= e($event['title']) ?></strong><span><?= e($event['location']) ?></span></span>
         <span class="ut-gig__kind"><?= e($event['category']) ?></span>
-        <span class="ut-gig__price"><?= e($event['price_label']) ?><?php if (isset($event['elsewhere'])): ?><small>See details</small><?php elseif ((string) $event['date'] >= date('Y-m-d')): $live = uthenga_places_left($event); if ($live['items']): ?><?= ut_left($live['total'], $live['unit'], $event['id'] . ':total', $live['when']) ?><?php endif; ?><?php endif; ?></span>
+        <span class="ut-gig__price"><?= e($event['price_label']) ?><?php if (!isset($event['elsewhere']) && (string) $event['date'] >= date('Y-m-d')): $live = uthenga_places_left($event); if ($live['items']): ?><?= ut_left($live['total'], $live['unit'], $event['id'] . ':total', $live['when']) ?><?php endif; ?><?php endif; ?></span>
       </a>
     </li>
     <?php

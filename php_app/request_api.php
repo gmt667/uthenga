@@ -111,7 +111,7 @@ try {
         // ── Create Booking ────────────────────────────────────────────────────
         case 'create_booking':
             if (!isLoggedIn() || !hasRole([ROLE_CUSTOMER])) {
-                echo json_encode(['success' => false, 'message' => 'Please log in as a customer to book.']);
+                echo json_encode(['success' => false, 'message' => 'Please sign in to book.']);
                 break;
             }
 
@@ -157,6 +157,10 @@ try {
                 break;
             }
 
+            if ((string) (dbQueryOne('SELECT vendor_id FROM listings WHERE id = ?', [$listingId])['vendor_id'] ?? '') === (string) $_SESSION['user_id']) {
+                echo json_encode(['success' => false, 'message' => 'This is your own listing. To hold places for yourself, change how many are on sale.']);
+                break;
+            }
             // Bus seats are sold per departure with a verified charge. This route
             // has no payment step for transport and must never issue a paid ticket.
             if ($listingType === 'transport') {
@@ -771,7 +775,7 @@ try {
         // ── Support Tickets ──────────────────────────────────────────────────
         case 'create_support_ticket':
             if (!isLoggedIn() || !hasRole([ROLE_CUSTOMER])) {
-                echo json_encode(['success' => false, 'message' => 'Please log in as a customer to submit a ticket.']);
+                echo json_encode(['success' => false, 'message' => 'Please sign in first.']);
                 break;
             }
             $subject  = trim($_POST['subject']  ?? '');
@@ -963,7 +967,7 @@ try {
         // ── Toggle Wishlist Item ─────────────────────────────────────────────
         case 'toggle_wishlist':
             if (!isLoggedIn() || !hasRole([ROLE_CUSTOMER])) {
-                echo json_encode(['success' => false, 'message' => 'Please log in as a customer to save items.']);
+                echo json_encode(['success' => false, 'message' => 'Please sign in to save things.']);
                 break;
             }
             $listingId = trim($_POST['listing_id'] ?? '');
