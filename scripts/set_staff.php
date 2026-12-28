@@ -1,5 +1,9 @@
 <?php
-/** Run in the cPanel Terminal to choose the super admin and admin sign-ins. What you type for a password is not shown. */
+/**
+ * Run in the cPanel Terminal to choose the super admin and admin sign-ins. What you type for a password is not shown.
+ *   php scripts/set_staff.php          both
+ *   php scripts/set_staff.php admin    only the admin's password (or: super)
+ */
 if (PHP_SAPI !== 'cli') exit;
 $app = dirname(__DIR__) . '/php_app';
 $file = $app . '/.env';
@@ -17,10 +21,17 @@ $ask = static function (string $label, bool $hidden = false): string {
     if ($line === false) exit("\nStopped. Nothing was changed.\n");
     return trim(preg_replace('/\x1b\[\d*~/', '', $line));
 };
+$people = ['SUPER_ADMIN' => ['Super admin', ROLE_SUPER_ADMIN, 'admin/super-login.php'], 'ADMIN' => ['Admin', ROLE_ADMIN, 'admin/login.php']];
+$only = ['admin' => 'ADMIN', 'super' => 'SUPER_ADMIN'][strtolower($argv[1] ?? '')] ?? '';
+$keep = $only !== '' ? strtolower(trim((string) uthenga_env("UTHENGA_{$only}_EMAIL", ''))) : '';
+if (isset($argv[1]) && ($only === '' || $keep === '')) exit("Use: php scripts/set_staff.php admin (or super), once both have been chosen.\n");
+if ($only !== '') $people = [$only => $people[$only]];
+$other = $only !== '' ? (string) uthenga_env($only === 'ADMIN' ? 'UTHENGA_SUPER_ADMIN_PASSWORD' : 'UTHENGA_ADMIN_PASSWORD', '') : '';
 $new = $emails = [];
-echo "Choose two sign-ins: one for the super admin (everything), one for the admin (daily work).\nPasswords stay hidden while you type.\n\n";
-foreach (['SUPER_ADMIN' => ['Super admin', ROLE_SUPER_ADMIN], 'ADMIN' => ['Admin', ROLE_ADMIN]] as $key => [$who, $role]) {
+echo $only !== '' ? "A new password for {$people[$only][0]}, $keep.\nIt stays hidden while you type.\n\n" : "Choose two sign-ins: one for the super admin (everything), one for the admin (daily work).\nPasswords stay hidden while you type.\n\n";
+foreach ($people as $key => [$who, $role]) {
     while (true) {
+        if ($only !== '') { $email = $keep; break; }
         $email = strtolower($ask("$who email"));
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) { echo "That is not a full email address.\n"; continue; }
         if (in_array($email, $emails, true)) { echo "Use a different email from the super admin.\n"; continue; }
@@ -32,7 +43,7 @@ foreach (['SUPER_ADMIN' => ['Super admin', ROLE_SUPER_ADMIN], 'ADMIN' => ['Admin
         $password = $ask("$who password, 12 characters or more", true);
         if (strlen($password) < 12) { echo 'That was ' . strlen($password) . " characters. Use 12 or more.\n"; continue; }
         if (preg_match('/["\'\\\\]/', $password)) { echo "Leave out quotes and backslashes.\n"; continue; }
-        if (in_array($password, $new, true)) { echo "Use a different password from the super admin.\n"; continue; }
+        if (in_array($password, $new, true) || $password === $other) { echo "Use a different password from the super admin.\n"; continue; }
         if ($password === $ask('Type it again', true)) { echo "Good.\n\n"; break; }
         echo "Those did not match. Start this password again.\n";
     }
@@ -40,7 +51,7 @@ foreach (['SUPER_ADMIN' => ['Super admin', ROLE_SUPER_ADMIN], 'ADMIN' => ['Admin
     $new["UTHENGA_{$key}_EMAIL"] = $email;
     $new["UTHENGA_{$key}_PASSWORD"] = $password;
 }
-$lines = array_filter(is_file($file) ? file($file, FILE_IGNORE_NEW_LINES) : [], static fn($l) => !preg_match('/^UTHENGA_(SUPER_)?ADMIN_(EMAIL|PASSWORD)=/', $l));
+$lines = array_filter(is_file($file) ? file($file, FILE_IGNORE_NEW_LINES) : [], static fn($l) => !preg_match('/^\s*(' . implode('|', array_keys($new)) . ')\s*=/', $l));
 foreach ($new as $name => $value) $lines[] = $name . '="' . $value . '"';
 $old = umask(0077);
 file_put_contents($file, implode("\n", $lines) . "\n", LOCK_EX);
@@ -48,8 +59,11 @@ umask($old);
 
 // Try both, the same way the sign-in page does.
 foreach ($new as $name => $value) putenv("$name=$value");
-foreach (['SUPER_ADMIN' => ['Super admin', 'admin/super-login.php'], 'ADMIN' => ['Admin', 'admin/login.php']] as $key => [$who, $page]) {
+foreach ($people as $key => [$who, , $page]) {
     $works = UthengaPredefinedStaff::signIn($emails[$key], $new["UTHENGA_{$key}_PASSWORD"]);
     echo str_pad($who, 12), $works ? 'ready. Sign in at ' . PUBLIC_BASE_URL . $page . ' with ' . $emails[$key] : 'did NOT work. Run this again.', "\n";
 }
+// The sign-in page reads the file, so check the file says what was typed.
+foreach ([dirname($app) . '/.env', $file] as $place) foreach (is_file($place) ? file($place, FILE_IGNORE_NEW_LINES) : [] as $l) foreach ($new as $name => $value)
+    if (preg_match('/^\s*' . $name . '\s*=/', $l) && trim(substr($l, strpos($l, '=') + 1), " \t\"") !== $value) echo "WARNING: $place holds an older $name. Remove that line.\n";
 echo "The starter passwords no longer work.\n";
