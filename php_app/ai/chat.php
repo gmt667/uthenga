@@ -3,7 +3,7 @@
  * Uthenga - AI Travel Assistant Chat Page
  */
 $pageTitle = 'AI Travel Assistant - Amai';
-$activeNav = 'ai-chat';
+$activeNav = 'ai';
 
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
@@ -23,8 +23,6 @@ $aiConfigured = defined('GEMINI_API_KEY') && GEMINI_API_KEY !== '';
   <meta name="description" content="Chat with Amai, your AI travel assistant powered by Uthenga. Get personalised recommendations, budget planning, and trip itineraries for Malawi.">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <title>Amai - AI Travel Assistant | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .ai-page{
@@ -550,7 +548,7 @@ $aiConfigured = defined('GEMINI_API_KEY') && GEMINI_API_KEY !== '';
 <?php require_once __DIR__ . '/../includes/footer.php'; ?>
 
 <script>
-const BASE = document.querySelector('meta[name="base-url"]')?.content || '';
+const CHAT_BASE = document.querySelector('meta[name="base-url"]')?.content || '/';
 let chatHistory = [];
 
 function scrollToBottom() {
@@ -617,7 +615,7 @@ async function sendMessage() {
   const typingEl = showTyping();
 
   try {
-    const res = await fetch(BASE + 'api/ai/chat.php', {
+    const res = await fetch(CHAT_BASE + 'api/ai/chat.php', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message: text, history: chatHistory.slice(-10) })
@@ -679,7 +677,7 @@ async function runBudget() {
   const resultEl = document.getElementById('bt-result');
   resultEl.innerHTML = 'Calculating...';
 
-  const res = await fetch(BASE + 'api/ai/budget.php', {
+  const res = await fetch(CHAT_BASE + 'api/ai/budget.php', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ destination: dest, days, travellers: pax, style })
@@ -726,7 +724,7 @@ async function runItinerary() {
   const resultEl = document.getElementById('it-result');
   resultEl.innerHTML = 'Generating itinerary...';
 
-  const res = await fetch(BASE + 'api/ai/itinerary.php', {
+  const res = await fetch(CHAT_BASE + 'api/ai/itinerary.php', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ destination: dest, days })
@@ -746,7 +744,7 @@ async function runItinerary() {
         <div style="font-size:.75rem;color:var(--clr-accent);font-weight:600;">${escHtml(act.time)}</div>
         <div style="font-size:.85rem;">${escHtml(act.activity)}</div>
         <div style="font-size:.72rem;color:var(--clr-text-soft);">${escHtml(act.note)}</div>
-        ${act.link_id ? `<a href="${BASE}event-details.php?type=${encodeURIComponent(act.link_type)}&id=${encodeURIComponent(act.link_id)}" target="_blank" style="font-size:.72rem;color:var(--clr-primary);">Book on Uthenga -&gt;</a>` : ''}
+        ${act.link_id ? `<a href="${CHAT_BASE}event-details.php?type=${encodeURIComponent(act.link_type)}&id=${encodeURIComponent(act.link_id)}" target="_blank" style="font-size:.72rem;color:var(--clr-primary);">Book on Uthenga -&gt;</a>` : ''}
       </div>`;
     });
     html += '</div>';
@@ -769,6 +767,12 @@ document.getElementById('ai-input')?.addEventListener('input', function() {
   this.style.height = 'auto';
   this.style.height = Math.min(this.scrollHeight, 120) + 'px';
 });
+
+// Questions typed on the homepage arrive as ?q=
+(function () {
+  const asked = new URLSearchParams(location.search).get('q');
+  if (asked && asked.trim()) sendQuick(asked.trim().slice(0, 500));
+})();
 </script>
 </body>
 </html>

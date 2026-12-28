@@ -88,7 +88,6 @@ if ($driver) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .drv-hero {
@@ -149,7 +148,7 @@ if ($driver) {
     <div class="page-header">
       <div>
         <h2 class="page-title" style="font-size:1.35rem;">Popular Routes & City Hubs</h2>
-        <p class="text-muted">Mock district cards with images for the transport section and route inspiration.</p>
+        <p class="text-muted">Towns our drivers serve.</p>
       </div>
     </div>
     <div class="grid grid-cols-5 gap-4">

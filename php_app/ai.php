@@ -7,6 +7,12 @@
  */
 require_once __DIR__ . '/config.php';
 
+// The workspace needs an account. Sending guests to sign in keeps them on
+// the website instead of showing a bare error screen.
+if (!isLoggedIn()) {
+    redirect(BASE_URL . 'login.php?redirect=' . rawurlencode('ai.php'));
+}
+
 // The shell resolves the current Vite manifest on every request. Do not let a
 // browser reuse an older HTML document after a frontend deployment; the hashed
 // assets themselves remain safely cacheable.

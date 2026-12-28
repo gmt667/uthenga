@@ -1,6 +1,6 @@
 <?php
 /**
- * Uthenga — Airport Transfer Booking
+ * Uthenga — Airport transfer
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
@@ -123,7 +123,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .transfer-hero {
@@ -140,7 +139,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
 
 <section class="transfer-hero">
   <div class="container">
-    <h1 style="font-size: 2.5rem; margin-bottom: 0.5rem;">✈️ Airport Transfer Booking</h1>
+    <h1 style="font-size: 2.5rem; margin-bottom: 0.5rem;">✈️ Airport transfer</h1>
     <p>Reliable, comfortable, and timely private airport transfers across Malawi.</p>
   </div>
 </section>

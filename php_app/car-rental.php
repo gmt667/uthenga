@@ -1,11 +1,11 @@
 <?php
 /**
- * Uthenga — Car Rental System
+ * Uthenga — Car rental
  */
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/db.php';
 
-$pageTitle = 'Car Rental System';
+$pageTitle = 'Car rental';
 $activeNav = 'transport';
 
 $isLoggedIn = isLoggedIn();
@@ -254,7 +254,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .rental-hero {
@@ -322,7 +321,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
 
 <section class="rental-hero">
   <div class="container">
-    <h1 style="font-size: 2.5rem; margin-bottom: 0.5rem;display:flex;align-items:center;gap:0.5rem;"><?= uthenga_public_icon_svg('car') ?> Car Rental System</h1>
+    <h1 style="font-size: 2.5rem; margin-bottom: 0.5rem;display:flex;align-items:center;gap:0.5rem;"><?= uthenga_public_icon_svg('car') ?> Car rental</h1>
     <p>Rent cars, SUVs, and 4x4 off-roaders in Malawi. Driver and Self-Drive options available.</p>
   </div>
 </section>

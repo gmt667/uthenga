@@ -130,7 +130,7 @@ $menuGroups = array_values(array_filter($menuGroups, static fn(array $group): bo
   <?php endforeach; ?>
 
   <div class="sidebar-section sidebar-section-footer">
-    <a href="<?= BASE_URL ?>index.php" class="sidebar-link" id="side-home">
+    <a href="<?= PUBLIC_BASE_URL ?>" class="sidebar-link" id="side-home" target="_blank" rel="noopener">
       <span class="sidebar-link-icon" aria-hidden="true"><?= admin_icon_svg('link') ?></span>
       <span class="sidebar-link-copy">View Website</span>
     </a>

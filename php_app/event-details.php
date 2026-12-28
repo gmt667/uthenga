@@ -145,9 +145,17 @@ if (isLoggedIn()) {
     }
 }
 
+/** Cheapest way in: real ticket types first, then the listing's own price. */
+function eventFromPrice(array $listing, array $meta): float {
+    $cheapest = uthenga_table_exists('ticket_types')
+        ? dbQueryOne('SELECT MIN(price) AS price FROM ticket_types WHERE listing_id = ? AND is_active = 1', [$listing['id'] ?? '']) : null;
+    return (float) ($cheapest['price'] ?? 0) ?: (float) ($meta['standardTicketPrice'] ?? $meta['price_amount'] ?? $meta['vipTicketPrice'] ?? 0);
+}
+
 function detailPrice(array $listing, array $meta): string {
     if ($listing['listing_type'] === 'event') {
-        return 'From ' . formatMWK($meta['price_amount'] ?? 0);
+        $price = eventFromPrice($listing, $meta);
+        return $price > 0 ? 'From ' . formatMWK($price) : 'Free';
     }
     if ($listing['listing_type'] === 'accommodation') {
         return 'From ' . formatMWK($meta['rooms'][0]['pricePerNight'] ?? 0) . '/night';
@@ -163,7 +171,7 @@ function detailPrice(array $listing, array $meta): string {
 
 function bookingBasePrice(string $type, array $meta): float {
     if ($type === 'event') {
-        return (float) ($meta['price_amount'] ?? 0);
+        return (float) ($meta['standardTicketPrice'] ?? $meta['price_amount'] ?? 0);
     }
     if ($type === 'accommodation') {
         return (float) ($meta['rooms'][0]['pricePerNight'] ?? 0);
@@ -212,8 +220,6 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
   <title><?= e($listing['title']) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <!-- Leaflet Map CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />

@@ -1,0 +1,95 @@
+<?php
+/**
+ * Outgoing email. Uses authenticated SMTP when UTHENGA_SMTP_HOST is set and the
+ * server's own mail() otherwise. Sign-up depends on these messages arriving, so
+ * SMTP is the recommended setup for production.
+ */
+function uthenga_mail_deliver(string $to, string $subject, string $html, string $text = ''): bool
+{
+    $from = MAIL_FROM_EMAIL !== '' ? MAIL_FROM_EMAIL : SUPPORT_EMAIL;
+    if ($from === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
+        error_log('[Uthenga mail] Missing sender or invalid recipient.');
+        return false;
+    }
+    $clean = static fn(string $value): string => trim(preg_replace('/[\r\n]+/', ' ', $value));
+    $encode = static fn(string $value): string => '=?UTF-8?B?' . base64_encode($clean($value)) . '?=';
+    if ($text === '') {
+        $text = trim(html_entity_decode(strip_tags(preg_replace('~<(?:br|/p|/tr|/h\d|/div)[^>]*>~i', "\n", $html)), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+    }
+    $boundary = 'uth-' . bin2hex(random_bytes(12));
+    $headers = [
+        'From: ' . $encode(MAIL_FROM_NAME) . ' <' . $from . '>',
+        'Reply-To: ' . SUPPORT_EMAIL,
+        'MIME-Version: 1.0',
+        'Date: ' . date(DATE_RFC2822),
+        'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@'), 1) . '>',
+        'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
+    ];
+    $body = '';
+    foreach (['text/plain' => $text, 'text/html' => $html] as $type => $content) {
+        $body .= "--{$boundary}\r\nContent-Type: {$type}; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n" . chunk_split(base64_encode($content)) . "\r\n";
+    }
+    $body .= "--{$boundary}--\r\n";
+
+    try {
+        if (uthenga_env('UTHENGA_SMTP_HOST', '') !== '') {
+            uthenga_smtp_send($from, $to, array_merge(['To: ' . $to, 'Subject: ' . $encode($subject)], $headers), $body);
+            return true;
+        }
+        $sent = @mail($to, $encode($subject), $body, implode("\r\n", $headers));
+        if (!$sent) error_log('[Uthenga mail] The local mail transport refused a message.');
+        return $sent;
+    } catch (Throwable $error) {
+        error_log('[Uthenga mail] ' . $error->getMessage());
+        return false;
+    }
+}
+
+function uthenga_smtp_send(string $from, string $to, array $headers, string $body): void
+{
+    $host = (string) uthenga_env('UTHENGA_SMTP_HOST', '');
+    $port = (int) uthenga_env('UTHENGA_SMTP_PORT', 587);
+    $implicitTls = $port === 465;
+    $socket = @stream_socket_client(($implicitTls ? 'ssl://' : 'tcp://') . $host . ':' . $port, $errno, $error, 10);
+    if (!$socket) throw new RuntimeException('SMTP connection failed: ' . $error);
+    stream_set_timeout($socket, 15);
+
+    $talk = static function (?string $command, array $expected) use ($socket): string {
+        if ($command !== null) fwrite($socket, $command . "\r\n");
+        $reply = '';
+        while (($line = fgets($socket, 1024)) !== false) {
+            $reply .= $line;
+            if (strlen($line) < 4 || $line[3] !== '-') break;
+        }
+        // Never log the command itself: it may carry credentials.
+        if (!in_array((int) substr($reply, 0, 3), $expected, true)) throw new RuntimeException('SMTP server replied: ' . trim(substr($reply, 0, 160)));
+        return $reply;
+    };
+
+    try {
+        $name = parse_url(BASE_URL, PHP_URL_HOST) ?: 'localhost';
+        $talk(null, [220]);
+        $capabilities = $talk('EHLO ' . $name, [250]);
+        $secure = $implicitTls;
+        if (!$secure && stripos($capabilities, 'STARTTLS') !== false) {
+            $talk('STARTTLS', [220]);
+            if (!stream_socket_enable_crypto($socket, true, STREAM_CRYPTO_METHOD_TLS_CLIENT)) throw new RuntimeException('SMTP TLS negotiation failed.');
+            $talk('EHLO ' . $name, [250]);
+            $secure = true;
+        }
+        $user = (string) uthenga_env('UTHENGA_SMTP_USER', '');
+        if ($user !== '') {
+            if (!$secure) throw new RuntimeException('Refusing to send the SMTP password without TLS.');
+            $talk('AUTH LOGIN', [334]);
+            $talk(base64_encode($user), [334]);
+            $talk(base64_encode((string) uthenga_env('UTHENGA_SMTP_PASS', '')), [235]);
+        }
+        $talk('MAIL FROM:<' . $from . '>', [250]);
+        $talk('RCPT TO:<' . $to . '>', [250, 251]);
+        $talk('DATA', [354]);
+        $talk(preg_replace('/^\./m', '..', implode("\r\n", $headers) . "\r\n\r\n" . $body) . "\r\n.", [250]);
+        fwrite($socket, "QUIT\r\n");
+    } finally {
+        fclose($socket);
+    }
+}

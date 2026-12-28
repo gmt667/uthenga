@@ -295,6 +295,8 @@ final class UthengaTiePaymentService implements UthengaTiePaymentModule
     }
     public function start(UthengaTiePaymentIntentRequest $request, string $userId): UthengaTiePaymentIntentResult
     {
+        // Never start a charge that cannot be confirmed afterwards.
+        if (!uthenga_financial_callback_commit_allowed()) { uthenga_financial_callback_block('trip_charge'); throw UthengaTieErrors::validation(['payment' => 'Online payment is temporarily unavailable. You have not been charged.']); }
         if (!UthengaTieFeatureFlags::enabled('payments') || !UthengaTieConfig::boolean('TIE_PAYMENT_COMMIT_ENABLED')) throw UthengaTieErrors::featureDisabled('payments');
         $existing = $this->repo()->byKey($userId, $request->idempotencyKey); if ($existing !== null) return new UthengaTiePaymentIntentResult($this->public($existing));
         $plan = $this->plans->validate($request->planId, $userId)->toArray(); $plan['user_id'] = $userId;

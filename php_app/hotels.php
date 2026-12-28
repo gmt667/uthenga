@@ -98,8 +98,6 @@ function getPrice(array $listing): string {
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .directory-hero {
@@ -131,7 +129,7 @@ function getPrice(array $listing): string {
 
 <section class="directory-hero">
   <div class="container">
-    <h1 style="font-size: 2.2rem; margin-bottom: 0.5rem; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;"><?= uthenga_public_icon_svg('hotel') ?> Accommodation & Stays</h1>
+    <h1 style="font-size: 2.2rem; margin-bottom: 0.5rem; display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;"><?= uthenga_public_icon_svg('hotel') ?> Places to stay</h1>
     <p style="color: var(--clr-text-soft);">Find the best hotels, lakeshore cottages, lodges, and luxury resorts in Malawi.</p>
   </div>
 </section>

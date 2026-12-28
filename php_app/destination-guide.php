@@ -73,8 +73,6 @@ $activeNav = 'tourism';
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .guide-hero {
@@ -220,7 +218,7 @@ $activeNav = 'tourism';
       <div class="page-header">
         <div>
           <h2 class="page-title" style="font-size:1.4rem;">Featured Cities</h2>
-          <p class="text-muted">Mock city spotlight cards with images for quick inspiration and section previews.</p>
+          <p class="text-muted">Start with one of Malawi's main towns.</p>
         </div>
       </div>
       <div class="grid grid-cols-5 gap-4">

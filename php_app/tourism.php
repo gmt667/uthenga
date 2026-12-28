@@ -43,8 +43,6 @@ $citySpotlights = uthenga_malawi_featured_cities();
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="description" content="Explore Malawi's top destinations, attractions, and travel guides. Plan your trip with interactive maps, weather info, and downloadable itineraries.">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <!-- Leaflet.js for interactive maps -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>

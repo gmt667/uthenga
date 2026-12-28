@@ -408,6 +408,8 @@ final class UthengaTieBusOperationsService
 
     public function purchaseTicket(array $input, array $user): array
     {
+        // Never start a charge that cannot be confirmed afterwards.
+        if (!uthenga_financial_callback_commit_allowed()) { uthenga_financial_callback_block('bus_charge'); throw UthengaTieErrors::validation(['payment' => 'Online payment is temporarily unavailable. You have not been charged.']); }
         $departureSeatId = UthengaTieBusOperationsContracts::positiveInt($input['departure_seat_id'] ?? null, 'departure_seat_id');
         $quantity = max(1, min(10, (int) ($input['quantity'] ?? 1)));
         $passengers = is_array($input['passengers'] ?? null) ? array_values($input['passengers']) : [];

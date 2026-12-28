@@ -88,8 +88,6 @@ const TP_ICON_BRIDGE = '<path d="M2 20h20"/><path d="M5 20V10c0-3 3-6 7-6s7 3 7 
   <meta name="description" content="Uthenga Customer Transport Hub — Quick Taxi, Bus Tickets & Trip Planner across Malawi.">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     :root {
@@ -341,17 +339,6 @@ const TP_ICON_BRIDGE = '<path d="M2 20h20"/><path d="M5 20V10c0-3 3-6 7-6s7 3 7 
       <p class="tp-hub-sub">Move around Malawi your way. Choose the best transport for your journey.</p>
     </div>
 
-    <div class="tp-top-right-actions">
-      <div class="tp-icon-btn-wrap" title="Notifications">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-        <span class="tp-badge-count">5</span>
-      </div>
-
-      <div style="background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:0.4rem 0.85rem;font-size:0.85rem;font-weight:700;display:flex;align-items:center;gap:0.4rem;cursor:pointer;">
-        <span>Malawi</span>
-        <span style="font-size:0.7rem;color:#94a3b8;">▾</span>
-      </div>
-    </div>
   </div>
 
   <!-- TOP 3 PRIMARY ACTION SURFACES GRID -->

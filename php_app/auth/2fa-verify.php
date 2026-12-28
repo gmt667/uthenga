@@ -6,6 +6,7 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/totp_helper.php';
 require_once __DIR__ . '/../includes/security_helper.php';
+require_once __DIR__ . '/../includes/account_verification.php';
 
 // If they are already logged in, redirect them out
 if (isLoggedIn()) {
@@ -38,6 +39,8 @@ if (!$tfConfig) {
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validateCsrf()) {
         $error = 'Security token mismatch. Please try again.';
+    } elseif (UthengaAuthThrottle::blocked('2fa:' . $userId)) {
+        $error = 'Too many attempts. Please wait ' . UthengaAuthThrottle::WINDOW_MINUTES . ' minutes and try again.';
     } else {
         if ($useBackup) {
             $code = trim($_POST['backup_code'] ?? '');
@@ -64,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 completeLogin($userId);
             } else {
+                UthengaAuthThrottle::fail('2fa:' . $userId);
                 $error = 'Invalid backup code. Please try again.';
             }
         } else {
@@ -78,6 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 completeLogin($userId);
             } else {
+                UthengaAuthThrottle::fail('2fa:' . $userId);
                 $error = 'Invalid authentication code. Please try again.';
             }
         }
@@ -88,6 +93,8 @@ function completeLogin(string $userId): void {
     // Fetch full user record to restore standard session fields
     $user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$userId]);
 
+    UthengaAuthThrottle::clear('2fa:' . $userId);
+    session_regenerate_id(true);
     $_SESSION['user_id']      = $user['id'];
     $_SESSION['user_name']    = $user['name'];
     $_SESSION['user_role']    = $user['role'];

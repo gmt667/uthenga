@@ -594,7 +594,7 @@ $activeNav = 'shop';
         </div>
         <div class="shop-hero-stats">
           <div class="shop-stat"><span>Products</span><strong><?= number_format(count($products ?: $featuredProducts)) ?></strong></div>
-          <div class="shop-stat"><span>Cart Total</span><strong><?= uthenga_shop_money((float) $cartTotals['total']) ?></strong></div>
+          <div class="shop-stat"><span>Cart Total</span><strong><?= uthenga_shop_money($cartItems ? (float) $cartTotals['total'] : 0.0) ?></strong></div>
           <div class="shop-stat"><span>Delivery Fee</span><strong><?= uthenga_shop_money((float) $cartTotals['delivery_fee']) ?></strong></div>
         </div>
       </div>

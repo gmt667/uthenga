@@ -198,6 +198,8 @@ try {
 }
 
 // Create Session
+// The provider has already confirmed this address belongs to the person.
+if (!str_ends_with((string) $facebookEmail, '@facebook.com')) dbExecute('UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?', [$userId]);
 session_regenerate_id(true);
 $_SESSION['user_id']      = $userId;
 $_SESSION['user_name']    = $userName;

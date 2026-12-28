@@ -16,8 +16,6 @@ $activeNav = '';
   <meta name="description" content="Learn more about Uthenga, Malawi's premier tourist and travel experiences marketplace.">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .about-hero {
@@ -97,8 +95,7 @@ $activeNav = '';
 
 <section class="about-hero animate-in">
   <div class="container">
-    <span class="card-badge badge-event" style="position:static; display:inline-flex; margin-bottom:1rem;">Our Mission</span>
-    <h1 style="font-size: clamp(2rem, 5vw, 3rem); color: #fff; margin-bottom: 0.5rem;">Connecting You to Malawi</h1>
+    <h1 style="font-size: clamp(2rem, 5vw, 3rem); color: #fff; margin-bottom: 0.5rem;">About Uthenga</h1>
     <p style="color: var(--clr-text-soft); max-width: 600px; margin: 0 auto;">We enable travellers to discover, plan, and book unique events, accommodations, and guided travel services across Malawi.</p>
   </div>
 </section>
@@ -111,42 +108,23 @@ $activeNav = '';
     
     <p>Whether you're looking to dance at the Lake of Stars Festival, relax at a luxury lakeshore lodge in Cape Maclear, hike the majestic Mount Mulanje, or find a comfortable coach transfer between Lilongwe and Blantyre, Uthenga brings it all to your fingertips.</p>
 
-    <!-- Key Platform Stats -->
-    <div class="stat-badge-grid">
-      <div class="stat-item">
-        <div class="stat-num">100%</div>
-        <div class="text-sm text-muted">Malawian Owned</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num">5,000+</div>
-        <div class="text-sm text-muted">Successful Bookings</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num">24/7</div>
-        <div class="text-sm text-muted">Support Availability</div>
-      </div>
-    </div>
-
     <h2>Our Core Values</h2>
-    <p><strong>Trust & Security:</strong> We vet every vendor on our platform and hold funds in escrow until services are successfully rendered. Our integrated secure gateways guarantee your transactions are safe.</p>
+    <p><strong>Trust & Security:</strong> Every vendor is reviewed by our team before they can sell, and every payment is recorded against your booking so you can always see what you paid and what for.</p>
     <p><strong>Promoting Local Tourism:</strong> We empower small and medium tourism enterprises (SMEs)—from local guides to transport providers—by giving them digital infrastructure to reach a global audience.</p>
 
     <h2 style="margin-top: 3rem;">Meet Our Leadership Team</h2>
     <div class="team-grid">
       <div class="team-member">
-        <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150&fit=crop&q=80" alt="Founder" class="team-img">
         <h4 style="font-size: 1.1rem; margin-bottom: 0.2rem;">Desire Mwalwanda</h4>
         <div class="text-xs text-accent" style="margin-bottom: 0.5rem;">Co-Founder & CEO</div>
         <p class="text-xs text-muted">Tech entrepreneur dedicated to digitizing travel logistics in Southern Africa.</p>
       </div>
       <div class="team-member">
-        <img src="https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&fit=crop&q=80" alt="CTO" class="team-img">
         <h4 style="font-size: 1.1rem; margin-bottom: 0.2rem;">Chisomo Phiri</h4>
         <div class="text-xs text-accent" style="margin-bottom: 0.5rem;">Chief Technology Officer</div>
         <p class="text-xs text-muted">Architect behind the Uthenga modular engine and payment integrations.</p>
       </div>
       <div class="team-member">
-        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&fit=crop&q=80" alt="Customer Success" class="team-img">
         <h4 style="font-size: 1.1rem; margin-bottom: 0.2rem;">Grace Banda</h4>
         <div class="text-xs text-accent" style="margin-bottom: 0.5rem;">Head of Customer Success</div>
         <p class="text-xs text-muted">Ensures that every booking is seamless and guest inquiries are resolved instantly.</p>

@@ -1,4 +1,22 @@
 <?php
+/** Every event category, grouped the way people look for something to do. */
+function uthenga_event_groups(): array {
+    return [
+        'gospel'     => ['label' => 'Gospel',        'categories' => ['Gospel Concerts', 'Religious Gatherings']],
+        'music'      => ['label' => 'Music shows',   'categories' => ['Music Shows', 'Music Festivals', 'Entertainment Shows']],
+        'festivals'  => ['label' => 'Festivals',     'categories' => ['Music Festivals', 'Food Festivals', 'Cultural Festivals']],
+        'sports'     => ['label' => 'Sports',        'categories' => ['Football Games', 'Netball Games', 'Basketball Games', 'Sports Matches']],
+        'conference' => ['label' => 'Conferences',   'categories' => ['Conferences']],
+        'comedy'     => ['label' => 'Comedy and arts', 'categories' => ['Comedy Shows', 'Theatre and Arts']],
+        'outdoors'   => ['label' => 'Outdoors',      'categories' => ['Tourism Events']],
+    ];
+}
+
+/** @return list<string> */
+function uthenga_event_categories(): array {
+    return array_values(array_unique(array_merge(...array_column(uthenga_event_groups(), 'categories'))));
+}
+
 /**
  * Uthenga Marketplace — Catalog / Fetch Functions
  * Queries the unified `listings` table with JSON `meta` column.

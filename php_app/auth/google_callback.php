@@ -88,7 +88,7 @@ $googleEmail  = strtolower(trim($profile['email'] ?? ''));
 $googleName   = $profile['name']   ?? 'Google User';
 $googleAvatar = $profile['picture'] ?? '';
 
-if (empty($googleId) || empty($googleEmail)) {
+if (empty($googleId) || empty($googleEmail) || !filter_var($profile['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
     redirect(BASE_URL . 'login.php?oauth_error=missing_profile_data');
 }
 
@@ -200,6 +200,8 @@ try {
 }
 
 // ─── 6. Create Session ───────────────────────────────────────────────────────
+// The provider has already confirmed this address belongs to the person.
+dbExecute('UPDATE users SET email_verified_at = COALESCE(email_verified_at, NOW()) WHERE id = ?', [$userId]);
 session_regenerate_id(true);
 $_SESSION['user_id']      = $userId;
 $_SESSION['user_name']    = $userName;
