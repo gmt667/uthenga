@@ -1,9 +1,11 @@
 <?php
 /**
- * Events, matches and coaches in Malawi that someone else sells. Uthenga lists them, draws
- * the poster and points to the real seller. Nothing here can be bought on Uthenga.
+ * Events, matches and coaches in Malawi that Uthenga lists but does not sell. The organiser's own
+ * poster shows when the office has it; otherwise one is drawn. Who sells it and where the facts
+ * came from are notes for staff and never shown to visitors.
  */
 require_once __DIR__ . '/catalog.php';
+require_once __DIR__ . '/teams.php';
 
 /** kind => name, the category that puts it under the right filter, three colours. */
 const UTHENGA_WHATS_ON_KINDS = [
@@ -28,6 +30,13 @@ function uthenga_towns_in(array $items): array
     $towns = array_values(array_unique(array_filter(array_map(static fn(array $i): string => uthenga_town((string) ($i['location'] ?? '')), $items))));
     sort($towns);
     return $towns;
+}
+
+/** Shows that have just been, with the organiser's poster to remember them by. */
+function uthenga_whats_been(int $limit = 4): array
+{
+    if (!uthenga_table_exists('uthenga_whats_on')) return [];
+    return dbQuery("SELECT * FROM uthenga_whats_on WHERE is_active = 1 AND starts_on < ? AND starts_on >= DATE_SUB(?, INTERVAL 120 DAY) AND image_url IS NOT NULL AND image_url <> '' ORDER BY starts_on DESC LIMIT " . max(1, $limit), [uthenga_malawi('Y-m-d'), uthenga_malawi('Y-m-d')]);
 }
 
 /** What is still to come, soonest first; coaches run all year and follow after. */
@@ -75,8 +84,10 @@ function ut_poster(array $w, bool $small = false): string
     $long = max(array_map('mb_strlen', preg_split('/\s+/', $w['title'] . ' ' . $w['versus'])));
     $all = mb_strlen($w['title']);
     $size = min($long > 11 ? 11.5 : ($long > 8 ? 14 : 17), $all > 30 ? 11.5 : ($all > 18 ? 14 : 17), $w['versus'] ? 13 : 17);
-    $html = '<span class="ps ps--' . $kind . '" style="' . $style . ';--size:' . $size . '">' . ut_poster_art($kind);
+    $sides = $kind === 'football' && (string) $w['versus'] !== '' ? array_filter([uthenga_team_named((string) $w['title']), uthenga_team_named((string) $w['versus'])]) : [];
+    $html = '<span class="ps ps--' . $kind . '" style="' . $style . ';--size:' . $size . '">' . ut_poster_art(count($sides) === 2 ? 'match' : $kind);
     $html .= '<span class="ps__top">' . ($when ? '<b>' . date('j', $when) . '</b><span>' . date('F', $when) . '<br>' . date('l', $when) . ($w['starts_at'] ? ', ' . substr((string) $w['starts_at'], 0, 5) : '') . '</span>' : '<span>Every week</span>') . '</span>';
+    if (count($sides) === 2) $html .= '<span class="ps__teams">' . ut_team_badge($sides[0]) . ut_team_badge($sides[1]) . '</span>';
     $html .= '<span class="ps__name">' . e((string) $w['title']) . ((string) $w['versus'] !== '' ? '<i>v</i>' . e((string) $w['versus']) : '') . '</span>';
     $html .= '<span class="ps__foot"><span>' . e(implode(', ', array_filter([$w['venue'], $kind === 'bus' || stripos((string) $w['venue'], (string) $w['city']) !== false ? '' : $w['city']]))) . '</span>' . ($w['price_from'] !== null ? '<strong>From ' . formatMWK((float) $w['price_from']) . '</strong>' : ($w['phone'] ? '<strong>' . e((string) $w['phone']) . '</strong>' : '')) . '</span>';
     return $html . '</span>';
@@ -89,6 +100,7 @@ function ut_poster_art(string $kind): string
     $arcs = '';
     for ($r = 40; $r <= 330; $r += 29) $arcs .= '<circle cx="330" cy="130" r="' . $r . '"/>';
     $drawings = [
+        'match' => '<g fill="none" stroke="var(--ink)" stroke-width="4" opacity=".2"><path d="M-10 250H410"/><circle cx="200" cy="250" r="78"/><path d="M90-10V78H310V-10M145-10V32H255V-10M90 510V422H310V510"/></g>',
         'football' => '<g fill="none" stroke="var(--ink)" stroke-width="4" opacity=".28"><path d="M-10 250H410"/><circle cx="200" cy="250" r="78"/><path d="M90-10V78H310V-10M145-10V32H255V-10M90 510V422H310V510"/><path d="M160 78a42 42 0 0 0 80 0M160 422a42 42 0 0 1 80 0"/></g><g transform="translate(318 168) rotate(18)"><circle r="50" fill="var(--ink)"/><path d="M0-19 18-6 11 15H-11L-18-6zM0-50V-19M47-15 18-6M29 40 11 15M-29 40-11 15M-47-15-18-6" fill="var(--paper)" stroke="var(--paper)" stroke-width="4"/></g>',
         'gospel' => '<g fill="var(--spot)" opacity=".55">' . $rays . '</g><circle cx="200" cy="150" r="58" fill="var(--spot)"/>',
         'music' => '<g fill="none" stroke="var(--spot)" stroke-width="9">' . $arcs . '</g><circle cx="330" cy="130" r="16" fill="var(--spot)"/>',

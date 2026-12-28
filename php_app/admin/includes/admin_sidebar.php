@@ -23,6 +23,7 @@ $menuGroups = [
         ['key' => 'admin-shop', 'label' => 'Shop', 'href' => 'admin/shop.php', 'icon' => 'cart'],
         ['key' => 'admin-tours', 'label' => 'Tourism', 'href' => 'admin/listings.php?type=tour', 'icon' => 'map'],
         ['key' => 'admin-whatson', 'label' => 'Home page posters', 'href' => 'admin/whats-on.php', 'icon' => 'announcement'],
+        ['key' => 'admin-teams', 'label' => 'Teams and logos', 'href' => 'admin/teams.php', 'icon' => 'users'],
         ['key' => 'admin-promotions', 'label' => 'Pop-ups', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
         ['key' => 'admin-marketing', 'label' => 'Marketing', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
     ]],
@@ -55,7 +56,7 @@ $itemPermissions = [
     'admin-transport' => 'transport.view', 'admin-rides' => 'transport.view', 'admin-shop' => 'shop.view', 'admin-shop-global' => 'shop.view',
     'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view',
     'admin-reconciliation' => 'payments.view', 'admin-terms' => 'marketing.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
-    'admin-promotions' => 'marketing.view', 'admin-whatson' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',
+    'admin-promotions' => 'marketing.view', 'admin-whatson' => 'marketing.view', 'admin-teams' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',
     'admin-support' => 'support.view', 'admin-logs' => 'audit.view', 'admin-security' => 'security.view',
     'admin-system-monitor' => 'platform_health.view', 'admin-settings' => 'settings.view', 'admin-profile' => null,
 ];

@@ -20,6 +20,7 @@ require __DIR__ . '/includes/header.php';
 <section class="ut-section"><div class="ut-wrap"><ul class="ut-goes">
   <?php foreach ($ways as [$href, $name, $about, $verb, $image]): ?><li><a href="<?= BASE_URL . $href ?>"><img src="<?= $picture . $image ?>.webp" alt="" loading="lazy"><span><strong><?= e($name) ?></strong><?= e($about) ?></span><b><?= e($verb) ?></b></a></li><?php endforeach; ?>
 </ul></div></section>
+<?php require_once __DIR__ . '/includes/whats_on.php'; if ($coaches = array_filter(uthenga_whats_on(), static fn(array $o): bool => $o['kind'] === 'bus')): ?><section class="ut-section"><div class="ut-wrap"><h2>Coach fares</h2><ul class="co-firms"><?php foreach ($coaches as $o): ?><li><a href="<?= e(uthenga_whats_on_url($o)) ?>"><strong><?= e($o['title']) ?></strong><span><?= e($o['venue']) ?></span><b><?= $o['price_from'] !== null ? 'From ' . formatMWK((float) $o['price_from']) : 'Ring for fares' ?></b></a></li><?php endforeach; ?></ul></div></section><?php endif; ?>
 <section class="ut-board"><div class="ut-wrap"><header class="ut-head"><h2>Leaving soon</h2><a href="<?= BASE_URL ?>bus-tickets.php">All departures</a></header>
   <?php if ($departures) ut_departure_board($departures); else echo '<p class="ut-board__note">No departures are on sale this minute. Check back soon.</p>'; ?>
 </div></section>

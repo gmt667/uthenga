@@ -252,7 +252,7 @@ function adminPagePermission(?string $path = null): ?string {
         'shop.php' => 'shop.view', 'shop-prices.php' => 'shop.view', 'shop-product.php' => 'shop.view', 'shop-order.php' => 'shop.view',
         'bookings.php' => 'bookings.view', 'payments.php' => 'payments.view', 'transactions.php' => 'payments.view',
         'reconciliation.php' => 'payments.view', 'settlements.php' => 'settlements.review',
-        'money-terms.php' => 'marketing.view', 'whats-on.php' => 'marketing.view', 'marketing.php' => 'marketing.view', 'popup_manager.php' => 'marketing.view', 'announcements.php' => 'marketing.view', 'blog.php' => 'marketing.view', 'advertisements.php' => 'marketing.view',
+        'money-terms.php' => 'marketing.view', 'whats-on.php' => 'marketing.view', 'teams.php' => 'marketing.view', 'marketing.php' => 'marketing.view', 'popup_manager.php' => 'marketing.view', 'announcements.php' => 'marketing.view', 'blog.php' => 'marketing.view', 'advertisements.php' => 'marketing.view',
         'support.php' => 'support.view', 'notifications.php' => 'support.view', 'reports.php' => 'reports.view', 'analytics.php' => 'reports.view', 'event_report.php' => 'reports.view', 'event-organizer-analytics.php' => 'reports.view', 'transaction-stats.php' => 'reports.view',
         'security.php' => 'security.view', 'audit-logs.php' => 'audit.view', 'system-monitor.php' => 'platform_health.view',
         'settings.php' => 'settings.view', 'gate_session.php' => 'events.view',

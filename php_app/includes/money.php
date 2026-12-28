@@ -111,7 +111,7 @@ function uthenga_hero_posters(int $limit = 5): array
     }
     require_once __DIR__ . '/whats_on.php';
     // What people are really going to comes next: businesses' own events, then the shows, matches and
-    // coaches sold elsewhere. Our sample events only fill a space that would otherwise be empty.
+    // coaches we list. Our sample events only fill a space that would otherwise be empty.
     $own = $samples = [];
     foreach (dbQuery("SELECT id, vendor_id, title, location, listing_type, image AS image_url, meta FROM listings WHERE is_active = 1 AND listing_type = 'event' AND image <> '' ORDER BY created_at DESC LIMIT 60") as $row) {
         $date = (string) (json_decode((string) $row['meta'], true)['date'] ?? '');
@@ -138,7 +138,7 @@ function uthenga_hero_posters(int $limit = 5): array
     $listed = static fn(array $p): array => $p + ['date' => '', 'elsewhere' => null, 'url' => BASE_URL . marketplace_detail_url(['type' => $p['listing_type'], 'id' => $p['id']]), 'verb' => $p['listing_type'] === 'event' ? 'Buy tickets' : 'Book now'];
     $posters = array_map($listed, [...array_values($found), ...$own]);
     foreach ([...$picked, ...$coach] as $w) {
-        $posters[] = ['id' => $w['id'], 'title' => uthenga_whats_on_title($w), 'location' => $w['kind'] === 'bus' ? $w['venue'] : implode(', ', array_filter([$w['venue'], stripos($w['venue'], $w['city']) === false ? $w['city'] : ''])), 'image_url' => $w['image_url'], 'date' => (string) $w['starts_on'], 'boosted' => false, 'elsewhere' => $w, 'url' => uthenga_whats_on_url($w), 'verb' => $w['kind'] === 'bus' ? 'How to book' : ($w['seller'] ? 'Get tickets' : 'See details')];
+        $posters[] = ['id' => $w['id'], 'title' => uthenga_whats_on_title($w), 'location' => $w['kind'] === 'bus' ? $w['venue'] : implode(', ', array_filter([$w['venue'], stripos($w['venue'], $w['city']) === false ? $w['city'] : ''])), 'image_url' => $w['kind'] === 'bus' ? '' : $w['image_url'], 'date' => (string) $w['starts_on'], 'boosted' => false, 'elsewhere' => $w, 'url' => uthenga_whats_on_url($w), 'verb' => $w['kind'] === 'bus' ? 'Fares and times' : 'See details'];
     }
     foreach ($samples as $p) $posters[] = $listed($p);
     return $posters;

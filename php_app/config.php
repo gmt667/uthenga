@@ -250,8 +250,8 @@ define('DB_CHARSET', 'utf8mb4');
 define('SUPPORT_EMAIL',     uthenga_env('UTHENGA_SUPPORT_EMAIL', 'support@uthenga.co'));
 define('MAIL_FROM_EMAIL',   uthenga_env('UTHENGA_MAIL_FROM_EMAIL', SUPPORT_EMAIL));
 define('MAIL_FROM_NAME',    uthenga_env('UTHENGA_MAIL_FROM_NAME', APP_NAME));
-define('SUPPORT_PHONE',     uthenga_env('UTHENGA_SUPPORT_PHONE', '+265 (0) 888 123 456'));
-define('SUPPORT_PHONE_ALT', uthenga_env('UTHENGA_SUPPORT_PHONE_ALT', '+265 (0) 1 832 940'));
+define('SUPPORT_PHONE',     uthenga_env('UTHENGA_SUPPORT_PHONE', '+265 885 362 150'));
+define('SUPPORT_PHONE_ALT', uthenga_env('UTHENGA_SUPPORT_PHONE_ALT', ''));
 define('PASSWORD_RESET_TTL_MINUTES', max(15, (int) uthenga_env('UTHENGA_PASSWORD_RESET_TTL_MINUTES', 60)));
 define('SUPPORT_CONTACT', [
     'email' => SUPPORT_EMAIL,

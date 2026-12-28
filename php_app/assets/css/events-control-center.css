@@ -6418,3 +6418,8 @@ html[data-theme="dark"] .fin-pill.cyan { color: var(--ecc-cyan); }
 
 
 .dsh-empty{margin:0;padding:1rem 0;color:var(--ecc-text-muted,#8aa0b2);font-size:.92rem}
+
+/* Match events: the two teams, and the poster made from them */
+.ew-match, .ew-poster { margin: 1.1rem 0; padding: 1.1rem 1.2rem 1.2rem; border: 1px solid var(--ecc-border); border-radius: 10px; } .ew-match legend, .ew-poster h4 { margin: 0; padding: 0 .4rem; font-size: 1.05rem; font-weight: 800; } .ew-poster h4 { padding: 0; } .ew-match-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; } .ew-match-badge { display: grid; place-items: center; height: 92px; } .ew-match-badge .tb { width: 80px; height: 84px; object-fit: contain; } .ew-match-badge:empty { border: 2px dashed var(--ecc-border); border-radius: 10px; } .ew-match-other { margin-top: .5rem; } .ew-match-hint, .ew-poster p { margin: .8rem 0 0; font-size: .85rem; color: var(--ecc-text-dim); } .ew-poster p { margin: .3rem 0 .9rem; } .ew-poster canvas { display: block; width: 100%; height: auto; border-radius: 8px; } .ew-poster-tools { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; } .ew-poster-tools label { cursor: pointer; margin: 0; } .ew-poster-tools label:focus-within { outline: 3px solid var(--ecc-primary); } .ew-match[hidden], .ew-poster[hidden] { display: none; }
+@media (max-width: 560px) { .ew-match-sides { grid-template-columns: 1fr; } }
+.ew-modal { width: min(1180px, 96vw) !important; max-width: none !important; }

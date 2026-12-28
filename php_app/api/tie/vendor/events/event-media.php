@@ -21,6 +21,10 @@ try {
         if (!isset($_FILES['file']) || !is_array($_FILES['file'])) throw UthengaTieErrors::validation(['file' => 'Choose an image to upload.']);
         events_v2_respond($requestId, 'event', $service->addGalleryImage($eventId, $user['id'], $user['id'], $_FILES['file']));
     }
+    if ($action === 'upload_team_logo') {
+        if (!isset($_FILES['file']) || !is_array($_FILES['file'])) throw UthengaTieErrors::validation(['file' => 'Choose a logo to upload.']);
+        events_v2_respond($requestId, 'event', $service->attachTeamLogo($eventId, $user['id'], $user['id'], (string) ($_POST['side'] ?? ''), $_FILES['file']));
+    }
     if ($action === 'remove_gallery') {
         $version = UthengaEventsContracts::integer($input['version'] ?? 0, 0, PHP_INT_MAX, 'version');
         events_v2_respond($requestId, 'event', $service->removeGalleryImage($eventId, $user['id'], $user['id'], (string) ($input['image_id'] ?? ''), $version));

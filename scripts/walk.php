@@ -26,7 +26,7 @@ preg_match_all("/'href' => '([^']+)'/", (string) file_get_contents($app . '/admi
 $office = [...$m[1], 'admin/shop-prices.php', 'admin/notifications.php'];
 
 // Pages anyone can open, with a real listing of each kind.
-$public = ['', 'events.php', 'hotels.php', 'transport.php', 'bus-tickets.php', 'taxi.php', 'tours.php', 'tourism.php', 'shop.php', 'about.php', 'contact.php', 'ai/chat.php'];
+$public = ['', 'events.php', 'hotels.php', 'transport.php', 'bus-tickets.php', 'taxi.php', 'tours.php', 'tourism.php', 'shop.php', 'about.php', 'contact.php', 'ai/chat.php', 'ai/chat.php?q=Bus%20fare%20from%20Blantyre%20to%20Lilongwe', 'bus-tickets.php?from=Lilongwe&to=Mzuzu', 'events.php?group=sports', 'whats-on.php?id=coach-sososo', 'whats-on.php?id=coach-kwezy'];
 foreach (dbQuery("SELECT listing_type AS t, MIN(id) AS id FROM listings WHERE is_active = 1 GROUP BY listing_type") as $l) {
     require_once $app . '/includes/catalog.php';
     $public[] = marketplace_detail_url(['type' => $l['t'], 'id' => $l['id']]);

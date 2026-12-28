@@ -27,7 +27,7 @@ if ($eventId === '') {
     exit;
 }
 
-$allowed = ['view', 'booking', 'wishlist', 'click'];
+$allowed = ['view', 'wishlist', 'click']; // sales are counted from real bookings, never from the browser
 if (!in_array($metric, $allowed, true)) {
     $metric = 'view';
 }

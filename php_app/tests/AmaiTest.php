@@ -31,4 +31,12 @@ $ok('beaches bring beaches', in_array('Cape Maclear', array_column($ask('best be
 $m = [];
 $ok('what it cannot know is not guessed', getenv('GEMINI_API_KEY') || str_contains($ask('what is the entrance fee for Liwonde?', $m)['reply'], 'rather not guess'));
 $ok('a made-up figure is caught', !UthengaAmai::honest('It costs MK 45,000.', 'Facts: MK 27,230') && UthengaAmai::honest('It costs MK 27,230.', 'Facts: MK 27,230'));
+$m = [];
+$fare = $ask('bus fare from Blantyre to Lilongwe', $m);
+$listed = dbQueryOne("SELECT MIN(f.fare) AS fare FROM uthenga_coach_fares f INNER JOIN uthenga_whats_on w ON w.id = f.coach_id AND w.is_active = 1 WHERE f.town_from = 'Blantyre' AND f.town_to = 'Lilongwe'");
+if (!empty($listed['fare'])) $ok('a coach fare is quoted from the fare list', in_array(formatMWK((float) $listed['fare']) . ' a seat', array_column($fare['items'], 'price'), true));
+$m = [];
+$ok('a team brings its own games', !array_filter($ask('when do bullets play', $m)['items'], static fn(array $i): bool => stripos($i['title'], 'bullets') === false));
+$m = [];
+$ok('nobody is told where a listing came from', !preg_match('/kwenda|geniyanga|business malawi/i', json_encode($ask('UMP awards tickets', $m))));
 exit($fails ? 1 : 0);

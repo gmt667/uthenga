@@ -255,9 +255,12 @@ final class UthengaEventsService
         }
         $slug = $this->uniqueSlug($baseSlug, $eventId);
 
+        require_once __DIR__ . '/../teams.php';
+        $match = uthenga_match_from_input($input['teams'] ?? null, $category, json_decode((string) ($before['teams'] ?? ''), true) ?: null);
+
         $after = $this->applyUpdate($eventId, $vendorId,
-            'UPDATE tie_events_events SET title=?,slug=?,category=?,event_type=?,short_description=?,updated_by=?,version=version+1 WHERE id=? AND vendor_id=? AND version=?',
-            [$title, $slug, $category, $eventType, $shortDescription, $actorId], $expectedVersion);
+            'UPDATE tie_events_events SET title=?,slug=?,category=?,event_type=?,short_description=?,teams=?,updated_by=?,version=version+1 WHERE id=? AND vendor_id=? AND version=?',
+            [$title, $slug, $category, $eventType, $shortDescription, $match ? json_encode($match, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null, $actorId], $expectedVersion);
         $this->audit($eventId, $actorId, 'identity.saved', $before, $after);
         if ($after['status'] === 'PUBLISHED') $this->syncListing($eventId);
         return $this->fullEvent($after);
@@ -458,6 +461,21 @@ final class UthengaEventsService
         return array_merge($this->fullEvent($after), ['upload' => $derivatives]);
     }
 
+    /** A logo for one side of this match only. The office looks after the logos every vendor shares. */
+    public function attachTeamLogo(string $eventId, string $vendorId, string $actorId, string $side, array $file): array
+    {
+        require_once __DIR__ . '/../image_upload.php';
+        $before = $this->eventRow($eventId, $vendorId);
+        $match = json_decode((string) ($before['teams'] ?? ''), true) ?: [];
+        if (!in_array($side, ['home', 'away'], true) || empty($match[$side]['name'])) throw UthengaTieErrors::validation(['file' => 'Choose both teams and save them first.']);
+        try { $match[$side]['logo'] = uthenga_store_image($file, 'teams'); }
+        catch (RuntimeException $problem) { throw UthengaTieErrors::validation(['file' => $problem->getMessage()]); }
+        $after = $this->applyUpdate($eventId, $vendorId, 'UPDATE tie_events_events SET teams=?,updated_by=?,version=version+1 WHERE id=? AND vendor_id=? AND version=?', [json_encode($match, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $actorId], (int) $before['version']);
+        $this->audit($eventId, $actorId, 'team_logo.saved', $before, $after);
+        if ($after['status'] === 'PUBLISHED') $this->syncListing($eventId);
+        return $this->fullEvent($after);
+    }
+
     public function addGalleryImage(string $eventId, string $vendorId, string $actorId, array $file): array
     {
         $row = $this->eventRow($eventId, $vendorId);
@@ -639,7 +657,7 @@ final class UthengaEventsService
             $listingId = $this->ensureListing($vendorId, $user, $newTitle);
             $slug = $this->uniqueSlug(UthengaEventsContracts::slugify($newTitle) ?: 'event');
             $this->db->prepare(
-                'INSERT INTO tie_events_events (id,vendor_id,listing_id,venue_id,title,slug,category,event_type,short_description,description,highlights,what_to_expect,cover_image_url,gallery,schedule_mode,start_date,start_time,end_date,end_time,doors_open_time,recurrence_rule,status,policies,organizer_display_name,created_by,updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'DRAFT\',?,?,?,?)'
+                'INSERT INTO tie_events_events (id,vendor_id,listing_id,venue_id,title,slug,category,event_type,short_description,description,highlights,what_to_expect,cover_image_url,gallery,schedule_mode,start_date,start_time,end_date,end_time,doors_open_time,recurrence_rule,status,policies,organizer_display_name,created_by,updated_by,teams) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,\'DRAFT\',?,?,?,?,?)'
             )->execute([
                 $newId, $vendorId, $listingId, $row['venue_id'], $newTitle, $slug, $row['category'], $row['event_type'], $row['short_description'],
                 $copyDescription ? $row['description'] : null,
@@ -648,7 +666,7 @@ final class UthengaEventsService
                 $copyMedia ? $row['cover_image_url'] : null,
                 $copyMedia ? $row['gallery'] : null,
                 $row['schedule_mode'], $newStartDate ?: $row['start_date'], $row['start_time'], $newStartDate ?: $row['end_date'], $row['end_time'], $row['doors_open_time'],
-                $row['recurrence_rule'], $row['policies'], $row['organizer_display_name'], $user['id'], $user['id'],
+                $row['recurrence_rule'], $row['policies'], $row['organizer_display_name'], $user['id'], $user['id'], $row['teams'] ?? null,
             ]);
             $this->copyOccurrencesShifted($eventId, $newId, $row['start_date'], $newStartDate);
             if ($copyTickets && $row['listing_id']) {
@@ -874,6 +892,7 @@ final class UthengaEventsService
             'doorsOpen' => $event['doors_open_time'],
             'highlights' => json_decode($event['highlights'] ?? '[]', true) ?: [],
             'venueName' => $venue['name'] ?? null,
+            'teams' => json_decode((string) ($event['teams'] ?? ''), true) ?: null,
         ];
 
         $gallery = json_decode($event['gallery'] ?? '[]', true) ?: [];
@@ -971,6 +990,7 @@ final class UthengaEventsService
                 'id' => $row['id'], 'vendor_id' => $row['vendor_id'], 'listing_id' => $row['listing_id'],
                 'title' => $row['title'], 'slug' => $row['slug'], 'category' => $row['category'], 'event_type' => $row['event_type'],
                 'short_description' => $row['short_description'], 'description' => $row['description'],
+                'teams' => json_decode((string) ($row['teams'] ?? ''), true) ?: null,
                 'highlights' => json_decode($row['highlights'] ?? '[]', true) ?: [],
                 'what_to_expect' => $row['what_to_expect'],
                 'cover_image_url' => $row['cover_image_url'], 'gallery' => json_decode($row['gallery'] ?? '[]', true) ?: [],

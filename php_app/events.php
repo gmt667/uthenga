@@ -158,6 +158,10 @@ require_once __DIR__ . '/includes/header.php';
       </script>
     <?php endif; ?>
 
+    <?php if (!$filtering && ($been = uthenga_whats_been(4))): ?>
+      <h2 class="ut-subhead">Shows you may have missed</h2>
+      <ul class="wo-more wo-more--been"><?php foreach ($been as $o): ?><li><a href="<?= e(uthenga_whats_on_url($o)) ?>"><img src="<?= e(uthenga_shop_asset_url((string) $o['image_url'])) ?>" alt="" loading="lazy"><strong><?= e(uthenga_whats_on_title($o)) ?></strong><span><?= date('j F', strtotime($o['starts_on'])) ?>, <?= e($o['city']) ?></span></a></li><?php endforeach; ?></ul>
+    <?php endif; ?>
     <?php if ($past && !$filtering): ?>
       <h2 class="ut-subhead">Recently finished</h2>
       <ol class="ut-gigs ut-gigs--past"><?php foreach ($past as $event) ut_event_row($event); ?></ol>
