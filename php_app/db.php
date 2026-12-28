@@ -21,18 +21,30 @@ if (!isset($pdo)) {
         $dsn = "mysql:host={$dbHost};port={$dbPort};dbname={$dbName};charset={$dbCharset}";
     }
 
+    $dbOptions = [
+        PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES   => false,
+    ];
     try {
-        $pdo = new PDO($dsn, $dbUser, $dbPass, [
-            PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES   => false,
-        ]);
+        try {
+            $pdo = new PDO($dsn, $dbUser, $dbPass, $dbOptions);
+        } catch (PDOException $first) { // A database that is restarting is often back within a moment.
+            usleep(400000);
+            $pdo = new PDO($dsn, $dbUser, $dbPass, $dbOptions);
+        }
         $pdo->exec("SET time_zone = '+00:00'");
         // Text built in a query must compare like the tables do, or MySQL refuses the join.
         $pdo->exec('SET collation_connection = @@collation_database');
     } catch (PDOException $e) {
         $pdo = null;
         $GLOBALS['uthenga_db_available'] = false;
+        error_log('[Uthenga database] ' . $e->getMessage());
+        // Without the database every page would look empty and every form would seem to work. Say so and stop.
+        if (PHP_SAPI !== 'cli' && function_exists('sendFriendlyError')) {
+            if (!headers_sent()) { header('Retry-After: 60'); header('Cache-Control: no-store'); }
+            sendFriendlyError('Uthenga is not available for a few minutes. Your bookings and tickets are safe. Please try again shortly.', 503);
+        }
     }
 } else {
     $GLOBALS['uthenga_db_available'] = $pdo instanceof PDO;
