@@ -5,7 +5,7 @@
 #   golive.sh undo       put back the last backup
 set -uo pipefail
 umask 077
-SITE="$HOME/public_html"; REL="$HOME/release"; BK="$HOME/backups"; COPY=uthenga_rehearsal
+SITE="$HOME/public_html"; REL="$HOME/release"; BK="$HOME/backups"; COPY=uthenga_rehearsal; DOMAIN=uthenga.co
 PHP="${PHP:-/opt/cpanel/ea-php83/root/usr/bin/php}"; REF="${REF:-origin/claude/shop-vendors-payments}"
 CNF="$HOME/.golive.cnf"; trap 'rm -f "$CNF"' EXIT
 stop() { echo "STOPPED: $*"; exit 1; }
@@ -53,15 +53,25 @@ live)
   [ -z "$(git -C "$SITE" status -s | grep -v error_log)" ] || stop "the live site has files that are not ours; check them first"
   backup; echo "Before: $(counts "$DB")"
   git -C "$SITE" merge -q --ff-only "$(git -C "$REL" rev-parse HEAD)" || stop "could not move to the new version; nothing changed"
+  # Settings the new version needs. Secrets are made here and never shown.
+  E="$SITE/php_app/.env"; touch "$E"; chmod 600 "$E" "$SITE/php_app/config.local.php"
+  need() { "$PHP" -d display_errors=0 -r 'require $argv[1]."/config.php"; exit(uthenga_env($argv[2],"")===""?0:1);' "$SITE/php_app" "$1" && echo "$1=$2" >> "$E" && echo "Added setting $1"; }
+  need UTHENGA_BASE_URL https://uthenga.co/
+  need UTHENGA_TICKET_SIGNATURE_SECRET "$("$PHP" -r 'echo bin2hex(random_bytes(32));')"
+  need UTHENGA_DATA_KEY "$("$PHP" -r 'echo bin2hex(random_bytes(32));')"
+  cp "$E" "$DIR/env-after"; mkdir -p "$SITE/php_app/uploads"; rm -f "$SITE"/php_app/cache/*.cache
+  uapi LangPHP php_set_vhost_versions version=ea-php83 vhost="$DOMAIN" | grep -q 'status: 1' && echo "PHP is now 8.3" || echo "PHP version was not changed"
   (cd "$SITE/php_app" && "$PHP" run_migrations.php) > "$BK/live.log" 2>&1
   echo "Updates applied: $(grep -c 'Applied successfully' "$BK/live.log")"; echo "After: $(counts "$DB")"
-  if grep -qE '❌|FATAL' "$BK/live.log" || ! pages https://uthenga.co; then echo "Something is wrong, putting the old version back"; exec "$0" undo; fi
+  uapi NginxCaching clear_cache >/dev/null 2>&1; sleep 12
+  if grep -qE '❌|FATAL' "$BK/live.log" || ! pages "https://$DOMAIN"; then echo "Something is wrong, putting the old version back"; exec bash "$0" undo; fi
   echo "LIVE" ;;
 undo)
   DIR=$(cat "$BK/last"); [ -s "$DIR/database.sql.gz" ] || stop "no backup"
   read -r DB USER_ <<<"$(settings "$SITE/php_app")"
   git -C "$SITE" reset -q --hard "$(cat "$DIR/version")"
   mariadb --defaults-extra-file="$CNF" -N "$DB" -e "SHOW FULL TABLES" | while read -r t k; do [ "$k" = VIEW ] && echo "DROP VIEW \`$t\`;" || echo "DROP TABLE \`$t\`;"; done | { echo 'SET FOREIGN_KEY_CHECKS=0;'; cat; } | mariadb --defaults-extra-file="$CNF" "$DB"
-  gzip -dc "$DIR/database.sql.gz" | mariadb --defaults-extra-file="$CNF" "$DB" && echo "Old version is back" ;;
+  gzip -dc "$DIR/database.sql.gz" | mariadb --defaults-extra-file="$CNF" "$DB" && echo "Old version is back"
+  uapi LangPHP php_set_vhost_versions version=inherit vhost="$DOMAIN" >/dev/null; uapi NginxCaching clear_cache >/dev/null 2>&1 ;;
 *) sed -n 2,6p "$0" ;;
 esac
