@@ -1,324 +1,82 @@
 <?php
-/**
- * Uthenga — Admin Promotional Popup Manager
- */
-$pageTitle = 'Promotional Popups';
-$activeNav = 'admin-promotions';
-
+/** The notice on the home page: a title, a few words, a picture and a button. The newest one that is on is the one people see. */
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../db.php';
-require_once __DIR__ . '/includes/admin_header.php';
+require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/image_upload.php';
+requireAdminPermission('marketing.view');
+$pageTitle = 'Home page notice';
+$activeNav = 'admin-promotions';
+$may = adminHasPermission('marketing.manage');
+$error = '';
 
-// Success & error message state
-$successMsg = '';
-$errorMsg = '';
-$hasPopupsTable = uthenga_table_exists('promotional_popups');
-
-// Check actions: Add, Edit, Delete, Toggle
-$action = $_GET['action'] ?? '';
-$id = (int)($_GET['id'] ?? 0);
-
-// Create upload directory if it doesn't exist
-$uploadDir = __DIR__ . '/../assets/images/popups/';
-if (!is_dir($uploadDir)) {
-    @mkdir($uploadDir, 0755, true);
-}
-
-// Handle Form Submission (Add or Edit)
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['save_popup'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireAdminPermission('marketing.manage');
-    if (!validateCsrf()) {
-        $errorMsg = 'CSRF verification failed.';
-    } elseif (!$hasPopupsTable) {
-        $errorMsg = 'The promotional_popups table does not exist yet. Please run the migrations first.';
-    } else {
-        $title = trim($_POST['title'] ?? '');
-        $description = trim($_POST['description'] ?? '');
-        $ctaText = trim($_POST['cta_text'] ?? 'Learn More');
-        $ctaUrl = trim($_POST['cta_url'] ?? '#');
-        $isActive = isset($_POST['is_active']) ? 1 : 0;
-        $startDate = !empty($_POST['start_date']) ? $_POST['start_date'] : null;
-        $endDate = !empty($_POST['end_date']) ? $_POST['end_date'] : null;
-        $delaySeconds = (int)($_POST['display_delay_seconds'] ?? 3);
-
-        if ($title === '') {
-            $errorMsg = 'Title is required.';
-        } else {
-            $imageUrl = $_POST['existing_image_url'] ?? '';
-
-            // Handle Image Upload
-            if (isset($_FILES['popup_image']) && $_FILES['popup_image']['error'] === UPLOAD_ERR_OK) {
-                $fileTmpPath = $_FILES['popup_image']['tmp_name'];
-                $fileName = $_FILES['popup_image']['name'];
-                $fileSize = $_FILES['popup_image']['size'];
-                $fileType = $_FILES['popup_image']['type'];
-                $fileNameCmps = explode(".", $fileName);
-                $fileExtension = strtolower(end($fileNameCmps));
-
-                // Sanitise file name
-                $newFileName = md5(time() . $fileName) . '.' . $fileExtension;
-
-                // Allowed extensions
-                $allowedExtensions = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
-                if (in_array($fileExtension, $allowedExtensions, true)) {
-                    $destPath = $uploadDir . $newFileName;
-                    if (move_uploaded_file($fileTmpPath, $destPath)) {
-                        // Store relative URL
-                        $imageUrl = 'assets/images/popups/' . $newFileName;
-                    } else {
-                        $errorMsg = 'There was an error moving the uploaded file.';
-                    }
-                } else {
-                    $errorMsg = 'Upload failed. Allowed file types: ' . implode(',', $allowedExtensions);
-                }
-            }
-
-            if ($errorMsg === '') {
-                if ($id > 0) {
-                    // Update
-                    try {
-                        dbExecute("
-                            UPDATE promotional_popups 
-                            SET title = ?, description = ?, image_url = ?, cta_text = ?, cta_url = ?, 
-                                is_active = ?, start_date = ?, end_date = ?, display_delay_seconds = ?, updated_at = NOW()
-                            WHERE id = ?
-                        ", [$title, $description, $imageUrl, $ctaText, $ctaUrl, $isActive, $startDate, $endDate, $delaySeconds, $id]);
-                        $successMsg = 'Promotional popup updated successfully.';
-                    } catch (Exception $e) {
-                        $errorMsg = 'Failed to update popup: ' . $e->getMessage();
-                    }
-                } else {
-                    // Insert
-                    try {
-                        dbExecute("
-                            INSERT INTO promotional_popups 
-                            (title, description, image_url, cta_text, cta_url, is_active, start_date, end_date, display_delay_seconds, created_at)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())
-                        ", [$title, $description, $imageUrl, $ctaText, $ctaUrl, $isActive, $startDate, $endDate, $delaySeconds]);
-                        $successMsg = 'Promotional popup added successfully.';
-                    } catch (Exception $e) {
-                        $errorMsg = 'Failed to create popup: ' . $e->getMessage();
-                    }
-                }
-            }
-        }
-    }
-}
-
-// Handle Delete
-if ($action === 'delete' && $id > 0) {
-    if (!$hasPopupsTable) {
-        $errorMsg = 'The promotional_popups table does not exist yet. Please run the migrations first.';
-    } else {
-        try {
-            dbExecute("DELETE FROM promotional_popups WHERE id = ?", [$id]);
-            $successMsg = 'Popup deleted successfully.';
-        } catch (Exception $e) {
-            $errorMsg = 'Failed to delete popup: ' . $e->getMessage();
-        }
-    }
-}
-
-// Handle Status Toggle
-if ($action === 'toggle' && $id > 0) {
-    if (!$hasPopupsTable) {
-        $errorMsg = 'The promotional_popups table does not exist yet. Please run the migrations first.';
-    } else {
-        try {
-            dbExecute("UPDATE promotional_popups SET is_active = 1 - is_active WHERE id = ?", [$id]);
-            $successMsg = 'Popup status toggled.';
-        } catch (Exception $e) {
-            $errorMsg = 'Failed to toggle popup status: ' . $e->getMessage();
-        }
-    }
-}
-
-// Fetch single popup for edit
-$editPopup = null;
-if ($action === 'edit' && $id > 0) {
-    $editPopup = $hasPopupsTable ? dbQueryOne("SELECT * FROM promotional_popups WHERE id = ?", [$id]) : null;
-}
-
-// Fetch all popups
-$popups = [];
-if ($hasPopupsTable) {
+    $do = (string) ($_POST['do'] ?? '');
+    $id = (int) ($_POST['id'] ?? 0);
     try {
-        $popups = dbQuery("SELECT * FROM promotional_popups ORDER BY id DESC");
-    } catch (Exception $e) {
-        $errorMsg = 'Table promotional_popups exists but could not be queried. Please check the database.';
-    }
-} else {
-    $errorMsg = 'Table promotional_popups does not exist or SQL error occurred. Please make sure migrations have run.';
+        if (!validateCsrf()) throw new RuntimeException('Your session has expired. Please try again.');
+        if ($do === 'switch') { dbExecute('UPDATE promotional_popups SET is_active = 1 - is_active WHERE id = ?', [$id]); $said = 'Saved.'; }
+        elseif ($do === 'delete') { dbExecute('DELETE FROM promotional_popups WHERE id = ?', [$id]); logAction('Home page notice deleted', 'Notice ' . $id); $said = 'Deleted.'; }
+        elseif ($do === 'save') {
+            $title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 200);
+            if ($title === '') throw new RuntimeException('Enter a title.');
+            $link = mb_substr(trim((string) ($_POST['link'] ?? '')), 0, 500);
+            // Our own pages (events.php) or a full web address. Nothing that could run a script.
+            if ($link !== '' && !preg_match('#^https?://[^\s]+$#i', $link) && !preg_match('#^/?[a-z0-9_\-/]+(\.php)?(\?[^\s"<>]*)?$#i', $link)) throw new RuntimeException('Enter a page of this site, like events.php, or a full address that starts with https://');
+            $day = static function (string $key): ?string {
+                $typed = trim((string) ($_POST[$key] ?? ''));
+                if ($typed === '') return null;
+                $date = DateTime::createFromFormat('!Y-m-d', $typed);
+                if (!$date || $date->format('Y-m-d') !== $typed) throw new RuntimeException('Choose the dates from the calendar.');
+                return $typed;
+            };
+            [$from, $to] = [$day('from'), $day('to')];
+            if ($from && $to && $to < $from) throw new RuntimeException('The last day must come after the first day.');
+            $set = [$title, mb_substr(trim((string) ($_POST['words'] ?? '')), 0, 600) ?: null, mb_substr(trim((string) ($_POST['button'] ?? '')), 0, 100) ?: 'Learn more', $link ?: '#', empty($_POST['on']) ? 0 : 1, $from, $to];
+            $picture = ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE ? null : uthenga_store_image($_FILES['image'], 'notices');
+            if ($id) {
+                dbExecute('UPDATE promotional_popups SET title = ?, description = ?, cta_text = ?, cta_url = ?, is_active = ?, start_date = ?, end_date = ? WHERE id = ?', [...$set, $id]);
+                if ($picture || !empty($_POST['no_picture'])) dbExecute('UPDATE promotional_popups SET image_url = ? WHERE id = ?', [$picture, $id]);
+            } else dbExecute('INSERT INTO promotional_popups (title, description, cta_text, cta_url, is_active, start_date, end_date, image_url) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [...$set, $picture]);
+            logAction('Home page notice saved', $title);
+            $said = 'Saved.';
+        } else throw new RuntimeException('That did not work. Please try again.');
+        $_SESSION['admin_notice'] = $said;
+        redirect(BASE_URL . 'admin/popup_manager.php');
+    } catch (PDOException $fault) { throw $fault;
+    } catch (RuntimeException $problem) { $error = $problem->getMessage(); }
 }
+$notice = $_SESSION['admin_notice'] ?? ''; unset($_SESSION['admin_notice']);
+$all = dbQuery('SELECT * FROM promotional_popups ORDER BY id DESC');
+$editId = (int) ($_POST['id'] ?? $_GET['edit'] ?? 0);
+$edit = $editId ? dbQueryOne('SELECT * FROM promotional_popups WHERE id = ?', [$editId]) : null;
+$v = static fn(string $post, string $col): string => e((string) ($_POST[$post] ?? $edit[$col] ?? ''));
+$today = uthenga_malawi('Y-m-d');
+$shown = 0;
+foreach ($all as $p) if ($p['is_active'] && (!$p['start_date'] || $p['start_date'] <= $today) && (!$p['end_date'] || $p['end_date'] >= $today)) { $shown = (int) $p['id']; break; }
+$csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
+$src = static fn(string $url): string => preg_match('#^https?://#i', $url) ? $url : BASE_URL . ltrim($url, '/');
+require_once __DIR__ . '/includes/admin_header.php';
 ?>
-
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Promotional Popups</h1>
-    <p class="text-muted">A small notice that opens over the home page.</p>
-  </div>
-</div>
-
-<?php if ($successMsg): ?>
-  <div class="alert alert-success"><div><?= e($successMsg) ?></div></div>
-<?php endif; ?>
-<?php if ($errorMsg): ?>
-  <div class="alert alert-error"><div><?= e($errorMsg) ?></div></div>
-<?php endif; ?>
-
-<div class="grid" style="align-items: start; gap: 2rem; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);">
-  
-  <!-- Left Side: List of existing popups -->
-  <div class="glass-panel" style="padding:1.5rem;">
-    <h2 style="font-size:1.2rem;margin-bottom:1rem;color:var(--clr-text);">Pop-ups</h2>
-    
-    <div class="table-wrap">
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th>Pop-up</th>
-            <th>Schedule</th>
-            <th>Delay</th>
-            <th>Status</th>
-            <th style="text-align:right;">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php if (empty($popups)): ?>
-            <tr>
-              <td colspan="5" style="text-align:center;padding:2rem;color:var(--clr-text-muted);">
-                No promotional campaigns created yet. Use the form to schedule one.
-              </td>
-            </tr>
-          <?php else: ?>
-            <?php foreach ($popups as $p): ?>
-              <tr>
-                <td>
-                  <div style="font-weight:600;"><?= e($p['title']) ?></div>
-                  <?php if ($p['image_url']): ?>
-                    <div class="text-xs text-muted" style="margin-top:0.25rem;">
-                      <?= admin_icon_svg('file') ?> <a href="<?= BASE_URL . e($p['image_url']) ?>" target="_blank" rel="noopener">View image</a>
-                    </div>
-                  <?php endif; ?>
-                </td>
-                <td class="text-xs text-soft">
-                  <?php if (!$p['start_date'] && !$p['end_date']): ?>
-                    <span style="color:var(--clr-green);">Always Displaying</span>
-                  <?php else: ?>
-                    <?= $p['start_date'] ? e($p['start_date']) : 'Anytime' ?> to 
-                    <?= $p['end_date'] ? e($p['end_date']) : 'Anytime' ?>
-                  <?php endif; ?>
-                </td>
-                <td class="text-xs"><?= (int)$p['display_delay_seconds'] ?>s</td>
-                <td>
-                  <a href="popup_manager.php?action=toggle&id=<?= $p['id'] ?>" 
-                     class="status-badge <?= $p['is_active'] ? 'status-confirmed' : 'status-cancelled' ?>" 
-                     style="text-decoration:none;">
-                    <?= $p['is_active'] ? 'Active' : 'Disabled' ?>
-                  </a>
-                </td>
-                <td style="text-align:right;white-space:nowrap;">
-                  <a href="popup_manager.php?action=edit&id=<?= $p['id'] ?>" class="btn btn-secondary btn-sm">Edit</a>
-                  <a href="popup_manager.php?action=delete&id=<?= $p['id'] ?>" 
-                     onclick="return confirm('Are you sure you want to delete this popup?');" 
-                     class="btn btn-danger btn-sm">Delete</a>
-                </td>
-              </tr>
-            <?php endforeach; ?>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </div>
-
-  <!-- Right Side: Add / Edit Form -->
-  <div class="glass-panel" style="padding:1.5rem;">
-    <h2 style="font-size:1.2rem;margin-bottom:1rem;color:var(--clr-text);">
-      <?= $editPopup ? 'Edit Campaign' : 'Create Campaign' ?>
-    </h2>
-    
-    <form method="POST" action="popup_manager.php<?= $editPopup ? '?action=edit&id=' . $editPopup['id'] : '' ?>" enctype="multipart/form-data">
-      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-      <input type="hidden" name="existing_image_url" value="<?= e($editPopup['image_url'] ?? '') ?>">
-      
-      <div class="form-group">
-        <label class="form-label">Heading *</label>
-        <input type="text" name="title" class="form-control" placeholder="e.g. 50% Off Summer Festival Tickets!" 
-               value="<?= e($editPopup['title'] ?? '') ?>" required>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Description / Subtitle</label>
-        <textarea name="description" class="form-control" placeholder="Add details about this promo campaign..." 
-                  style="min-height:80px;"><?= e($editPopup['description'] ?? '') ?></textarea>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Banner Image File</label>
-        <input type="file" name="popup_image" class="form-control" accept="image/*">
-        <?php if (!empty($editPopup['image_url'])): ?>
-          <div class="text-xs text-muted" style="margin-top:0.4rem;">
-            Current: <code><?= e($editPopup['image_url']) ?></code>
-          </div>
-        <?php endif; ?>
-      </div>
-
-      <div class="grid grid-cols-2 gap-2">
-        <div class="form-group">
-          <label class="form-label">Button words</label>
-          <input type="text" name="cta_text" class="form-control" placeholder="e.g. Claim Now" 
-                 value="<?= e($editPopup['cta_text'] ?? 'Learn More') ?>">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Where the button goes</label>
-          <input type="text" name="cta_url" class="form-control" placeholder="e.g. events.php" 
-                 value="<?= e($editPopup['cta_url'] ?? '#') ?>">
-        </div>
-      </div>
-
-      <div class="grid grid-cols-3 gap-2">
-        <div class="form-group">
-          <label class="form-label">Display Delay</label>
-          <select name="display_delay_seconds" class="form-control">
-            <?php for ($sec = 1; $sec <= 10; $sec++): ?>
-              <option value="<?= $sec ?>" <?= ($editPopup && (int)$editPopup['display_delay_seconds'] === $sec) || (!$editPopup && $sec === 3) ? 'selected' : '' ?>>
-                <?= $sec ?> seconds
-              </option>
-            <?php endfor; ?>
-          </select>
-        </div>
-        <div class="form-group">
-          <label class="form-label">Start Date</label>
-          <input type="date" name="start_date" class="form-control" value="<?= e($editPopup['start_date'] ?? '') ?>">
-        </div>
-        <div class="form-group">
-          <label class="form-label">End Date</label>
-          <input type="date" name="end_date" class="form-control" value="<?= e($editPopup['end_date'] ?? '') ?>">
-        </div>
-      </div>
-
-      <div class="form-group" style="display:flex;align-items:center;gap:0.5rem;padding:0.25rem 0;">
-        <input type="checkbox" name="is_active" id="is_active" value="1" 
-               <?= (!isset($editPopup) || !empty($editPopup['is_active'])) ? 'checked' : '' ?> style="width:18px;height:18px;accent-color:var(--clr-accent);">
-        <label for="is_active" class="form-label" style="margin-bottom:0;cursor:pointer;user-select:none;">
-          Enable popup immediately
-        </label>
-      </div>
-
-      <div style="display:flex;gap:0.5rem;justify-content:flex-end;margin-top:1.5rem;">
-        <?php if ($editPopup): ?>
-          <a href="popup_manager.php" class="btn btn-secondary">Cancel Edit</a>
-        <?php endif; ?>
-        <button type="submit" name="save_popup" class="btn btn-primary" <?= !$hasPopupsTable ? 'disabled' : '' ?>>
-          <?= $editPopup ? 'Save Changes' : 'Create Popup' ?>
-        </button>
-      </div>
-    </form>
-    <?php if (!$hasPopupsTable): ?>
-      <p class="text-xs text-muted" style="margin-top:0.75rem;">Popup creation is disabled until the promotional_popups table exists.</p>
-    <?php endif; ?>
-  </div>
-
-</div>
-
-<?php require_once __DIR__ . '/includes/admin_footer.php'; ?>
+<div class="page-header"><div><h1 class="page-title">Home page notice</h1><p class="text-muted">A short message with a button, near the end of the home page. If several are on, people see the newest.</p></div></div>
+<?php if ($notice !== ''): ?><div class="alert alert-success" role="status"><?= e($notice) ?></div><?php endif; if ($error !== ''): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+<?php if (!$all): ?><p class="cx-none">There is no notice, so the home page shows nothing there.</p><?php endif; ?>
+<?php foreach ($all as $p): ?><article class="notice-row">
+  <?php if ($p['image_url']): ?><img src="<?= e($src((string) $p['image_url'])) ?>" alt="" loading="lazy"><?php endif; ?>
+  <div><h2><?= e($p['title']) ?></h2><p><?= e((string) $p['description']) ?></p><p class="text-muted"><?php if ($p['cta_url'] && $p['cta_url'] !== '#'): ?>Button “<?= e($p['cta_text']) ?>” opens <?= e($p['cta_url']) ?>. <?php endif; ?><?= $p['start_date'] ? 'From ' . date('j M Y', strtotime($p['start_date'])) . '. ' : '' ?><?= $p['end_date'] ? 'Until ' . date('j M Y', strtotime($p['end_date'])) . '.' : '' ?></p></div>
+  <div><span class="badge <?= (int) $p['id'] === $shown ? 'badge-approved' : 'badge-pending' ?>"><?= (int) $p['id'] === $shown ? 'People see this one' : (!$p['is_active'] ? 'Off' : ($p['start_date'] > $today ? 'Not started' : ($p['end_date'] && $p['end_date'] < $today ? 'Finished' : 'Behind a newer one'))) ?></span>
+    <?php if ($may): ?><div class="adm-do"><a class="btn btn-secondary btn-sm" href="?edit=<?= (int) $p['id'] ?>#write">Change</a> <form method="post"><?= $csrf ?><input type="hidden" name="id" value="<?= (int) $p['id'] ?>"><button class="btn btn-secondary btn-sm" name="do" value="switch"><?= $p['is_active'] ? 'Turn off' : 'Turn on' ?></button> <button class="btn btn-danger btn-sm" name="do" value="delete" onclick="return confirm('Delete this notice? It cannot be brought back.')">Delete</button></form></div><?php endif; ?></div>
+</article><?php endforeach; ?>
+<?php if ($may): ?><section><h2 id="write"><?= $edit ? 'Change “' . e($edit['title']) . '”' : 'Write a notice' ?></h2>
+<form method="post" action="popup_manager.php" enctype="multipart/form-data" class="ws-form" style="max-width:620px"><?= $csrf ?><input type="hidden" name="do" value="save"><input type="hidden" name="id" value="<?= $edit ? (int) $edit['id'] : 0 ?>">
+  <label class="form-label" for="nt">Title</label><input class="form-control" id="nt" name="title" maxlength="200" required placeholder="Lake of Stars tickets are out" value="<?= $v('title', 'title') ?>">
+  <label class="form-label" for="nw">A few words</label><textarea class="form-control" id="nw" name="words" rows="3" maxlength="600"><?= $v('words', 'description') ?></textarea>
+  <div class="ws-three"><div><label class="form-label" for="nb">Words on the button</label><input class="form-control" id="nb" name="button" maxlength="100" placeholder="Learn more" value="<?= $v('button', 'cta_text') ?>"></div>
+    <div><label class="form-label" for="nl">Page it opens</label><input class="form-control" id="nl" name="link" maxlength="500" placeholder="events.php" value="<?= ($x = $v('link', 'cta_url')) === '#' ? '' : $x ?>"></div></div>
+  <div class="ws-three"><div><label class="form-label" for="nf">First day, if you want one</label><input class="form-control" id="nf" type="date" name="from" value="<?= $v('from', 'start_date') ?>"></div>
+    <div><label class="form-label" for="nu">Last day</label><input class="form-control" id="nu" type="date" name="to" value="<?= $v('to', 'end_date') ?>"></div></div>
+  <label class="form-label" for="ni">Picture, if you want one</label><input class="form-control" id="ni" type="file" name="image" accept="image/jpeg,image/png,image/webp">
+  <?php if (!empty($edit['image_url'])): ?><label class="adm-check"><input type="checkbox" name="no_picture" value="1"> Take the picture away</label><?php endif; ?>
+  <label class="adm-check"><input type="checkbox" name="on" value="1" <?= ($_POST ? !empty($_POST['on']) : !$edit || $edit['is_active']) ? 'checked' : '' ?>> Show it on the home page</label>
+  <p><button class="btn btn-primary">Save</button><?php if ($edit): ?> <a class="btn btn-secondary" href="popup_manager.php">Leave it as it was</a><?php endif; ?></p></form></section><?php endif; ?>
+<?php require_once __DIR__ . '/includes/admin_footer.php';

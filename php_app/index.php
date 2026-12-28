@@ -176,10 +176,10 @@ require_once __DIR__ . '/includes/header.php';
   </div>
 </section>
 
-<aside class="ut-promo ut-wrap" data-promo hidden aria-label="Sponsored">
+<aside class="ut-promo ut-wrap" data-promo hidden aria-label="Notice">
   <img alt="" data-promo-image hidden>
-  <div><small data-promo-sponsor></small><strong data-promo-title></strong><p data-promo-text></p></div>
-  <a class="btn btn-secondary" data-promo-link rel="sponsored noopener"></a>
+  <div><strong data-promo-title></strong><p data-promo-text></p></div>
+  <a class="btn btn-secondary" data-promo-link rel="noopener"></a>
 </aside>
 
 <section class="ut-vendor">

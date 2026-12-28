@@ -101,3 +101,18 @@
   try { var saved = sessionStorage.getItem('ws-notice'); if (saved) { sessionStorage.removeItem('ws-notice'); notice(saved, true); } } catch (e) { /* private mode */ }
   if (location.hash.length > 1) { var thread = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (thread && thread.tagName === 'DETAILS') thread.open = true; }
 })();
+
+// Office tables become cards on a phone: each cell needs to know its own heading.
+if (document.body.classList.contains('office')) document.querySelectorAll('.admin-content table').forEach((table) => {
+  const phone = matchMedia('(max-width: 620px)').matches;
+  const heads = [...table.querySelectorAll(':scope > thead > tr:last-child > th')].map((th) => th.textContent.trim());
+  if (heads.length < 4 || table.closest('details, .modal')) return;
+  table.classList.add('is-cards');
+  table.querySelectorAll(':scope > tbody > tr').forEach((row) => {
+    if (row.cells.length !== heads.length) return;
+    [...row.cells].forEach((cell, i) => {
+      if (heads[i] && i > 0 && !table.tHead.rows[table.tHead.rows.length - 1].cells[i].querySelector('.sr-only')) cell.dataset.head = heads[i];
+      if (phone && cell.childNodes.length > 1) { const all = document.createElement('div'); all.append(...cell.childNodes); cell.append(all); }
+    });
+  });
+});

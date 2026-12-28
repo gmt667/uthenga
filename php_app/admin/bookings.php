@@ -361,23 +361,16 @@ require_once __DIR__ . '/includes/admin_header.php';
               <td class="text-xs text-muted nowrap"><?= e(uthenga_local_time((string) $bk['booked_at'], 'j M Y')) ?><br><?= e(uthenga_local_time((string) $bk['booked_at'], 'H:i')) ?></td>
               <td class="nowrap" style="font-weight:700;"><?= formatMWK((float)$bk['grand_total']) ?></td>
               <td>
-                <select
-                  class="admin-status-select form-control"
-                  data-booking-id="<?= e($bk['id']) ?>"
-                  data-field="booking_status"
-                  data-original="<?= e($bk['booking_status']) ?>"
-                  style="padding:0.25rem;font-size:0.75rem;width:120px;"
-                >
-                  <option value="pending" <?= $bk['booking_status'] === 'pending' ? 'selected' : '' ?>><?= e(bkStatusLabel('pending')) ?></option>
-                  <option value="confirmed" <?= $bk['booking_status'] === 'confirmed' ? 'selected' : '' ?>><?= e(bkStatusLabel('confirmed')) ?></option>
-                  <option value="cancelled" <?= $bk['booking_status'] === 'cancelled' ? 'selected' : '' ?>><?= e(bkStatusLabel('cancelled')) ?></option>
-                  <option value="completed" <?= $bk['booking_status'] === 'completed' ? 'selected' : '' ?>><?= e(bkStatusLabel('completed')) ?></option>
-                </select>
+                <?php $st = strtolower((string) $bk['booking_status']); $ride = preg_match('/^(AP|CR)-/', (string) $bk['id']) === 1; ?>
+                <?php if ($st === 'cancelled' || $ride): ?><span class="badge <?= ['cancelled' => 'badge-cancelled', 'pending' => 'badge-pending'][$st] ?? 'badge-approved' ?>"><?= e(bkStatusLabel($st)) ?></span><?php if ($ride && $st === 'pending' && adminHasPermission('transport.view')): ?><br><a href="<?= BASE_URL ?>admin/rides.php">Answer it</a><?php endif; ?>
+                <?php else: ?><select class="admin-status-select form-control" data-booking-id="<?= e($bk['id']) ?>" data-field="booking_status" data-original="<?= e($bk['booking_status']) ?>" aria-label="Where booking <?= e($bk['id']) ?> stands">
+                  <?php foreach (['pending', 'confirmed', 'completed', 'cancelled'] as $o): if ($o === 'cancelled' && $bk['listing_type'] === 'transport') continue; // the bus company gives a seat back, from its own departures ?><option value="<?= $o ?>" <?= $st === $o ? 'selected' : '' ?>><?= e(bkStatusLabel($o)) ?></option><?php endforeach; ?>
+                </select><?php endif; ?>
               </td>
               <td>
                 <span class="badge <?= pyStatusBadge($bk['payment_status']) ?>"><?= e(pyStatusLabel((string) $bk['payment_status'])) ?></span>
                 <div style="margin-top:.4rem">
-                  <?php if (strtolower((string) $bk['payment_status']) === 'paid' && (float) $bk['grand_total'] > 0): ?>
+                  <?php if (adminHasPermission('refunds.manage') && strtolower((string) $bk['payment_status']) === 'paid' && (float) $bk['grand_total'] > 0): ?>
                     <button class="btn btn-sm btn-danger btn-refund" data-booking-id="<?= e($bk['id']) ?>" id="refund-<?= e($bk['id']) ?>">Refund</button>
                   <?php endif; ?>
                 </div>

@@ -217,27 +217,27 @@ $filterQs = array_filter([
 <?php $byDay = array_fill_keys(array_map(static fn(int $d): string => date('Y-m-d', strtotime("-$d days")), range(29, 0)), 0.0); foreach (dbQuery("SELECT DATE(created_at) AS d, SUM(amount) AS m FROM transactions WHERE LOWER(status) IN ('success','paid') AND created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) GROUP BY DATE(created_at)") as $r) if (isset($byDay[$r['d']])) $byDay[$r['d']] = (float) $r['m']; ?>
 <div class="txn-kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem;">
   <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-success,#22c55e);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Cleared</div>
+    <div style="font-size:0.75rem;color:var(--clr-text-muted);margin-bottom:0.35rem;">Went through</div>
     <div style="font-size:1.5rem;font-weight:800;color:var(--clr-success,#22c55e);"><?= formatMWK($kpi['cleared_amount']) ?></div>
     <div class="text-xs text-muted"><?= number_format($kpi['cleared_count']) ?> transaction<?= $kpi['cleared_count'] !== 1 ? 's' : '' ?></div>
   </div>
   <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-warning,#f59e0b);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Pending</div>
+    <div style="font-size:0.75rem;color:var(--clr-text-muted);margin-bottom:0.35rem;">Waiting</div>
     <div style="font-size:1.5rem;font-weight:800;color:var(--clr-warning,#f59e0b);"><?= formatMWK($kpi['pending_amount']) ?></div>
     <div class="text-xs text-muted"><?= number_format($kpi['pending_count']) ?> transaction<?= $kpi['pending_count'] !== 1 ? 's' : '' ?></div>
   </div>
   <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-danger,#ef4444);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Failed</div>
+    <div style="font-size:0.75rem;color:var(--clr-text-muted);margin-bottom:0.35rem;">Failed</div>
     <div style="font-size:1.5rem;font-weight:800;color:var(--clr-danger,#ef4444);"><?= formatMWK($kpi['failed_amount']) ?></div>
     <div class="text-xs text-muted"><?= number_format($kpi['failed_count']) ?> transaction<?= $kpi['failed_count'] !== 1 ? 's' : '' ?></div>
   </div>
   <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-cyan,#06b6d4);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Refunded</div>
+    <div style="font-size:0.75rem;color:var(--clr-text-muted);margin-bottom:0.35rem;">Given back</div>
     <div style="font-size:1.5rem;font-weight:800;color:var(--clr-cyan,#06b6d4);"><?= formatMWK($kpi['refunded_amount']) ?></div>
     <div class="text-xs text-muted"><?= number_format($kpi['refunded_count']) ?> transaction<?= $kpi['refunded_count'] !== 1 ? 's' : '' ?></div>
   </div>
   <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-accent,#7c3aed);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">All Transactions</div>
+    <div style="font-size:0.75rem;color:var(--clr-text-muted);margin-bottom:0.35rem;">All payments</div>
     <div style="font-size:1.5rem;font-weight:800;color:var(--clr-accent,#7c3aed);"><?= number_format($kpi['total_count']) ?></div>
     <div class="text-xs text-muted">online payments</div>
   </div>
@@ -246,57 +246,29 @@ $filterQs = array_filter([
 <?php if (array_sum($byDay) > 0): ?><section style="margin-bottom:2rem"><h2>Received online, last 30 days</h2><?= vendor_sales_chart($byDay) ?></section><?php endif; ?>
 <div class="glass-panel animate-in" style="padding:1.5rem;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
-    <h3 style="font-size:1.1rem;margin:0;display:flex;align-items:center;gap:0.5rem;"><?= admin_icon_svg('report') ?> Transaction History</h3>
+    <h3 style="font-size:1.1rem;margin:0;display:flex;align-items:center;gap:0.5rem;"><?= admin_icon_svg('report') ?> Each payment</h3>
     <span class="text-xs text-muted">Showing <strong><?= number_format(count($txns)) ?></strong> of <strong><?= number_format($totalCount) ?></strong> results</span>
   </div>
 
-  <form method="GET" id="txn-filter-form" style="display:flex;gap:0.65rem;flex-wrap:wrap;align-items:flex-end;margin-bottom:1.5rem;padding:1rem;background:var(--clr-surface-2,rgba(255,255,255,0.04));border-radius:0.625rem;">
-    <div style="flex:1;min-width:200px;">
-      <label class="form-label" style="font-size:0.72rem;margin-bottom:0.3rem;">Search</label>
-      <input type="text" name="q" id="txn-search" placeholder="Ref, booking, user, customer..." class="form-control" style="height:2.25rem;" value="<?= e($search) ?>">
-    </div>
-    <div style="min-width:150px;">
-      <label class="form-label" style="font-size:0.72rem;margin-bottom:0.3rem;">Status</label>
-      <select name="status" id="txn-status" class="form-control" style="height:2.25rem;">
-        <option value="all" <?= $filterStatus === 'all' ? 'selected' : '' ?>>All Statuses</option>
-        <option value="success" <?= $filterStatus === 'success' ? 'selected' : '' ?>><?= admin_icon_svg('check') ?> Successful</option>
-        <option value="pending" <?= $filterStatus === 'pending' ? 'selected' : '' ?>><?= admin_icon_svg('clock') ?> Pending</option>
-        <option value="failed" <?= $filterStatus === 'failed' ? 'selected' : '' ?>><?= admin_icon_svg('close') ?> Failed</option>
-        <option value="refunded"<?= $filterStatus === 'refunded' ? 'selected' : '' ?>><?= admin_icon_svg('cash') ?> Refunded</option>
-      </select>
-    </div>
-    <div style="min-width:180px;">
-      <label class="form-label" style="font-size:0.72rem;margin-bottom:0.3rem;">Gateway</label>
-      <select name="gateway" id="txn-gateway" class="form-control" style="height:2.25rem;">
-        <option value="all" <?= $filterGateway === 'all' ? 'selected' : '' ?>>All Gateways</option>
-        <?php foreach ($gatewayOptions as $gwRow): ?>
-          <?php $gw = (string)($gwRow['gateway_name'] ?? ''); ?>
-          <option value="<?= e($gw) ?>" <?= $filterGateway === $gw ? 'selected' : '' ?>><?= e($gw) ?></option>
-        <?php endforeach; ?>
-      </select>
-    </div>
-    <div style="min-width:140px;">
-      <label class="form-label" style="font-size:0.72rem;margin-bottom:0.3rem;">From</label>
-      <input type="date" name="date_from" class="form-control" style="height:2.25rem;" value="<?= e($dateFrom) ?>">
-    </div>
-    <div style="min-width:140px;">
-      <label class="form-label" style="font-size:0.72rem;margin-bottom:0.3rem;">To</label>
-      <input type="date" name="date_to" class="form-control" style="height:2.25rem;" value="<?= e($dateTo) ?>">
-    </div>
-    <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-    <a href="transactions.php" class="btn btn-secondary btn-sm">Clear</a>
+  <form method="get" class="ws-filter pay-find">
+    <label>Find<input class="form-control" type="search" name="q" placeholder="Payment, booking or name" value="<?= e($search) ?>"></label>
+    <label>State<select class="form-control" name="status"><?php foreach (['all' => 'All', 'success' => 'Went through', 'pending' => 'Waiting', 'failed' => 'Failed', 'refunded' => 'Given back'] as $k => $l): ?><option value="<?= $k ?>" <?= $filterStatus === $k ? 'selected' : '' ?>><?= $l ?></option><?php endforeach; ?></select></label>
+    <label>Paid with<select class="form-control" name="gateway"><option value="all">All</option><?php foreach ($gatewayOptions as $gwRow): $gw = (string) ($gwRow['gateway_name'] ?? ''); ?><option value="<?= e($gw) ?>" <?= $filterGateway === $gw ? 'selected' : '' ?>><?= e($gw) ?></option><?php endforeach; ?></select></label>
+    <label>From<input class="form-control" type="date" name="date_from" value="<?= e($dateFrom) ?>"></label>
+    <label>To<input class="form-control" type="date" name="date_to" value="<?= e($dateTo) ?>"></label>
+    <span><button class="btn btn-primary">Find</button> <a class="btn btn-secondary" href="transactions.php">Clear</a></span>
   </form>
 
   <div class="table-responsive">
     <table class="admin-table">
       <thead>
         <tr>
-          <th>TXN ID</th>
+          <th>Payment</th>
           <th>Reference</th>
           <th>Booking</th>
           <th>Customer</th>
           <th>Amount</th>
-          <th>Gateway</th>
+          <th>Paid with</th>
           <th>Status</th>
           <th>Date</th>
         </tr>

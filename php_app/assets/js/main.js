@@ -536,6 +536,10 @@ document.querySelectorAll('.btn-cancel-booking').forEach(btn => {
 document.querySelectorAll('.admin-status-select').forEach(sel => {
   sel.addEventListener('change', async () => {
     const { bookingId, field } = sel.dataset;
+    if (sel.value === 'cancelled' && !confirm(`Cancel booking ${bookingId}? The places go back on sale, the tickets stop working and the customer is told. It cannot be undone.`)) {
+      sel.value = sel.dataset.original || '';
+      return;
+    }
     const data = await api('admin_update_booking', {
       booking_id: bookingId,
       field: field,
@@ -544,7 +548,13 @@ document.querySelectorAll('.admin-status-select').forEach(sel => {
     if (!data.success) {
       alert(data.message || 'Update failed.');
       sel.value = sel.dataset.original || '';
+      return;
     }
+    if (sel.value === 'cancelled') return location.reload();
+    sel.dataset.original = sel.value;
+    let said = sel.parentElement.querySelector('[role="status"]');
+    if (!said) { said = document.createElement('small'); said.setAttribute('role', 'status'); sel.after(said); }
+    said.textContent = 'Saved.';
   });
 });
 

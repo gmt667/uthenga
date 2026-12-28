@@ -1365,7 +1365,7 @@ if (!function_exists('uthenga_shop_check_move')) {
         if ((string) $order['payment_method'] !== 'cash_on_delivery') {
             if (in_array($status, ['confirmed', 'preparing', 'assigned_to_rider', 'out_for_delivery', 'delivered'], true)) throw new RuntimeException('An unpaid order cannot be fulfilled. Verify payment through the authorised payment workflow.');
         } elseif ($status === 'delivered' && !$cashCollected) {
-            throw new RuntimeException('Open the order and tick that the cash was collected before you mark it delivered.');
+            throw new RuntimeException('Tick that the rider brought the cash, then mark it delivered.');
         }
     }
 }
@@ -1376,6 +1376,46 @@ if (!function_exists('uthenga_shop_record_cash')) {
         if (dbExecuteAffected("UPDATE shop_orders SET payment_status = 'paid' WHERE id = ? AND payment_method = 'cash_on_delivery' AND payment_status <> 'paid'", [(int) $order['id']]) !== 1) return;
         dbExecute("UPDATE shop_payments SET payment_status = 'paid', paid_at = NOW(), gateway_payload = ? WHERE order_id = ? AND payment_method = 'cash_on_delivery'", [json_encode(['cash_recorded_by' => $staffId]), (int) $order['id']]);
         logAction('Shop cash collected', 'Order ' . $order['order_number'] . ': ' . uthenga_shop_money((float) $order['total_amount']) . ', recorded by ' . $staffId);
+    }
+}
+
+if (!function_exists('uthenga_shop_move_order')) {
+    /** Moves an order on one step, with everything that goes with it: cash, stock, the rider, and word to the customer. */
+    function uthenga_shop_move_order(int $orderId, string $status, ?int $riderId, bool $cashCollected, string $staffId): void {
+        if (!in_array($status, ['pending', 'confirmed', 'preparing', 'assigned_to_rider', 'out_for_delivery', 'delivered', 'cancelled'], true)) throw new RuntimeException('Choose what happens to the order.');
+        $pdo = getDB();
+        $pdo->beginTransaction();
+        try {
+            $order = dbQueryOne('SELECT * FROM shop_orders WHERE id = ? FOR UPDATE', [$orderId]);
+            if (!$order) throw new RuntimeException('That order was not found.');
+            uthenga_shop_check_move($order, $status, $cashCollected);
+            if ($riderId && $riderId !== (int) $order['assigned_rider_id'] && !dbQueryOne("SELECT id FROM delivery_riders WHERE id = ? AND status = 'active'", [$riderId])) throw new RuntimeException('Choose a rider who still works with us.');
+            if (in_array($status, ['assigned_to_rider', 'out_for_delivery'], true) && !$riderId) throw new RuntimeException('Choose who is taking it.');
+            $stamp = ['confirmed' => 'confirmed_at', 'preparing' => 'prepared_at', 'assigned_to_rider' => 'dispatched_at', 'out_for_delivery' => 'dispatched_at', 'delivered' => 'delivered_at', 'cancelled' => 'cancelled_at'][$status] ?? null;
+            dbExecute('UPDATE shop_orders SET order_status = ?, assigned_rider_id = ?, updated_at = NOW()' . ($stamp ? ", {$stamp} = COALESCE({$stamp}, NOW())" : '') . ' WHERE id = ?', [$status, $riderId, $orderId]);
+            if ($status === 'cancelled' && $order['order_status'] !== 'cancelled') uthenga_shop_restore_stock($orderId);
+            if ($status === 'delivered' && $cashCollected) uthenga_shop_record_cash($order, $staffId);
+            if ($riderId && uthenga_table_exists('shop_deliveries')) {
+                $trip = ['out_for_delivery' => 'out_for_delivery', 'delivered' => 'delivered', 'cancelled' => 'cancelled'][$status] ?? 'assigned';
+                dbExecute(
+                    'INSERT INTO shop_deliveries (order_id, rider_id, delivery_status, assigned_at, dispatched_at, delivered_at) VALUES (?, ?, ?, NOW(), IF(? IN ("out_for_delivery", "delivered"), NOW(), NULL), IF(? = "delivered", NOW(), NULL))
+                     ON DUPLICATE KEY UPDATE rider_id = VALUES(rider_id), delivery_status = VALUES(delivery_status), dispatched_at = COALESCE(dispatched_at, VALUES(dispatched_at)), delivered_at = COALESCE(delivered_at, VALUES(delivered_at)), updated_at = NOW()',
+                    [$orderId, $riderId, $trip, $trip, $trip]
+                );
+            }
+            // A rider is busy only while they have something to deliver. One marked off work stays off.
+            foreach (array_unique(array_filter([$riderId, (int) $order['assigned_rider_id']])) as $r) {
+                dbExecute("UPDATE delivery_riders SET availability = IF((SELECT COUNT(*) FROM shop_orders WHERE assigned_rider_id = ? AND order_status IN ('assigned_to_rider', 'out_for_delivery')) > 0, 'busy', 'available') WHERE id = ? AND availability IN ('available', 'busy')", [$r, $r]);
+            }
+            $pdo->commit();
+        } catch (Throwable $problem) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            throw $problem;
+        }
+        if ($status === $order['order_status']) return;
+        logAction('Drinks order changed', 'Order ' . $order['order_number'] . ': ' . strtolower(uthenga_shop_status_label($status)));
+        $said = uthenga_shop_order_news($status);
+        if ($said !== '' && !empty($order['user_id'])) uthenga_shop_notify_user((string) $order['user_id'], 'shop', 'Your drinks order', 'Order ' . $order['order_number'] . ' ' . $said);
     }
 }
 

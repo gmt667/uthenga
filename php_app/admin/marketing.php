@@ -1,606 +1,89 @@
 <?php
-/**
- * Uthenga - Admin Marketing Dashboard
- */
-$pageTitle = 'Marketing Control';
+/** News by email: write a letter, try it on yourself, send it to the people who asked for news. */
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/newsletter.php';
+requireAdminPermission('marketing.view');
+$pageTitle = 'News by email';
 $activeNav = 'admin-marketing';
-
-require_once __DIR__ . '/includes/admin_header.php';
-
-$userId = $_SESSION['user_id'] ?? null;
-$success = '';
+$may = adminHasPermission('marketing.manage');
 $error = '';
+$draft = ['subject' => '', 'words' => '', 'audience' => 'all'];
 
-$hasNewsletterSubscribers = uthenga_table_exists('newsletter_subscribers');
-$hasNewsletterCampaigns = uthenga_table_exists('newsletter_campaigns');
-$hasReferralCodes = uthenga_table_exists('referral_codes');
-$hasReferralUses = uthenga_table_exists('referral_uses');
-$hasGiftVouchers = uthenga_table_exists('gift_vouchers');
-$hasAds = uthenga_table_exists('advertisements');
-
-$marketingCategoryIcons = [
-    'Restaurant' => 'store',
-    'Cafe' => 'store',
-    'Hotel' => 'home',
-    'Pharmacy' => 'shield',
-    'Supermarket' => 'store',
-    'Salon' => 'pencil',
-    'Gym' => 'activity',
-    'Curio' => 'announcement',
-    'Photography' => 'report',
-    'LocalBusiness' => 'megaphone',
-];
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_campaign'])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireAdminPermission('marketing.manage');
-    if (!validateCsrf()) {
-        $error = 'Security check failed. Please refresh and try again.';
-    } elseif (!$hasNewsletterSubscribers || !$hasNewsletterCampaigns) {
-        $error = 'Marketing tables are missing. Please run the database migrations first.';
-    } else {
-        $subject = trim((string) ($_POST['subject'] ?? ''));
-        $audience = (string) ($_POST['audience'] ?? 'all');
-        $bodyText = trim((string) ($_POST['body_text'] ?? ''));
-        $bodyHtml = trim((string) ($_POST['body_html'] ?? ''));
-
-        if ($subject === '' || $bodyText === '') {
-            $error = 'Subject and plain text body are required.';
-        } else {
-            $where = "status = 'subscribed'";
-            $params = [];
-            if ($audience !== 'all') {
-                $where .= ' AND JSON_CONTAINS(preferences, ?)';
-                $params[] = json_encode($audience);
-            }
-
-            $subCount = dbCount("SELECT COUNT(*) FROM newsletter_subscribers WHERE $where", $params);
-
-            dbExecute(
-                "INSERT INTO newsletter_campaigns
-                 (subject, body_html, body_text, audience, status, sent_count, sent_at, created_by, created_at)
-                 VALUES (?, ?, ?, ?, 'sent', ?, NOW(), ?, NOW())",
-                [$subject, $bodyHtml, $bodyText, $audience, $subCount, $userId]
-            );
-
-            logAction('Newsletter Campaign Sent', "Admin sent campaign: '$subject' to $subCount subscribers.");
-            $success = "Campaign '$subject' sent successfully to $subCount subscribers.";
+    $do = (string) ($_POST['do'] ?? '');
+    if ($do === 'some') { // The page asks for the next few until everyone has the letter.
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            if (!validateCsrf()) throw new RuntimeException('Your session has expired. Open this page again to go on.');
+            set_time_limit(120);
+            echo json_encode(news_send_some((int) ($_POST['id'] ?? 0)));
+        } catch (PDOException $fault) { error_log('[News] ' . $fault->getMessage()); http_response_code(500); echo json_encode(['error' => 'Something went wrong. Nobody gets the letter twice, so you can press Go on.']);
+        } catch (RuntimeException $problem) { http_response_code(409); echo json_encode(['error' => $problem->getMessage()]); }
+        exit;
+    }
+    try {
+        if (!validateCsrf()) throw new RuntimeException('Your session has expired. Please try again.');
+        $draft = ['subject' => mb_substr(trim((string) ($_POST['subject'] ?? '')), 0, 150), 'words' => mb_substr(trim((string) ($_POST['words'] ?? '')), 0, 20000), 'audience' => (string) ($_POST['audience'] ?? 'all')];
+        if ($draft['subject'] === '' || $draft['words'] === '') throw new RuntimeException('Write a subject and the letter first.');
+        if ($draft['audience'] !== 'all' && !isset(NEWS_TOPICS[$draft['audience']])) $draft['audience'] = 'all';
+        if ($do === 'try') {
+            $me = (string) (dbQueryOne('SELECT email FROM users WHERE id = ?', [$_SESSION['user_id']])['email'] ?? '');
+            [$html, $text] = news_letter($draft['words'], 'example');
+            if (!uthenga_mail_deliver($me, $draft['subject'], $html, $text)) throw new RuntimeException('The email could not be sent. Please try again in a few minutes.');
+            $tried = 'Sent to ' . $me . '. Read it there, then send it to everyone.';
+        } elseif ($do === 'send') {
+            [$where, $args] = news_audience($draft['audience']);
+            if (!dbCount("SELECT COUNT(*) FROM newsletter_subscribers WHERE {$where}", $args)) throw new RuntimeException('Nobody has asked for this news yet, so there is nobody to send it to.');
+            dbExecute("INSERT INTO newsletter_campaigns (subject, body_text, audience, status, sent_count, created_by) VALUES (?, ?, ?, 'sending', 0, ?)", [$draft['subject'], $draft['words'], $draft['audience'], $_SESSION['user_id']]);
+            $id = (int) dbLastId();
+            logAction('News sent by email', $draft['subject']);
+            redirect(BASE_URL . 'admin/marketing.php?send=' . $id);
         }
-    }
+    } catch (PDOException $fault) { throw $fault;
+    } catch (RuntimeException $problem) { $error = $problem->getMessage(); }
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['create_ad'])) {
-    requireAdminPermission('marketing.manage');
-    if (!validateCsrf()) {
-        $error = 'Security check failed. Please refresh and try again.';
-    } elseif (!$hasAds) {
-        $error = 'Advertisements table is not installed. Run migrations first.';
-    } else {
-        $adTitle = trim((string) ($_POST['ad_title'] ?? ''));
-        $adCategory = trim((string) ($_POST['ad_category'] ?? 'Restaurant'));
-        $adImageUrl = trim((string) ($_POST['ad_image_url'] ?? ''));
-        $adLinkUrl = trim((string) ($_POST['ad_link_url'] ?? ''));
-        $adStartDate = trim((string) ($_POST['ad_start_date'] ?? date('Y-m-d')));
-        $adEndDate = trim((string) ($_POST['ad_end_date'] ?? date('Y-m-d', strtotime('+30 days'))));
-
-        if ($adTitle === '') {
-            $error = 'Ad title is required.';
-        } else {
-            dbExecute(
-                "INSERT INTO advertisements (title, ad_type, image_url, link_url, status, start_date, end_date, created_at)
-                 VALUES (?, ?, ?, ?, 'active', ?, ?, NOW())",
-                [$adTitle, $adCategory, $adImageUrl ?: null, $adLinkUrl ?: null, $adStartDate, $adEndDate]
-            );
-
-            logAction('Ad Created', "Marketing ad '$adTitle' ($adCategory) created.");
-            $success = "Ad '$adTitle' published successfully.";
-        }
-    }
-}
-
-$subscribersCount = $hasNewsletterSubscribers ? dbCount("SELECT COUNT(*) FROM newsletter_subscribers WHERE status = 'subscribed'") : 0;
-$referralCodesCount = $hasReferralCodes ? dbCount("SELECT COUNT(*) FROM referral_codes WHERE is_active = 1") : 0;
-$referralUsesCount = $hasReferralUses ? dbCount("SELECT COUNT(*) FROM referral_uses") : 0;
-$activeVouchersCount = $hasGiftVouchers ? dbCount("SELECT COUNT(*) FROM gift_vouchers WHERE status = 'active'") : 0;
-
-$campaigns = $hasNewsletterCampaigns ? dbQuery(
-    "SELECT c.*, u.name AS creator_name
-     FROM newsletter_campaigns c
-     LEFT JOIN users u ON u.id = c.created_by
-     ORDER BY c.created_at DESC
-     LIMIT 10"
-) : [];
-
-$vouchers = $hasGiftVouchers ? dbQuery(
-    "SELECT * FROM gift_vouchers
-     ORDER BY created_at DESC
-     LIMIT 10"
-) : [];
-
-$referralLeaders = $hasReferralCodes ? dbQuery(
-    "SELECT u.name, u.email, rc.code, rc.uses_count
-     FROM referral_codes rc
-     JOIN users u ON u.id = rc.user_id
-     ORDER BY rc.uses_count DESC
-     LIMIT 5"
-) : [];
-
-if (!function_exists('uthenga_marketing_audience_label')) {
-    function uthenga_marketing_audience_label(string $audience): string {
-        return match (strtolower(trim($audience))) {
-            'all' => 'All Subscribers',
-            'events' => 'Events Enthusiasts',
-            'travel' => 'Travelers & Stays',
-            'transport' => 'Transport Users',
-            'deals' => 'Deal Seekers',
-            default => ucwords(str_replace(['_', '-'], ' ', strtolower(trim($audience)))),
-        };
-    }
-}
-
-$marketingAds = $hasAds ? dbQuery(
-    "SELECT * FROM advertisements
-     WHERE ad_type NOT IN ('banner','popup','system')
-     ORDER BY created_at DESC
-     LIMIT 20"
-) : [];
-
-$marketingAdsCount = $hasAds ? dbCount(
-    "SELECT COUNT(*) FROM advertisements WHERE ad_type NOT IN ('banner','popup','system') AND status = 'active'"
-) : 0;
+$readers = ['all' => dbCount("SELECT COUNT(*) FROM newsletter_subscribers WHERE status = 'subscribed'")];
+foreach (NEWS_TOPICS as $key => $label) { [$where, $args] = news_audience($key); $readers[$key] = dbCount("SELECT COUNT(*) FROM newsletter_subscribers WHERE {$where}", $args); }
+$letters = dbQuery('SELECT id, subject, audience, status, sent_count, created_at FROM newsletter_campaigns ORDER BY id DESC LIMIT 30');
+$sending = isset($_GET['send']) ? dbQueryOne("SELECT id, subject, sent_count FROM newsletter_campaigns WHERE id = ? AND status = 'sending'", [(int) $_GET['send']]) : null;
+$friends = uthenga_table_exists('referral_codes') ? dbQuery('SELECT u.name, r.uses_count FROM referral_codes r INNER JOIN users u ON u.id = r.user_id WHERE r.uses_count > 0 ORDER BY r.uses_count DESC LIMIT 10') : [];
+$csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
+require_once __DIR__ . '/includes/admin_header.php';
 ?>
-<style>
-  .marketing-section-head {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 1rem;
-    flex-wrap: wrap;
-  }
-
-  .marketing-alert {
-    display: flex;
-    align-items: flex-start;
-    gap: 0.6rem;
-  }
-
-  .marketing-alert .admin-icon {
-    width: 1rem;
-    height: 1rem;
-    flex: none;
-    margin-top: 0.15rem;
-  }
-
-  .marketing-ad-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 1rem;
-  }
-
-  .marketing-ad-card {
-    border: 1px solid var(--clr-border);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    background: var(--clr-surface2);
-    transition: var(--transition);
-  }
-
-  .marketing-ad-card:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-sm);
-  }
-
-  .marketing-ad-card-media {
-    height: 110px;
-    overflow: hidden;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: linear-gradient(135deg, var(--clr-surface), var(--clr-border));
-    font-size: 2rem;
-  }
-
-  .marketing-ad-card-media img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-  }
-
-  .marketing-ad-card-body {
-    padding: 0.8rem;
-  }
-
-  .marketing-ad-card-type {
-    display: flex;
-    align-items: center;
-    gap: 0.35rem;
-    font-size: 0.7rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    color: var(--clr-text-soft);
-    margin-bottom: 0.3rem;
-  }
-
-  .marketing-ad-card-title {
-    font-size: 0.92rem;
-    font-weight: 700;
-    line-height: 1.25;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    margin-bottom: 0.4rem;
-  }
-
-  .marketing-ad-card-meta {
-    font-size: 0.75rem;
-    color: var(--clr-text-muted);
-    margin-bottom: 0.5rem;
-  }
-
-  .marketing-empty-state {
-    padding: 2.5rem;
-    text-align: center;
-    color: var(--clr-text-muted);
-  }
-
-  @media (max-width: 768px) {
-    .marketing-ad-grid {
-      grid-template-columns: 1fr;
-    }
-
-    .marketing-section-head,
-    .marketing-section-head > div {
-      width: 100%;
-    }
-
-    .grid.grid-cols-3,
-    .grid.grid-cols-2 {
-      grid-template-columns: 1fr !important;
-    }
-
-    .grid.grid-cols-3 > section,
-    .grid.grid-cols-2 > section {
-      grid-column: auto !important;
-    }
-  }
-</style>
-
-<div class="page-header">
-  <div>
-    <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('megaphone') ?><span>Marketing Control</span></h1>
-    <p class="text-muted">Manage newsletters, referrals, vouchers, and promotional advertising.</p>
-  </div>
-</div>
-
-<?php if ($success): ?>
-  <div class="alert alert-success marketing-alert" style="margin-bottom:1.5rem;" role="status">
-    <?= admin_icon_svg('notification') ?>
-    <span><?= e($success) ?></span>
-  </div>
-<?php endif; ?>
-<?php if ($error): ?>
-  <div class="alert alert-error marketing-alert" style="margin-bottom:1.5rem;" role="alert">
-    <?= admin_icon_svg('shield') ?>
-    <span><?= e($error) ?></span>
-  </div>
-<?php endif; ?>
-
-<div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-blue"><?= admin_icon_svg('notification') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format($subscribersCount) ?></div>
-      <div class="stat-label">Newsletter Subscribers</div>
-    </div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-cyan"><?= admin_icon_svg('users') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format($referralUsesCount) ?></div>
-      <div class="stat-label">Successful Referrals</div>
-    </div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-purple"><?= admin_icon_svg('credit-card') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format($activeVouchersCount) ?></div>
-      <div class="stat-label">Active Vouchers</div>
-    </div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-green"><?= admin_icon_svg('shield') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format($referralCodesCount) ?></div>
-      <div class="stat-label">Registered Referrers</div>
-    </div>
-  </div>
-</div>
-
-<div class="grid grid-cols-3 gap-3" style="margin-bottom:1.5rem;">
-  <section class="glass-panel" style="grid-column:span 2;">
-    <div class="section-head">
-      <div>
-        <h3><?= admin_icon_svg('notification') ?> <span>Create and Send Newsletter Campaign</span></h3>
-        <p class="text-xs text-muted">Send customized email campaigns to targeted subscriber segments.</p>
-      </div>
-    </div>
-
-    <form method="POST" action="">
-      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-      <input type="hidden" name="send_campaign" value="1">
-
-      <div class="form-group">
-        <label class="form-label" for="subject">Campaign Subject Line *</label>
-        <input type="text" id="subject" name="subject" class="form-control" placeholder="e.g. Special Holiday Offers in Lake Malawi!" required>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" for="audience">Audience Preference Target</label>
-        <select name="audience" id="audience" class="form-control">
-          <option value="all">All Subscribers (General News)</option>
-          <option value="events">Events Enthusiasts</option>
-          <option value="travel">Travelers and Stays</option>
-          <option value="transport">Transport Users</option>
-          <option value="deals">Deal Seekers</option>
-        </select>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" for="body_text">Plain Text Email Body *</label>
-        <textarea id="body_text" name="body_text" class="form-control" rows="4" placeholder="Plain text version for compatibility..." required></textarea>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label" for="body_html">Rich HTML Email Body (Optional)</label>
-        <textarea id="body_html" name="body_html" class="form-control" rows="4" placeholder="<p>HTML version here...</p>"></textarea>
-      </div>
-
-      <button type="submit" class="btn btn-primary" <?= (!$hasNewsletterSubscribers || !$hasNewsletterCampaigns) ? 'disabled' : '' ?>>Send Email Dispatch</button>
-    </form>
-
-    <?php if (!$hasNewsletterSubscribers || !$hasNewsletterCampaigns): ?>
-      <p class="text-xs text-muted" style="margin-top:0.75rem;">Newsletter tables are unavailable, so campaign sending is disabled until migrations are applied.</p>
-    <?php endif; ?>
-  </section>
-
-  <section class="glass-panel">
-    <div class="section-head">
-      <div>
-        <h3><?= admin_icon_svg('users') ?> <span>Top Referrers</span></h3>
-        <p class="text-xs text-muted">Users driving the most registrations.</p>
-      </div>
-    </div>
-    <div class="table-responsive">
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th>User</th>
-            <th>Referrals</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php if (empty($referralLeaders)): ?>
-            <tr><td colspan="2" class="text-muted text-xs">No referrals logged.</td></tr>
-          <?php else: ?>
-            <?php foreach ($referralLeaders as $leader): ?>
-              <tr>
-                <td>
-                  <strong><?= e($leader['name']) ?></strong>
-                  <div class="text-xs text-muted">Code: <?= e($leader['code']) ?></div>
-                </td>
-                <td><strong><?= number_format((int) $leader['uses_count']) ?></strong></td>
-              </tr>
-            <?php endforeach; ?>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
-
-<div class="grid grid-cols-2 gap-3" style="margin-bottom:1.5rem;">
-  <section class="glass-panel">
-    <div class="section-head">
-      <div>
-        <h3><?= admin_icon_svg('activity') ?> <span>Campaign History</span></h3>
-        <p class="text-xs text-muted">Recently dispatched newsletters.</p>
-      </div>
-    </div>
-    <div class="table-responsive">
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th>Date</th>
-            <th>Subject</th>
-            <th>Audience</th>
-            <th>Dispatched</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php if (empty($campaigns)): ?>
-            <tr><td colspan="4" class="text-muted text-xs">No campaigns dispatched yet.</td></tr>
-          <?php else: ?>
-            <?php foreach ($campaigns as $c): ?>
-              <tr>
-                <td class="text-xs text-muted"><?= e(date('M j, Y', strtotime($c['sent_at'] ?? $c['created_at']))) ?></td>
-                <td><strong><?= e($c['subject']) ?></strong></td>
-                <td><span class="badge badge-pending"><?= e(uthenga_marketing_audience_label((string) $c['audience'])) ?></span></td>
-                <td><strong><?= number_format((int) $c['sent_count']) ?></strong></td>
-              </tr>
-            <?php endforeach; ?>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section class="glass-panel">
-    <div class="section-head">
-      <div>
-        <h3><?= admin_icon_svg('wallet') ?> <span>Active Gift Cards and Vouchers</span></h3>
-        <p class="text-xs text-muted">Auditing issued vouchers and their balances.</p>
-      </div>
-    </div>
-    <div class="table-responsive">
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th>Voucher Code</th>
-            <th>Recipient</th>
-            <th>Balance</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php if (empty($vouchers)): ?>
-            <tr><td colspan="4" class="text-muted text-xs">No vouchers issued yet.</td></tr>
-          <?php else: ?>
-            <?php foreach ($vouchers as $v): ?>
-              <tr>
-                <td class="font-mono text-xs"><strong><?= e($v['voucher_code']) ?></strong></td>
-                <td class="text-xs text-muted"><?= e($v['recipient_email'] ?? '') ?></td>
-                <td><strong><?= formatMWK((float) ($v['balance_mwk'] ?? 0)) ?></strong></td>
-                <td><span class="badge <?= (($v['status'] ?? '') === 'active') ? 'badge-approved' : 'badge-cancelled' ?>"><?= e($v['status'] ?? '') ?></span></td>
-              </tr>
-            <?php endforeach; ?>
-          <?php endif; ?>
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
-
-<div class="marketing-section">
-  <div class="marketing-section-head" style="margin-bottom:1.25rem;">
-    <div>
-      <h2 class="page-title" style="font-size:1.25rem;display:flex;align-items:center;gap:0.5rem;"><?= admin_icon_svg('megaphone') ?><span>Advertise Your Business</span></h2>
-      <p class="text-muted text-sm">Promote local businesses - restaurants, cafes, hotels, pharmacies, and more - on the Uthenga platform.</p>
-    </div>
-    <span class="badge badge-approved"><?= number_format($marketingAdsCount) ?> Live Ads</span>
-  </div>
-
-  <div class="grid grid-cols-3 gap-3">
-    <section class="glass-panel" style="grid-column:span 1;">
-      <div class="section-head">
-        <div>
-          <h3><?= admin_icon_svg('plus') ?> <span>Create New Ad</span></h3>
-          <p class="text-xs text-muted">Fill in the details to publish a business ad.</p>
-        </div>
-      </div>
-
-      <form method="POST" action="">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-        <input type="hidden" name="create_ad" value="1">
-
-        <div class="form-group">
-          <label class="form-label" for="ad_title">Business / Ad Title *</label>
-          <input type="text" id="ad_title" name="ad_title" class="form-control" placeholder="e.g. The Lotus Garden Restaurant" required>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="ad_category">Business Category</label>
-          <select name="ad_category" id="ad_category" class="form-control">
-            <option value="Restaurant">Restaurant</option>
-            <option value="Cafe">Cafe and Coffee Shop</option>
-            <option value="Hotel">Hotel and Lodging</option>
-            <option value="Pharmacy">Pharmacy</option>
-            <option value="Supermarket">Supermarket and Grocery</option>
-            <option value="Salon">Salon and Beauty</option>
-            <option value="Gym">Gym and Fitness</option>
-            <option value="Curio">Curio and Gift Shop</option>
-            <option value="Photography">Photography</option>
-            <option value="LocalBusiness">Other Local Business</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="ad_image_url">Banner Image URL</label>
-          <input type="url" id="ad_image_url" name="ad_image_url" class="form-control" placeholder="https://example.com/banner.jpg">
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="ad_link_url">Destination Link</label>
-          <input type="url" id="ad_link_url" name="ad_link_url" class="form-control" placeholder="https://yourbusiness.com or a listing URL">
-        </div>
-
-        <div class="grid grid-cols-2 gap-2">
-          <div class="form-group">
-            <label class="form-label" for="ad_start_date">Start Date</label>
-            <input type="date" id="ad_start_date" name="ad_start_date" class="form-control" value="<?= date('Y-m-d') ?>" required>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="ad_end_date">End Date</label>
-            <input type="date" id="ad_end_date" name="ad_end_date" class="form-control" value="<?= date('Y-m-d', strtotime('+30 days')) ?>" required>
-          </div>
-        </div>
-
-        <button type="submit" class="btn btn-primary" <?= !$hasAds ? 'disabled' : '' ?>>Publish Ad</button>
-        <?php if (!$hasAds): ?>
-          <p class="text-xs text-muted" style="margin-top:.5rem;">Advertisements table unavailable - run migrations first.</p>
-        <?php endif; ?>
-      </form>
-    </section>
-
-    <section class="glass-panel" style="grid-column:span 2;">
-      <div class="section-head">
-        <div>
-          <h3><?= admin_icon_svg('grid') ?> <span>Live Business Ads</span></h3>
-          <p class="text-xs text-muted">Currently published marketing advertisements.</p>
-        </div>
-      </div>
-
-      <?php if (empty($marketingAds)): ?>
-        <div class="marketing-empty-state">
-          <div style="font-size:2.5rem;margin-bottom:.75rem;"><?= admin_icon_svg('megaphone') ?></div>
-          <p>No business ads published yet.<br>Create your first ad using the form on the left.</p>
-        </div>
-      <?php else: ?>
-        <div class="marketing-ad-grid">
-          <?php foreach ($marketingAds as $ad): ?>
-            <?php
-              $isActive = ($ad['status'] ?? '') === 'active';
-              $isExpired = !empty($ad['end_date']) && strtotime($ad['end_date']) < time();
-              $iconName = $marketingCategoryIcons[$ad['ad_type'] ?? ''] ?? 'megaphone';
-            ?>
-            <article class="marketing-ad-card" style="<?= ($isExpired || !$isActive) ? 'opacity:.6;' : '' ?>">
-              <?php if (!empty($ad['image_url'])): ?>
-                <div class="marketing-ad-card-media">
-                  <img src="<?= e($ad['image_url']) ?>" alt="<?= e($ad['title']) ?>">
-                </div>
-              <?php else: ?>
-                <div class="marketing-ad-card-media" aria-hidden="true">
-                  <?= admin_icon_svg($iconName) ?>
-                </div>
-              <?php endif; ?>
-              <div class="marketing-ad-card-body">
-                <div class="marketing-ad-card-type">
-                  <?= admin_icon_svg($iconName) ?>
-                  <span><?= e((string) ($ad['ad_type'] ?? 'Advertisement')) ?></span>
-                </div>
-                <div class="marketing-ad-card-title" title="<?= e($ad['title']) ?>"><?= e($ad['title']) ?></div>
-                <div class="marketing-ad-card-meta">
-                  <?= date('d M', strtotime($ad['start_date'])) ?> - <?= date('d M Y', strtotime($ad['end_date'])) ?>
-                </div>
-                <div style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap;">
-                  <?php if ($isExpired): ?>
-                    <span class="badge badge-cancelled">Expired</span>
-                  <?php elseif ($isActive): ?>
-                    <span class="badge badge-approved">Active</span>
-                  <?php else: ?>
-                    <span class="badge badge-pending">Inactive</span>
-                  <?php endif; ?>
-                  <?php if (!empty($ad['link_url'])): ?>
-                    <a href="<?= e($ad['link_url']) ?>" target="_blank" rel="noopener" style="font-size:.72rem;font-weight:600;color:var(--clr-primary);">View listing</a>
-                  <?php endif; ?>
-                </div>
-              </div>
-            </article>
-          <?php endforeach; ?>
-        </div>
-      <?php endif; ?>
-    </section>
-  </div>
-</div>
-
-<?php require_once __DIR__ . '/includes/admin_footer.php'; ?>
+<div class="page-header"><div><h1 class="page-title">News by email</h1><p class="text-muted"><?= $readers['all'] === 0 ? 'Nobody has asked for news yet. People can ask at the bottom of every page of the website.' : ($readers['all'] === 1 ? 'One person has asked for news.' : number_format($readers['all']) . ' people have asked for news.') ?></p></div>
+  <div><a class="btn btn-secondary btn-sm" href="<?= PUBLIC_BASE_URL ?>newsletter.php" target="_blank" rel="noopener">See the sign-up page</a></div></div>
+<?php if ($error !== ''): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; if (!empty($tried)): ?><div class="alert alert-success" role="status"><?= e($tried) ?></div><?php endif; ?>
+<?php if ($sending && $may): ?><section class="news-send" data-news="<?= (int) $sending['id'] ?>"><h2>Sending “<?= e($sending['subject']) ?>”</h2><p role="status" data-news-says>Starting. Keep this page open.</p><button class="btn btn-secondary" type="button" data-news-again hidden>Go on</button></section>
+<script>
+(() => {
+  const box = document.querySelector('[data-news]'), says = box.querySelector('[data-news-says]'), again = box.querySelector('[data-news-again]');
+  const token = document.querySelector('meta[name="csrf-token"]').content;
+  const stop = (words) => { says.textContent = words; again.hidden = false; };
+  const next = async () => {
+    again.hidden = true;
+    const body = new FormData(); body.set('do', 'some'); body.set('id', box.dataset.news); body.set('csrf_token', token);
+    let r;
+    try { r = await (await fetch('marketing.php', { method: 'POST', body })).json(); } catch (e) { return stop('The connection was lost. Nobody gets the letter twice, so you can press Go on.'); }
+    if (r.error) return stop(r.error);
+    const missed = r.failed ? ' ' + r.failed + ' could not be reached.' : '';
+    if (r.done) { says.textContent = 'Done. Sent to ' + r.sent + (r.sent === 1 ? ' person.' : ' people.') + missed; return; }
+    if (r.stopped) return stop('Sent to ' + r.sent + '. The email service is refusing more just now, so we stopped with ' + r.left + ' to go. Try again later.');
+    says.textContent = 'Sent to ' + r.sent + ', ' + r.left + ' to go. Keep this page open.' + missed;
+    next();
+  };
+  again.addEventListener('click', next); next();
+})();
+</script><?php endif; ?>
+<?php if ($may): ?><section><h2>Write a letter</h2>
+<form method="post" action="marketing.php" class="ws-form" style="max-width:640px"><?= $csrf ?>
+  <label class="form-label" for="ls">Subject</label><input class="form-control" id="ls" name="subject" maxlength="150" required placeholder="Three gospel nights this month" value="<?= e($draft['subject']) ?>">
+  <label class="form-label" for="lw">Letter</label><textarea class="form-control" id="lw" name="words" rows="10" required maxlength="20000"><?= e($draft['words']) ?></textarea>
+  <p class="text-muted" style="margin:0">Leave an empty line between paragraphs. Web addresses become links. We add a way to stop the emails.</p>
+  <label class="form-label" for="la">Who gets it</label><select class="form-control" id="la" name="audience"><option value="all">Everyone who asked for news (<?= number_format($readers['all']) ?>)</option><?php foreach (NEWS_TOPICS as $key => $label): ?><option value="<?= $key ?>" <?= $draft['audience'] === $key ? 'selected' : '' ?>>People who chose “<?= $label ?>” (<?= number_format($readers[$key]) ?>)</option><?php endforeach; ?></select>
+  <p><button class="btn btn-secondary" name="do" value="try">Send it only to me</button> <button class="btn btn-primary" name="do" value="send" onclick="const f=this.form;return !f.reportValidity()?false:confirm('Send this letter now to: '+f.audience.selectedOptions[0].textContent+'? It cannot be taken back.')">Send it</button></p></form></section><?php endif; ?>
+<?php if ($letters): ?><section><h2>Letters before this</h2><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Subject</th><th>Who got it</th><th class="num">Sent to</th><th>When</th><th><span class="sr-only">Go on</span></th></tr></thead><tbody><?php foreach ($letters as $l): ?><tr><td><strong><?= e($l['subject']) ?></strong></td><td><?= e($l['audience'] === 'all' ? 'Everyone' : (NEWS_TOPICS[$l['audience']] ?? $l['audience'])) ?></td><td class="num"><?= number_format((int) $l['sent_count']) ?></td><td><?= e(office_when($l['created_at'])) ?></td><td><?php if ($l['status'] === 'sending' && $may && (int) $l['id'] !== (int) ($sending['id'] ?? 0)): ?><a class="btn btn-secondary btn-sm" href="?send=<?= (int) $l['id'] ?>">Finish sending</a><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div></section><?php endif; ?>
+<?php if ($friends): ?><section><h2>Who brings friends</h2><table class="ws-table" style="max-width:460px"><thead><tr><th>Person</th><th class="num">Friends who joined</th></tr></thead><tbody><?php foreach ($friends as $f): ?><tr><td><?= e($f['name']) ?></td><td class="num"><?= number_format((int) $f['uses_count']) ?></td></tr><?php endforeach; ?></tbody></table></section><?php endif; ?>
+<?php require_once __DIR__ . '/includes/admin_footer.php';

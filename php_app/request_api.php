@@ -730,6 +730,7 @@ try {
                 echo json_encode(['success' => false, 'message' => 'A cancelled booking cannot be opened again. Its places are back on sale, so the customer needs to book again.']);
                 break;
             }
+            if ($field === 'booking_status' && preg_match('/^(AP|CR)-/', $bookingId)) { echo json_encode(['success' => false, 'message' => 'Answer driver and car requests under Drivers and cars, so the customer gets the driver’s name.']); break; }
             $cancels = $field === 'booking_status' && $value === 'cancelled' && $was !== 'cancelled';
             if ($cancels && ($booking['listing_type'] ?? '') === 'transport') { echo json_encode(['success' => false, 'message' => 'A bus seat is released by the bus company, from its own departures.']); break; }
             $pdo->beginTransaction();
@@ -738,7 +739,7 @@ try {
                 // The same as when a customer cancels: places back, tickets stop working, a refund to handle.
                 uthenga_restore_booking_inventory($booking);
                 dbExecute("UPDATE event_tickets SET status = 'CANCELLED' WHERE booking_id = ? AND checked_in_at IS NULL", [$bookingId]);
-                if (strtolower((string) $booking['payment_status']) === 'paid') uthenga_create_refund_ticket($booking, 'Booking cancelled by the office.');
+                if (strtolower((string) $booking['payment_status']) === 'paid' && (float) $booking['total_price'] > 0) uthenga_create_refund_ticket($booking, 'Booking cancelled by the office.');
             }
             $pdo->commit();
             uthenga_cache_invalidate();
@@ -798,8 +799,8 @@ try {
             $user   = dbQueryOne('SELECT name, email FROM users WHERE id = ?', [$userId]);
             $ticketId = 'TCK-' . strtoupper(bin2hex(random_bytes(4)));
             dbExecute(
-                'INSERT INTO support_tickets (id, customer_id, requester_user_id, customer_name, customer_email, subject, message, category) VALUES (?,?,?,?,?,?,?,?)',
-                [$ticketId, $userId, $userId, $user['name'], $user['email'], $subject, $message, $category]
+                'INSERT INTO support_tickets (id, customer_id, customer_name, customer_email, subject, message, category) VALUES (?,?,?,?,?,?,?)',
+                [$ticketId, $userId, $user['name'], $user['email'], $subject, $message, $category]
             );
             logAction('Created Support Ticket', "Customer submitted ticket: \"$subject\" (Category: $category)");
             echo json_encode(['success' => true, 'ticket_id' => $ticketId, 'message' => 'Support ticket submitted successfully.']);
@@ -939,13 +940,8 @@ try {
             $ticketId = trim($_POST['ticket_id'] ?? '');
             $message  = trim($_POST['message']   ?? '');
             if (empty($message)) { echo json_encode(['success' => false, 'message' => 'Reply cannot be empty.']); break; }
-            dbExecute("INSERT INTO ticket_responses (ticket_id, sender, message) VALUES (?, 'System Administrator', ?)", [$ticketId, $message]);
-            dbExecute("UPDATE support_tickets SET status='resolved', closed_at = NOW() WHERE id=?", [$ticketId]);
-            $ticketOwner = dbQueryOne('SELECT customer_id, subject FROM support_tickets WHERE id = ?', [$ticketId]);
-            if (!empty($ticketOwner['customer_id'])) {
-                uthenga_notify_user((string) $ticketOwner['customer_id'], 'support', 'We replied to your request', 'Uthenga support answered "' . $ticketOwner['subject'] . '".');
-            }
-            logAction('Resolved Support Ticket', "Replied to ticket $ticketId and marked Resolved.");
+            require_once __DIR__ . '/includes/support_desk.php';
+            support_answer($ticketId, mb_substr($message, 0, 5000));
             echo json_encode(['success' => true]);
             break;
 

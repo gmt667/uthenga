@@ -35,7 +35,7 @@ function uthenga_mail_returned(string $to, int $since): string
     return '';
 }
 
-function uthenga_mail_deliver(string $to, string $subject, string $html, string $text = ''): bool
+function uthenga_mail_deliver(string $to, string $subject, string $html, string $text = '', array $moreHeaders = []): bool
 {
     $from = MAIL_FROM_EMAIL !== '' ? MAIL_FROM_EMAIL : SUPPORT_EMAIL;
     if ($from === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
@@ -59,6 +59,7 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
         'Date: ' . date(DATE_RFC2822),
         'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@'), 1) . '>',
         'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
+        ...array_map($clean, $moreHeaders),
     ];
     $body = '';
     foreach (['text/plain' => $text, 'text/html' => $html] as $type => $content) {

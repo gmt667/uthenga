@@ -44,7 +44,7 @@ const OFFICE_MENU_COUNTS = ['admin-vendors' => ['vendors', 'payouts'], 'admin-su
 /** One name per page, so the menu, the heading and the tab agree. Pages about one record keep their own heading. */
 const OFFICE_TITLES = [
     'dashboard.php' => 'Overview', 'bookings.php' => 'Bookings', 'vendors.php' => 'Businesses', 'support.php' => 'Support', 'signups.php' => 'Waiting for a code', 'stays.php' => 'Accommodation', 'transport.php' => 'Transport',
-    'rides.php' => 'Drivers and cars', 'shop.php' => 'Shop', 'shop-prices.php' => 'Prices, stock and photos', 'popup_manager.php' => 'Pop-ups', 'marketing.php' => 'Marketing', 'whats-on.php' => 'Home page posters', 'teams.php' => 'Teams and logos', 'payments.php' => 'Payments', 'transactions.php' => 'Transactions',
+    'rides.php' => 'Drivers and cars', 'shop.php' => 'Shop', 'shop-prices.php' => 'Prices, stock and photos', 'popup_manager.php' => 'Home page notice', 'marketing.php' => 'News by email', 'whats-on.php' => 'Home page posters', 'teams.php' => 'Teams and logos', 'payments.php' => 'Payments', 'transactions.php' => 'Transactions',
     'money-terms.php' => 'Charges and boosts', 'settlements.php' => 'Paying businesses', 'reconciliation.php' => 'Reconciliation', 'reports.php' => 'Reports', 'transaction-stats.php' => 'Transaction figures',
     'event-organizer-analytics.php' => 'Event figures', 'users.php' => 'Staff accounts', 'security.php' => 'Security', 'system-monitor.php' => 'Health', 'logs.php' => 'Audit log', 'audit-logs.php' => 'Audit log',
     'settings.php' => 'Settings', 'profile.php' => 'My profile', 'notifications.php' => 'Alerts', 'analytics.php' => 'Site figures', 'announcements.php' => 'Announcements', 'blog.php' => 'Travel stories', 'advertisements.php' => 'Adverts',

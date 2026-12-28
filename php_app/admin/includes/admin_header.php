@@ -33,6 +33,8 @@ $officeIsOwner = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
   <script>try { var t = localStorage.getItem('uthenga-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <?php foreach (['style.css', 'admin.css', 'site.css', 'workspace.css', 'office.css'] as $sheet): ?><link rel="stylesheet" href="<?= BASE_URL ?>assets/css/<?= $sheet ?>?v=<?= uthenga_asset_version('assets/css/' . $sheet) ?>">
   <?php endforeach; ?><script src="<?= BASE_URL ?>assets/js/workspace.js?v=<?= uthenga_asset_version('assets/js/workspace.js') ?>" defer></script>
+  <?php /* Far from the server every click waits, so start on a menu page when the pointer rests on its link. */ ?>
+  <script type="speculationrules">{"prefetch":[{"where":{"selector_matches":".vw-side nav a"},"eagerness":"moderate"}]}</script>
 </head>
 <body class="vw office<?= $officeTitle !== '' ? ' office--titled' : '' ?>" data-dashboard-role="admin">
   <a class="sr-only" href="#office-main">Skip to content</a>

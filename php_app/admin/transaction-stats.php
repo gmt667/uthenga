@@ -47,7 +47,7 @@ if ($transactionsTableExists) {
             COALESCE(SUM(CASE WHEN LOWER(status) IN ('success','paid') THEN amount ELSE 0 END), 0) AS total_revenue,
             COALESCE(AVG(CASE WHEN LOWER(status) IN ('success','paid') THEN amount END), 0) AS avg_txn_value
          FROM transactions
-         WHERE DATE(created_at) BETWEEN ? AND ?",
+         WHERE DATE(DATE_ADD(created_at, INTERVAL 2 HOUR)) BETWEEN ? AND ?",
         [$dateFrom, $dateTo],
         ['total_txns'=>0,'success_count'=>0,'failed_count'=>0,'pending_count'=>0,'total_revenue'=>0,'avg_txn_value'=>0]
     );
@@ -62,14 +62,14 @@ $conversionRate = $kpiRow['total_txns'] > 0
 // ── Daily chart data (last 30 days capped at range) ───────────────────────────
 $dailyRows = $transactionsTableExists ? stats_q(
     "SELECT
-        DATE(created_at) AS txn_date,
+        DATE(DATE_ADD(created_at, INTERVAL 2 HOUR)) AS txn_date,
         COUNT(*) AS total,
         COALESCE(SUM(CASE WHEN LOWER(status) IN ('success','paid') THEN 1 END), 0) AS success_ct,
         COALESCE(SUM(CASE WHEN LOWER(status) = 'failed' THEN 1 END), 0) AS failed_ct,
         COALESCE(SUM(CASE WHEN LOWER(status) IN ('success','paid') THEN amount ELSE 0 END), 0) AS revenue
      FROM transactions
-     WHERE DATE(created_at) BETWEEN ? AND ?
-     GROUP BY DATE(created_at)
+     WHERE DATE(DATE_ADD(created_at, INTERVAL 2 HOUR)) BETWEEN ? AND ?
+     GROUP BY DATE(DATE_ADD(created_at, INTERVAL 2 HOUR))
      ORDER BY txn_date ASC",
     [$dateFrom, $dateTo]
 ) : [];
@@ -111,7 +111,7 @@ $gatewayRows = $transactionsTableExists ? stats_q(
             100.0 * SUM(CASE WHEN LOWER(status) IN ('success','paid') THEN 1 ELSE 0 END) / COUNT(*), 1
         ) AS success_rate
      FROM transactions
-     WHERE DATE(created_at) BETWEEN ? AND ?
+     WHERE DATE(DATE_ADD(created_at, INTERVAL 2 HOUR)) BETWEEN ? AND ?
      GROUP BY gateway_name
      ORDER BY total DESC",
     [$dateFrom, $dateTo]
@@ -136,10 +136,10 @@ $recentFailed = $transactionsTableExists ? stats_q(
 
 // ── Hourly heatmap data ────────────────────────────────────────────────────────
 $hourlyRows = $transactionsTableExists ? stats_q(
-    "SELECT HOUR(created_at) AS hr, COUNT(*) AS cnt
+    "SELECT HOUR(DATE_ADD(created_at, INTERVAL 2 HOUR)) AS hr, COUNT(*) AS cnt
      FROM transactions
-     WHERE DATE(created_at) BETWEEN ? AND ?
-     GROUP BY HOUR(created_at)
+     WHERE DATE(DATE_ADD(created_at, INTERVAL 2 HOUR)) BETWEEN ? AND ?
+     GROUP BY HOUR(DATE_ADD(created_at, INTERVAL 2 HOUR))
      ORDER BY hr",
     [$dateFrom, $dateTo]
 ) : [];
@@ -194,7 +194,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 
   <div class="kpi-card" style="background:var(--clr-surface);border:1px solid var(--clr-border);border-radius:var(--radius-lg);padding:1.5rem;">
     <div style="font-size:.75rem;color:var(--clr-muted);text-transform:uppercase;font-weight:600;letter-spacing:.05em;margin-bottom:.5rem;">Went through</div>
-    <div style="font-size:2rem;font-weight:800;color:<?= $conversionRate >= 70 ? 'var(--clr-success)' : ($conversionRate >= 40 ? 'var(--clr-warning, #f59e0b)' : 'var(--clr-danger)') ?>;"><?= $conversionRate ?>%</div>
+    <div style="font-size:2rem;font-weight:800;color:<?= $conversionRate >= 70 ? 'var(--clr-success)' : ($conversionRate >= 40 ? 'var(--clr-warning, #d5101f)' : 'var(--clr-danger)') ?>;"><?= $conversionRate ?>%</div>
     <div style="font-size:.75rem;color:var(--clr-muted);margin-top:.25rem;"><?= number_format($kpiRow['success_count']) ?> of <?= number_format($kpiRow['total_txns']) ?> successful</div>
   </div>
 
@@ -274,13 +274,13 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
             <td><?= number_format($gw['total']) ?></td>
             <td><?= number_format($gw['revenue']) ?></td>
             <td>
-              <span style="color: <?= $gw['success_rate'] >= 70 ? 'var(--clr-success)' : ($gw['success_rate'] >= 40 ? 'var(--clr-warning, #f59e0b)' : 'var(--clr-danger)') ?>; font-weight:700;">
+              <span style="color: <?= $gw['success_rate'] >= 70 ? 'var(--clr-success)' : ($gw['success_rate'] >= 40 ? 'var(--clr-warning, #d5101f)' : 'var(--clr-danger)') ?>; font-weight:700;">
                 <?= $gw['success_rate'] ?>%
               </span>
             </td>
             <td style="min-width:120px;">
               <div style="background:var(--clr-border);border-radius:4px;height:8px;overflow:hidden;">
-                <div style="width:<?= min(100,(float)$gw['success_rate']) ?>%;height:100%;background:<?= $gw['success_rate'] >= 70 ? 'var(--clr-success)' : ($gw['success_rate'] >= 40 ? '#f59e0b' : 'var(--clr-danger)') ?>;border-radius:4px;"></div>
+                <div style="width:<?= min(100,(float)$gw['success_rate']) ?>%;height:100%;background:<?= $gw['success_rate'] >= 70 ? 'var(--clr-success)' : ($gw['success_rate'] >= 40 ? '#d5101f' : 'var(--clr-danger)') ?>;border-radius:4px;"></div>
               </div>
             </td>
           </tr>
@@ -385,8 +385,8 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
                     {
                         label: 'Received (MWK)',
                         data: <?= $monthRevenue ?>,
-                        backgroundColor: 'rgba(99,102,241,0.7)',
-                        borderColor: '#6366f1',
+                        backgroundColor: '#0a66b0',
+                        borderColor: '#0a66b0',
                         borderWidth: 1,
                         borderRadius: 4,
                         yAxisID: 'yRev',
@@ -395,7 +395,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
                         label: 'Transactions',
                         data: <?= $monthTotal ?>,
                         type: 'line',
-                        borderColor: '#f59e0b',
+                        borderColor: '#d5101f',
                         backgroundColor: 'transparent',
                         tension: 0.4,
                         pointRadius: 4,
@@ -423,7 +423,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
                 labels: <?= $gatewayLabels ?>,
                 datasets: [{
                     data: <?= $gatewayRevenue ?>,
-                    backgroundColor: ['#6366f1','#22c55e','#f59e0b','#3b82f6','#ec4899','#14b8a6'],
+                    backgroundColor: ['#0a66b0','#06283d','#d5101f','#3b82f6','#ec4899','#14b8a6'],
                     borderWidth: 2,
                     borderColor: isDark ? '#1a1a2e' : '#ffffff',
                 }]
@@ -446,8 +446,8 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
                 datasets: [{
                     label: 'Transactions',
                     data: <?= $hourlyData ?>,
-                    backgroundColor: 'rgba(99,102,241,0.6)',
-                    borderColor: '#6366f1',
+                    backgroundColor: '#0a66b0',
+                    borderColor: '#0a66b0',
                     borderWidth: 1,
                     borderRadius: 3,
                 }]

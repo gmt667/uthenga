@@ -80,7 +80,6 @@
       if (!item || !item.title) return;
       promo.querySelector('[data-promo-title]').textContent = item.title;
       promo.querySelector('[data-promo-text]').textContent = item.description || '';
-      promo.querySelector('[data-promo-sponsor]').textContent = 'Sponsored by ' + (item.sponsor_name || 'a partner');
       var link = promo.querySelector('[data-promo-link]');
       if (/^(https?:\/\/|\/)/i.test(item.cta_url || '')) { link.href = item.cta_url; link.textContent = item.cta_text || 'Learn more'; } else { link.hidden = true; }
       var image = promo.querySelector('[data-promo-image]');

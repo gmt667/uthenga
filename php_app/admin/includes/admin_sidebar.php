@@ -25,8 +25,8 @@ $menuGroups = [
         ['key' => 'admin-tours', 'label' => 'Tourism', 'href' => 'admin/listings.php?type=tour', 'icon' => 'map'],
         ['key' => 'admin-whatson', 'label' => 'Home page posters', 'href' => 'admin/whats-on.php', 'icon' => 'announcement'],
         ['key' => 'admin-teams', 'label' => 'Teams and logos', 'href' => 'admin/teams.php', 'icon' => 'users'],
-        ['key' => 'admin-promotions', 'label' => 'Pop-ups', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
-        ['key' => 'admin-marketing', 'label' => 'Marketing', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
+        ['key' => 'admin-promotions', 'label' => 'Home page notice', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
+        ['key' => 'admin-marketing', 'label' => 'News by email', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
     ]],
     ['label' => 'Money', 'items' => [
         ['key' => 'admin-payments', 'label' => 'Payments', 'href' => 'admin/payments.php', 'icon' => 'credit-card'],

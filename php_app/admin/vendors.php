@@ -229,7 +229,7 @@ function vendorStatusLabel(string $status): string {
               </td>
               <td><?= e($vendor['email']) ?></td>
               <td><span class="badge" style="background:rgba(6,182,212,0.12);color:var(--clr-primary);"><?= e($vendor['category'] ?: 'Not said') ?></span></td>
-              <td><?= e(trim(($vendor['city'] ? $vendor['city'] . ', ' : '') . ($vendor['address'] ?? '')) ?: 'Malawi') ?></td>
+              <td><?= e(implode(', ', array_filter([trim((string) $vendor['city'], ' ,'), trim((string) $vendor['address'], ' ,')])) ?: 'Malawi') ?></td>
               <td>
                 <span class="badge <?= vendorStatusBadge($vendor['status']) ?>"><?= e(vendorStatusLabel((string) $vendor['status'])) ?></span>
                 <?php if ($vendor['rejection_reason']): ?>

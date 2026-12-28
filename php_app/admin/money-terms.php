@@ -69,6 +69,7 @@ $csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_tok
     </form>
   <?php endforeach; ?>
 
+  <?php if (adminHasPermission('settlements.review')): ?>
   <h2>Prices and dollars</h2>
   <form method="post" class="glass-panel" style="display:grid;gap:.75rem;max-width:420px;padding:1rem"><?= $csrf ?>
     <label>Kwacha for one US dollar<input class="form-control" type="number" step="0.01" min="0" name="usd_mwk_rate" value="<?= uthenga_usd_rate() > 0 ? e((string) uthenga_usd_rate()) : '' ?>" placeholder="Empty means no dollar payments"></label>
@@ -76,6 +77,7 @@ $csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_tok
     <label>Days it stays on the home page<input class="form-control" type="number" min="1" max="90" name="boost_days" value="<?= uthenga_boost_days() ?>" required></label>
     <button class="btn btn-primary" name="save_rates" value="1">Save</button>
   </form>
+  <?php endif; ?>
 
   <h2>What sales have been charged</h2>
   <p><?= number_format($totals['tickets']) ?> tickets and bookings, <?= formatMWK($totals['gross']) ?> paid by customers. Platform fee <?= formatMWK($totals['fee']) ?>, tax to hand over <?= formatMWK($totals['tax']) ?>.</p>

@@ -189,6 +189,7 @@ function reconBadge(string $status): string {
     <div><span class="text-muted text-xs">Still to bank</span><br><strong style="color:#f59e0b;">MK <?= number_format($totalUnsettled, 2) ?></strong></div>
   </div>
 
+  <?php if (adminHasPermission('finance.manage')): ?>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
     <div>
       <h4 style="font-size:0.9rem;margin-bottom:0.75rem;">Where it is banked</h4>
@@ -233,6 +234,7 @@ function reconBadge(string $status): string {
     </div>
   </div>
 
+  <?php endif; ?>
   <h4 style="font-size:0.9rem;margin:1.5rem 0 0.75rem;">Money banked before</h4>
   <?php if (empty($settlementHistory)): ?>
     <p class="text-muted text-sm">Nothing recorded yet.</p>
@@ -261,7 +263,7 @@ function uthengaToggleSettlementAccount(type) {
   document.getElementById('settlement-bank-fields').style.display = type === 'bank' ? 'block' : 'none';
   document.getElementById('settlement-mobile-fields').style.display = type === 'mobile_money' ? 'block' : 'none';
 }
-uthengaToggleSettlementAccount(document.getElementById('settlement-account-type').value);
+if (document.getElementById('settlement-account-type')) uthengaToggleSettlementAccount(document.getElementById('settlement-account-type').value);
 </script>
 
 <!-- Revenue by category -->

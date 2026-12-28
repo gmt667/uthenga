@@ -46,7 +46,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'mark_all') {
         dbExecute(
-            "UPDATE notifications SET is_read = 1, read_at = NOW() WHERE user_id = ? AND is_read = 0",
+            "UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0",
             [$userId]
         );
         echo json_encode(['success' => true, 'message' => 'All notifications marked as read']);
@@ -61,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     dbExecute(
-        "UPDATE notifications SET is_read = 1, read_at = NOW() WHERE id = ? AND user_id = ?",
+        "UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?",
         [$notifId, $userId]
     );
 
