@@ -298,7 +298,7 @@ require_once __DIR__ . '/includes/header.php';
         </div>
         <?php endif; ?>
         <form method="post" style="margin-top:1.25rem;display:grid;gap:1rem;" id="loginForm" data-auth-type="login">
-          <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+          <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= uthenga_asset_version('assets/js/auth-inline-validation.js') ?>"></script>
           <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
           <input type="hidden" name="redirect" value="<?= e($redirect) ?>">
           <div class="form-group">

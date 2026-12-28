@@ -75,7 +75,7 @@ $activeNav = 'tourism';
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .guide-hero {
       position: relative; min-height: 340px; display: flex; align-items: flex-end;
@@ -111,7 +111,7 @@ $activeNav = 'tourism';
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <?php if ($guide): ?>
 <!-- ── Guide Hero ──────────────────────────────────────────────────── -->

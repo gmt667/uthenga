@@ -21,20 +21,21 @@ $initiatedCount = dbCount("SELECT COUNT(*) FROM bookings");
 $conversionRate = $initiatedCount > 0 ? ($kpis['total_bookings'] / $initiatedCount) * 100 : 0;
 
 // 2. Revenue by Module
+// Marketplace bookings carry their own type; booking_items exist only for some.
 $moduleRevenue = dbQuery("
-    SELECT 
-        bi.item_type,
-        COALESCE(SUM(bi.subtotal), 0) AS revenue,
-        COUNT(bi.id) AS sales_count
-    FROM booking_items bi
-    JOIN bookings b ON b.id = bi.booking_id
+    SELECT b.listing_type AS item_type, COALESCE(SUM(b.total_price), 0) AS revenue, COUNT(*) AS sales_count
+    FROM bookings b
     WHERE LOWER(b.payment_status) = 'paid'
-    GROUP BY bi.item_type
+    GROUP BY b.listing_type
 ");
 
 $moduleLabels = [];
 $moduleValues = [];
 $moduleTypesMap = [
+    'event' => 'Events',
+    'accommodation' => 'Stays',
+    'transport' => 'Transport',
+    'tour' => 'Tours',
     'event_ticket' => 'Events',
     'property_room' => 'Stays',
     'transport_seat' => 'Transport',
@@ -46,11 +47,12 @@ foreach ($moduleRevenue as $row) {
     $moduleValues[] = (float)$row['revenue'];
 }
 
-// 3. Booking Channel Distribution
+// 3. Bookings by service, or by channel where the schema records one
+$channelColumn = uthenga_column_exists('bookings', 'booking_channel') ? 'booking_channel' : 'listing_type';
 $channels = dbQuery("
-    SELECT booking_channel, COUNT(*) AS count 
-    FROM bookings 
-    GROUP BY booking_channel
+    SELECT {$channelColumn} AS booking_channel, COUNT(*) AS count
+    FROM bookings
+    GROUP BY {$channelColumn}
 ");
 $channelLabels = [];
 $channelCounts = [];
@@ -79,8 +81,7 @@ $destinations = dbQuery("
     FROM (
         SELECT COALESCE(l.location, 'Unknown') AS city
         FROM bookings b
-        JOIN booking_items bi ON bi.booking_id = b.id
-        LEFT JOIN listings l ON l.id = bi.reference_id
+        LEFT JOIN listings l ON l.id = b.listing_id
         WHERE LOWER(b.payment_status) = 'paid'
     ) t
     GROUP BY city

@@ -11,41 +11,6 @@ $activeNav = 'transport';
 
 $driverId = (int)($_GET['id'] ?? 0);
 
-// Populate mock driver if none exist
-try {
-    $driverCount = dbCount("SELECT COUNT(*) FROM driver_profiles");
-    if ($driverCount === 0) {
-        // Bootstrap a few sample drivers only when the table is empty.
-        $users = dbQuery("SELECT id, full_name, email FROM users LIMIT 3");
-        if (!empty($users)) {
-            $vendor = dbQueryOne("SELECT id FROM vendors ORDER BY id ASC LIMIT 1");
-            $vendorId = $vendor ? (int) $vendor['id'] : null;
-
-            $names = ['Chimwemwe Phiri', 'Limbani Banda', 'Wongani Msiska'];
-            $licenses = ['LL-9831A', 'BT-7721B', 'MZ-1122C'];
-
-            foreach ($users as $idx => $u) {
-                $code = 'DRV-' . rand(100, 999);
-                dbExecute(
-                    "INSERT INTO driver_profiles (user_id, vendor_id, driver_code, license_number, license_class, years_experience, bio, photo_url, rating_average, rating_count, total_trips, is_verified, status)
-                     VALUES (?, ?, ?, ?, 'Class PG', ?, ?, ?, 4.8, 12, 142, 1, 'active')",
-                    [
-                        (int) $u['id'],
-                        $vendorId,
-                        $code,
-                        $licenses[$idx] ?? ('DRV-' . $code),
-                        5 + $idx,
-                        "Professional driver with over " . (5 + $idx) . " years of experience navigating Malawi inter-city roads.",
-                        "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=400&fit=crop&q=60",
-                    ]
-                );
-            }
-        }
-    }
-} catch (Throwable $bootstrapError) {
-    // Keep the page usable even if seed data cannot be inserted.
-}
-
 $driver = null;
 if ($driverId > 0) {
     $driver = dbQueryOne("
@@ -69,7 +34,9 @@ if ($driverId > 0) {
 // Handle review submit
 $successMsg = '';
 $errorMsg = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isLoggedIn()) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isLoggedIn() && !validateCsrf()) {
+    $errorMsg = 'Your session has expired. Please refresh the page and try again.';
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && isLoggedIn()) {
     $ratingVal = (int)($_POST['rating'] ?? 5);
     $commentVal = trim($_POST['comment'] ?? '');
     $targetDriverId = (int)($_POST['driver_id'] ?? 0);
@@ -122,7 +89,7 @@ if ($driver) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .drv-hero {
       background: linear-gradient(135deg, #0d9488 0%, #115e59 100%);
@@ -167,7 +134,7 @@ if ($driver) {
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="drv-hero">
   <div class="container">
@@ -316,7 +283,8 @@ if ($driver) {
         <h3 style="margin-bottom: 1rem;">Rate Driver</h3>
         <?php if (isLoggedIn()): ?>
           <form method="POST" action="driver-profile.php?id=<?= $driver['id'] ?>">
-            <input type="hidden" name="driver_id" value="<?= $driver['id'] ?>">
+            <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
+              <input type="hidden" name="driver_id" value="<?= $driver['id'] ?>">
             
             <div class="form-group">
               <label class="form-label">Select Star Rating</label>

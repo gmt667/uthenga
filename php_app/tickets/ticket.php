@@ -9,18 +9,21 @@ if (!isLoggedIn()) {
 
 $bookingId = trim($_GET['id'] ?? '');
 if ($bookingId === '') {
-    die('Invalid Request.');
+    redirect(BASE_URL . 'bookings.php');
 }
 
 // Fetch booking
 $bk = dbQueryOne("SELECT * FROM bookings WHERE id = ?", [$bookingId]);
 if (!$bk) {
-    die('Ticket not found.');
+    require __DIR__ . '/../404.php';
+    exit;
 }
 
-// Verify owner or admin. Cast IDs so valid users are not blocked by string/int mismatches.
-if ((int) ($_SESSION['user_id'] ?? 0) !== (int) ($bk['customer_id'] ?? 0) && !hasRole(ADMIN_ROLES)) {
-    die('Unauthorized access.');
+// IDs are strings such as "U-1A2B3C4D". An integer cast turns every one of
+// them into 0, which would make each customer the owner of every ticket.
+if ((string) $_SESSION['user_id'] !== (string) $bk['customer_id'] && !hasRole(ADMIN_ROLES)) {
+    require __DIR__ . '/../404.php';
+    exit;
 }
 
 // Fetch listing

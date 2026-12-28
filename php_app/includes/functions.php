@@ -360,8 +360,8 @@ if (!function_exists('uthenga_notify_user')) {
 }
 
 if (!function_exists('uthenga_vendor_record_for_user')) {
-    function uthenga_vendor_record_for_user(int $userId) {
-        if ($userId <= 0) {
+    function uthenga_vendor_record_for_user(string $userId) {
+        if ($userId === '') {
             return null;
         }
 
@@ -373,9 +373,30 @@ if (!function_exists('uthenga_vendor_record_for_user')) {
     }
 }
 
+if (!function_exists('uthenga_vendor_payable_summary')) {
+    /**
+     * What Uthenga owes a vendor, from the payable ledger every confirmed
+     * payment posts to. This is the only source of vendor earnings figures.
+     *
+     * @return array{unpaid:float,paid:float}
+     */
+    function uthenga_vendor_payable_summary(string $vendorUserId): array {
+        if ($vendorUserId === '' || !uthenga_table_exists('uthenga_vendor_payable_ledger')) {
+            return ['unpaid' => 0.0, 'paid' => 0.0];
+        }
+        $row = dbQueryOne(
+            "SELECT COALESCE(SUM(CASE WHEN payout_status = 'PENDING' THEN net_payable ELSE 0 END), 0) AS unpaid,
+                    COALESCE(SUM(CASE WHEN payout_status <> 'PENDING' THEN net_payable ELSE 0 END), 0) AS paid
+             FROM uthenga_vendor_payable_ledger WHERE vendor_id = ?",
+            [$vendorUserId]
+        ) ?: [];
+        return ['unpaid' => (float)($row['unpaid'] ?? 0), 'paid' => (float)($row['paid'] ?? 0)];
+    }
+}
+
 if (!function_exists('uthenga_finance_ensure_vendor_wallet')) {
-    function uthenga_finance_ensure_vendor_wallet(int $vendorId, string $currency = 'MWK') {
-        if ($vendorId <= 0 || !uthenga_table_exists('vendor_wallets')) {
+    function uthenga_finance_ensure_vendor_wallet(string $vendorId, string $currency = 'MWK') {
+        if ($vendorId === '' || !uthenga_table_exists('vendor_wallets')) {
             return null;
         }
 
@@ -400,9 +421,9 @@ if (!function_exists('uthenga_finance_record_commission')) {
             return false;
         }
 
-        $bookingId = (int)($data['booking_id'] ?? 0);
-        $vendorId = (int)($data['vendor_id'] ?? 0);
-        if ($bookingId <= 0 || $vendorId <= 0) {
+        $bookingId = (string)($data['booking_id'] ?? '');
+        $vendorId = (string)($data['vendor_id'] ?? '');
+        if ($bookingId === '' || $vendorId === '') {
             return false;
         }
 
@@ -453,8 +474,8 @@ if (!function_exists('uthenga_finance_record_commission')) {
 }
 
 if (!function_exists('uthenga_finance_credit_vendor_wallet')) {
-    function uthenga_finance_credit_vendor_wallet(int $vendorId, float $amount, string $currency = 'MWK', string $bucket = 'pending'): bool {
-        if ($vendorId <= 0 || $amount <= 0 || !uthenga_table_exists('vendor_wallets')) {
+    function uthenga_finance_credit_vendor_wallet(string $vendorId, float $amount, string $currency = 'MWK', string $bucket = 'pending'): bool {
+        if ($vendorId === '' || $amount <= 0 || !uthenga_table_exists('vendor_wallets')) {
             return false;
         }
 
@@ -477,8 +498,8 @@ if (!function_exists('uthenga_finance_credit_vendor_wallet')) {
 }
 
 if (!function_exists('uthenga_finance_reverse_vendor_wallet')) {
-    function uthenga_finance_reverse_vendor_wallet(int $vendorId, float $amount, string $currency = 'MWK', string $bucket = 'pending'): bool {
-        if ($vendorId <= 0 || $amount <= 0 || !uthenga_table_exists('vendor_wallets')) {
+    function uthenga_finance_reverse_vendor_wallet(string $vendorId, float $amount, string $currency = 'MWK', string $bucket = 'pending'): bool {
+        if ($vendorId === '' || $amount <= 0 || !uthenga_table_exists('vendor_wallets')) {
             return false;
         }
 
@@ -501,8 +522,8 @@ if (!function_exists('uthenga_finance_reverse_vendor_wallet')) {
 
 if (!function_exists('uthenga_finance_record_sale')) {
     function uthenga_finance_record_sale(array $context): array {
-        $bookingId = (int)($context['booking_id'] ?? 0);
-        $vendorId = (int)($context['vendor_id'] ?? 0);
+        $bookingId = (string)($context['booking_id'] ?? '');
+        $vendorId = (string)($context['vendor_id'] ?? '');
         $listingType = uthenga_finance_normalize_listing_type((string)($context['listing_type'] ?? 'event'));
         $currency = trim((string)($context['currency'] ?? 'MWK')) ?: 'MWK';
         $grossAmount = max(0.0, (float)($context['gross_amount'] ?? 0));
@@ -521,7 +542,7 @@ if (!function_exists('uthenga_finance_record_sale')) {
             $walletBucket = $isCompleted ? 'available' : 'pending';
         }
 
-        if ($bookingId <= 0 || $vendorId <= 0) {
+        if ($bookingId === '' || $vendorId === '') {
             return [
                 'success' => false,
                 'message' => 'Missing booking or vendor reference.',
@@ -603,8 +624,8 @@ if (!function_exists('uthenga_finance_record_sale')) {
 
 if (!function_exists('uthenga_finance_context_from_booking')) {
     function uthenga_finance_context_from_booking(array $transaction): array {
-        $bookingId = (int)($transaction['booking_id'] ?? 0);
-        if ($bookingId <= 0) {
+        $bookingId = (string)($transaction['booking_id'] ?? '');
+        if ($bookingId === '') {
             return [];
         }
 
@@ -630,7 +651,7 @@ if (!function_exists('uthenga_finance_context_from_booking')) {
             $listingType = 'event';
         }
 
-        $vendorId = (int)($item['vendor_id'] ?? 0);
+        $vendorId = (string)($item['vendor_id'] ?? '');
         $details = json_decode((string)($booking['details'] ?? '{}'), true);
         $details = is_array($details) ? $details : [];
 
@@ -654,8 +675,8 @@ if (!function_exists('uthenga_finance_context_from_booking')) {
 
 if (!function_exists('uthenga_finance_reverse_sale')) {
     function uthenga_finance_reverse_sale(array $booking, array $commission = null): bool {
-        $bookingId = (int)($booking['id'] ?? 0);
-        if ($bookingId <= 0 || !uthenga_table_exists('commissions')) {
+        $bookingId = (string)($booking['id'] ?? '');
+        if ($bookingId === '' || !uthenga_table_exists('commissions')) {
             return false;
         }
 
@@ -664,9 +685,9 @@ if (!function_exists('uthenga_finance_reverse_sale')) {
             return false;
         }
 
-        $vendorId = (int)($commissionRow['vendor_id'] ?? 0);
+        $vendorId = (string)($commissionRow['vendor_id'] ?? '');
         $amount = (float)($commissionRow['net_vendor_amount'] ?? 0);
-        if ($vendorId > 0 && $amount > 0) {
+        if ($vendorId !== '' && $amount > 0) {
             $bucket = strtolower((string)($commissionRow['settlement_status'] ?? 'pending')) === 'settled' ? 'available' : 'pending';
             uthenga_finance_reverse_vendor_wallet($vendorId, $amount, (string)($booking['currency'] ?? 'MWK'), $bucket);
         }
@@ -711,13 +732,13 @@ if (!function_exists('uthenga_finance_request_withdrawal')) {
             ];
         }
 
-        $vendorId = (int)($data['vendor_id'] ?? 0);
+        $vendorId = (string)($data['vendor_id'] ?? '');
         $amount = round((float)($data['amount'] ?? 0), 2);
         $currency = trim((string)($data['currency'] ?? 'MWK')) ?: 'MWK';
         $requestMethod = trim((string)($data['request_method'] ?? ''));
         $destination = trim((string)($data['destination'] ?? ''));
 
-        if ($vendorId <= 0) {
+        if ($vendorId === '') {
             return ['success' => false, 'message' => 'Missing vendor reference.'];
         }
         if ($amount <= 0) {
@@ -804,10 +825,10 @@ if (!function_exists('uthenga_finance_request_withdrawal')) {
 }
 
 if (!function_exists('uthenga_finance_review_withdrawal_request')) {
-    function uthenga_finance_review_withdrawal_request(int $requestId, int $reviewerId, string $decision = 'approve', array $meta = []): array {
+    function uthenga_finance_review_withdrawal_request(int $requestId, string $reviewerId, string $decision = 'approve', array $meta = []): array {
         error_log('[Financial controls] Blocked legacy withdrawal review.');
         return ['success' => false, 'message' => 'Withdrawal approval and payout execution require the financial-control workflow.'];
-        if ($requestId <= 0 || $reviewerId <= 0) {
+        if ($requestId <= 0 || $reviewerId === '') {
             return ['success' => false, 'message' => 'Missing review context.'];
         }
 
@@ -834,7 +855,7 @@ if (!function_exists('uthenga_finance_review_withdrawal_request')) {
 
         $amount = round((float)($request['amount'] ?? 0), 2);
         $walletId = (int)($request['wallet_id'] ?? 0);
-        $vendorId = (int)($request['vendor_id'] ?? 0);
+        $vendorId = (string)($request['vendor_id'] ?? '');
         $currency = trim((string)($request['currency'] ?? 'MWK')) ?: 'MWK';
         $requestMethod = trim((string)($request['request_method'] ?? ''));
         $destination = trim((string)($request['destination'] ?? ''));
@@ -1088,5 +1109,33 @@ if (!function_exists('uthenga_transaction_status_summary')) {
         }
 
         return $summary;
+    }
+}
+
+if (!function_exists('uthenga_create_refund_ticket')) {
+    /** Opens (once per booking) the support ticket that starts a refund review. */
+    function uthenga_create_refund_ticket(array $booking, string $reason): array {
+        $bookingId = (string) $booking['id'];
+        $existing = dbQueryOne(
+            "SELECT id FROM support_tickets WHERE customer_id = ? AND subject LIKE ? AND LOWER(status) NOT IN ('resolved', 'closed')",
+            [(string) $booking['customer_id'], 'REFUND-' . $bookingId . ' %']
+        );
+        if ($existing) {
+            return ['created' => false, 'ticket_id' => (string) $existing['id']];
+        }
+        $ticketId = generateId('TKT');
+        dbExecute(
+            "INSERT INTO support_tickets (id, customer_id, customer_name, customer_email, subject, category, status, priority, message)
+             VALUES (?, ?, ?, ?, ?, 'billing', 'open', 'high', ?)",
+            [
+                $ticketId,
+                (string) $booking['customer_id'],
+                (string) $booking['customer_name'],
+                (string) $booking['customer_email'],
+                'REFUND-' . $bookingId . ' - Refund Request',
+                "Booking: {$bookingId} ({$booking['listing_title']})\nAmount paid: " . formatMWK((float) $booking['total_price']) . "\n\nReason:\n{$reason}",
+            ]
+        );
+        return ['created' => true, 'ticket_id' => $ticketId];
     }
 }

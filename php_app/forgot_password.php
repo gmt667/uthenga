@@ -77,7 +77,7 @@ $themePreference = uthenga_theme_preference();
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= rawurlencode(APP_VERSION) ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     @media (max-width: 320px) {
       .auth-card {
@@ -146,7 +146,7 @@ $themePreference = uthenga_theme_preference();
     <?php endif; ?>
 
     <form method="POST" action="" style="margin-top:1.5rem;" data-auth-type="forgot_password">
-      <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+      <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= uthenga_asset_version('assets/js/auth-inline-validation.js') ?>"></script>
       <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
 
       <div class="form-group">

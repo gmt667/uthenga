@@ -29,8 +29,8 @@ $firstName = explode(' ', $userName)[0];
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/tours-control-center.css?v=<?= rawurlencode(APP_VERSION) ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/tours-control-center.css?v=<?= uthenga_asset_version('assets/css/tours-control-center.css') ?>">
   <script>!function(){var t=document.documentElement,s=null;try{s=localStorage.getItem('uthenga-theme')}catch(e){}if(!s){var c=document.cookie.split('; ').find(function(r){return r.startsWith('uthenga-theme=')});if(c)s=decodeURIComponent(c.split('=').slice(1).join('='))}if(s==='dark'||s==='light')t.dataset.theme=s}();</script>
 </head>
 <body class="tcc-page">
@@ -1693,6 +1693,6 @@ $firstName = explode(' ', $userName)[0];
 
 })();
 </script>
-<script src="<?= BASE_URL ?>assets/js/main.js"></script>
+<script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
 </body>
 </html>

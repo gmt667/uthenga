@@ -10,7 +10,7 @@ requireCustomer();
 $pageTitle = 'My Saved Wishlist';
 $activeNav = 'wishlist';
 
-$userId = (int) ($_SESSION['user_id'] ?? 0);
+$userId = (string) $_SESSION['user_id'];
 $user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$userId]);
 $listings = marketplace_fetch_favorites($userId);
 
@@ -25,13 +25,13 @@ $listings = marketplace_fetch_favorites($userId);
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .wishlist-grid { margin-top: 1.5rem; }
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="container" style="padding-top:2.5rem;padding-bottom:4rem;">
   <div class="page-header">

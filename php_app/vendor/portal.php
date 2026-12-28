@@ -45,9 +45,8 @@ $bookingRows = $hasBookingItems ? dbQuery("
 ", [$vendorId]) : [];
 
 $vendorRecord = uthenga_table_exists('vendors') ? (dbQueryOne('SELECT * FROM vendors WHERE user_id = ? LIMIT 1', [$vendorId]) ?: []) : [];
-$vendorWallet = !empty($vendorRecord['id']) && uthenga_table_exists('vendor_wallets')
-    ? (dbQueryOne('SELECT * FROM vendor_wallets WHERE vendor_id = ? LIMIT 1', [(int)$vendorRecord['id']]) ?: ['balance' => 437500, 'pending_balance' => 93000])
-    : ['balance' => 437500, 'pending_balance' => 93000];
+$vendorPayable = uthenga_vendor_payable_summary((string) $vendorId);
+$vendorWallet = ['balance' => $vendorPayable['unpaid'], 'pending_balance' => 0.0];
 
 function vendorItemTypeLabel(string $type): string {
     return match (strtolower(trim($type))) {
@@ -86,7 +85,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST' && isset($_POST['update_ven
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Vendor Command Center — Uthenga</title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/vendor-command-center.css?v=<?= time() ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/vendor-command-center.css?v=<?= uthenga_asset_version('assets/css/vendor-command-center.css') ?>">
 </head>
 <body class="vcc-body">
 

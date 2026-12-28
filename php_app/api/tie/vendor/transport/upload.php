@@ -12,29 +12,31 @@ try {
         throw UthengaTieErrors::validation(['method' => 'POST method required.']);
     }
 
+    UthengaTieApi::requireCsrf();
+
     if (!isset($_FILES['file']) || !is_array($_FILES['file'])) {
         throw UthengaTieErrors::validation(['file' => 'Choose a file to upload.']);
     }
 
     $file = $_FILES['file'];
     $tmpFile = (string) ($file['tmp_name'] ?? '');
-    if (empty($tmpFile) || !file_exists($tmpFile)) {
+    if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || !is_uploaded_file($tmpFile)) {
         throw UthengaTieErrors::validation(['file' => 'Upload failed. Please choose a valid file.']);
     }
 
     $type = strtolower((string) ($_POST['type'] ?? 'image'));
     $uploadDir = __DIR__ . '/../../../../uploads/bus_ops';
     if (!is_dir($uploadDir)) {
-        @mkdir($uploadDir, 0777, true);
+        @mkdir($uploadDir, 0755, true);
     }
 
     $origName = basename((string) ($file['name'] ?? 'file'));
     $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
 
     if ($type === 'image') {
-        $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'svg'];
+        $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
         if (!in_array($ext, $allowedExts, true)) {
-            throw UthengaTieErrors::validation(['file' => 'Only JPG, PNG, WEBP and SVG images are supported.']);
+            throw UthengaTieErrors::validation(['file' => 'Only JPG, PNG and WEBP images are supported.']);
         }
     } else {
         $allowedExts = ['pdf', 'jpg', 'jpeg', 'png', 'webp', 'doc', 'docx'];
@@ -43,10 +45,24 @@ try {
         }
     }
 
-    $filename = uniqid('bus_ops_' . $type . '_', true) . '.' . $ext;
+    if ((int) filesize($tmpFile) > 10 * 1024 * 1024) {
+        throw UthengaTieErrors::validation(['file' => 'Files must be 10 MB or smaller.']);
+    }
+    // The extension is only what the sender claims; check the content itself.
+    $mime = (string) (new finfo(FILEINFO_MIME_TYPE))->file($tmpFile);
+    $expected = [
+        'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'png' => ['image/png'], 'webp' => ['image/webp'], 'pdf' => ['application/pdf'],
+        'doc' => ['application/msword', 'application/x-ole-storage', 'application/CDFV2'],
+        'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+    ];
+    if (!in_array($mime, $expected[$ext] ?? [], true)) {
+        throw UthengaTieErrors::validation(['file' => 'This file does not match its type. Please export it again and retry.']);
+    }
+
+    $filename = 'bus_ops_' . ($type === 'image' ? 'image' : 'document') . '_' . bin2hex(random_bytes(12)) . '.' . $ext;
     $targetPath = $uploadDir . '/' . $filename;
 
-    $moved = @move_uploaded_file($tmpFile, $targetPath) || @copy($tmpFile, $targetPath);
+    $moved = @move_uploaded_file($tmpFile, $targetPath);
     if (!$moved) {
         throw UthengaTieErrors::validation(['file' => 'Could not save file to disk. Please try again.']);
     }

@@ -9,7 +9,8 @@ require_once __DIR__ . '/../../db.php';
 
 header('Content-Type: application/json; charset=utf-8');
 
-$userId      = trim($_REQUEST['user_id']      ?? '');
+// Booking history is private: personalise only for the signed-in customer.
+$userId      = (string) ($_SESSION['user_id'] ?? '');
 $listingType = trim($_REQUEST['listing_type'] ?? 'all');
 $location    = trim($_REQUEST['location']     ?? '');
 $budget      = (float)($_REQUEST['budget']    ?? 0);
@@ -38,7 +39,7 @@ if ($userId !== '') {
 
 $whereStr = implode(' AND ', $where);
 $listings = dbQuery("
-    SELECT l.id, l.listing_type, l.title, l.description, l.location, l.image, l.rating, l.price, l.meta
+    SELECT l.id, l.listing_type, l.title, l.description, l.location, l.image, l.rating, l.meta
     FROM listings l
     WHERE $whereStr
     ORDER BY l.rating DESC, l.created_at DESC
@@ -58,7 +59,7 @@ foreach ($listings as $listing) {
     // Budget filter — parse price from meta
     if ($budget > 0) {
         $m = json_decode($listing['meta'] ?? '{}', true) ?? [];
-        $price = (float)($m['standardTicketPrice'] ?? $m['pricePerNight'] ?? $m['pricePerPerson'] ?? $m['pricePerSeat'] ?? $listing['price'] ?? 0);
+        $price = (float)($m['standardTicketPrice'] ?? $m['pricePerNight'] ?? $m['pricePerPerson'] ?? $m['pricePerSeat'] ?? 0);
         if ($price > $budget) {
             continue; // over budget — skip
         }

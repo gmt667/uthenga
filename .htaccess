@@ -3,9 +3,17 @@ Options -Indexes
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Block direct access to sensitive files in the repository checkout
-    RewriteRule ^php_app/(?:config|db)\.php$ - [F,L]
-    RewriteRule ^php_app/(?:includes|database|install)/ - [F,L]
+    # The web root is the Git checkout itself, so everything that is not meant
+    # for a browser has to be refused here. Dotfiles hold credentials (.env)
+    # and the full source history (.git); .well-known must stay reachable for
+    # cPanel AutoSSL certificate renewal.
+    RewriteRule ^\.well-known/ - [L]
+    RewriteRule (?:^|/)\. - [F,L]
+    RewriteRule ^(?:ai_service|docs|scripts|frontend/src|frontend/node_modules)(?:/|$) - [F,L]
+    RewriteRule \.(?:md|sql|sh|bat|ps1|ini|ipynb|log|bak|example|php_check|lock|toml|ya?ml)$ - [F,L,NC]
+    RewriteRule ^(?:php_app/)?(?:config|config\.local|db|init_db|run_migrations)\.php$ - [F,L]
+    RewriteRule ^(?:php_app/)?(?:includes|database|install|tests|tools|docs|generated|cache|storage)(?:/|$) - [F,L]
+    RewriteRule (?:^|/)_[^/]+\.php$ - [F,L]
 
     # Compatibility shim: the compiled frontend/ SPA bundle (Quick Taxi /
     # Trip Planner) was built against a dev environment served under a
@@ -46,6 +54,9 @@ RewriteRule ^(.+)$ php_app/$1 [L,QSA]
 
 <IfModule mod_headers.c>
     <FilesMatch "\.(css|js|png|jpe?g|gif|svg|webp|avif|ico|woff2?)$">
-        Header set Cache-Control "public, max-age=31536000, immutable"
+        # Only versioned URLs (?v=...) and hashed bundle files never change.
+        # Everything else must be revalidated or updates never reach visitors.
+        Header set Cache-Control "public, max-age=3600"
+        Header set Cache-Control "public, max-age=31536000, immutable" "expr=%{QUERY_STRING} =~ /(^|&)v=/ || %{REQUEST_URI} =~ m#/frontend/assets/#"
     </FilesMatch>
 </IfModule>

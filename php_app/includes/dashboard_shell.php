@@ -161,8 +161,8 @@ if (!function_exists('renderDashboardChromeStart')) {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/admin.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/admin.css?v=<?= uthenga_asset_version('assets/css/admin.css') ?>">
   <?php foreach ($pageStyles as $style): ?>
     <link rel="stylesheet" href="<?= BASE_URL . ltrim((string) $style, '/') ?>">
   <?php endforeach; ?>
@@ -257,7 +257,7 @@ if (!function_exists('renderDashboardChromeEnd')) {
       <div>Version <?= e(APP_VERSION) ?> | <a href="<?= BASE_URL ?>support.php">Support</a></div>
     </footer>
   </div>
-  <script src="<?= BASE_URL ?>assets/js/main.js"></script>
+  <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
 </body>
 </html>
         <?php

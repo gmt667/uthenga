@@ -47,7 +47,7 @@ $pageTitle = 'Referral Program';
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Referral Program | <?= APP_NAME ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .ref-wrap { max-width: 800px; margin: 3rem auto; }
     .ref-box { background: linear-gradient(135deg, #1e293b, #0f172a); border: 1px solid rgba(56,189,248,.2); border-radius: var(--radius-lg); padding: 2.5rem; text-align: center; }
@@ -55,7 +55,7 @@ $pageTitle = 'Referral Program';
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <main class="container ref-wrap">
   <div style="margin-bottom: 2rem; text-align:center;">

@@ -40,7 +40,7 @@ if (empty($allLocations)) {
     ];
 }
 
-if (empty($listings) && $search === '' && $location === '' && $rating === '') {
+if (uthenga_demo_content_enabled() && empty($listings) && $search === '' && $location === '' && $rating === '') {
     $listings = array_map('marketplace_normalize_item', [
         [
             'id' => 'tour-mock-1',
@@ -100,7 +100,7 @@ function getPrice(array $listing): string {
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .directory-hero {
       background: linear-gradient(135deg, #78350f 0%, #451a03 100%);
@@ -127,7 +127,7 @@ function getPrice(array $listing): string {
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="directory-hero">
   <div class="container">

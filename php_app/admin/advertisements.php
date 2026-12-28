@@ -9,7 +9,7 @@ require_once __DIR__ . '/includes/admin_header.php';
 
 $hasAdvertisements = uthenga_table_exists('advertisements');
 $ads = $hasAdvertisements ? dbQuery("SELECT * FROM advertisements ORDER BY created_at DESC LIMIT 20") : [];
-$activeAds = $hasAdvertisements ? dbCount("SELECT COUNT(*) FROM advertisements WHERE is_active = 1") : 0;
+$activeAds = $hasAdvertisements ? dbCount("SELECT COUNT(*) FROM advertisements WHERE status = 'active' AND CURDATE() BETWEEN start_date AND end_date") : 0;
 ?>
 
 <div class="page-header">
@@ -41,7 +41,7 @@ $activeAds = $hasAdvertisements ? dbCount("SELECT COUNT(*) FROM advertisements W
               <td class="text-xs text-muted"><?= e($ad['start_date'] ?? '') ?> to <?= e($ad['end_date'] ?? '') ?></td>
               <td><?= number_format((int)($ad['clicks'] ?? 0)) ?></td>
               <td><?= number_format((int)($ad['impressions'] ?? 0)) ?></td>
-              <td><span class="badge <?= !empty($ad['is_active']) ? 'badge-approved' : 'badge-cancelled' ?>"><?= !empty($ad['is_active']) ? 'Active' : 'Inactive' ?></span></td>
+              <td><?php $adLive = ($ad['status'] ?? '') === 'active' && $ad['start_date'] <= date('Y-m-d') && $ad['end_date'] >= date('Y-m-d'); ?><span class="badge <?= $adLive ? 'badge-approved' : 'badge-cancelled' ?>"><?= $adLive ? 'Active' : 'Inactive' ?></span></td>
             </tr>
           <?php endforeach; ?>
         <?php endif; ?>

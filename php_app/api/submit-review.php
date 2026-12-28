@@ -13,7 +13,13 @@ if (!isLoggedIn()) {
     exit;
 }
 
-$userId = (int) $_SESSION['user_id'];
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !uthenga_request_csrf_ok()) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'Your session has expired. Please refresh the page.']);
+    exit;
+}
+
+$userId = (string) $_SESSION['user_id'];
 $userName = trim($_SESSION['user_name'] ?? '');
 $referenceId = trim($_POST['reference_id'] ?? '');
 $type = trim($_POST['type'] ?? 'property');
@@ -29,6 +35,22 @@ if ($referenceId === '' || $comment === '') {
 
 if ($rating < 1 || $rating > 5) {
     echo json_encode(['success' => false, 'message' => 'Rating must be between 1 and 5 stars.']);
+    exit;
+}
+
+// Reviews come from people who actually booked, one per customer and listing.
+$hasStayed = dbCount(
+    "SELECT COUNT(*) FROM bookings WHERE customer_id = ? AND listing_id = ? AND LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled'",
+    [$userId, $referenceId]
+) > 0;
+if (!$hasStayed) {
+    http_response_code(403);
+    echo json_encode(['success' => false, 'message' => 'You can review this listing after you have a paid booking for it.']);
+    exit;
+}
+$reviewId = 'RV-' . strtoupper(substr(hash('sha256', $userId . '|' . $referenceId), 0, 16));
+if (mb_strlen($comment) > 2000) {
+    echo json_encode(['success' => false, 'message' => 'Please keep your review under 2,000 characters.']);
     exit;
 }
 
@@ -52,11 +74,11 @@ try {
     }
 
     if ($useLegacyReviews) {
-        $legacyTitle = $title !== '' ? $title : 'Review';
         dbExecute(
-            "INSERT INTO reviews (listing_id, user_name, rating, comment, review_date)
-             VALUES (?, ?, ?, ?, NOW())",
-            [$referenceId, $userName !== '' ? $userName : 'Guest', $rating, $comment]
+            "INSERT INTO reviews (id, listing_id, user_name, rating, comment, review_date)
+             VALUES (?, ?, ?, ?, ?, CURDATE())
+             ON DUPLICATE KEY UPDATE rating = VALUES(rating), comment = VALUES(comment), review_date = CURDATE()",
+            [$reviewId, $referenceId, $userName !== '' ? $userName : 'Guest', $rating, $comment]
         );
     }
 

@@ -187,7 +187,7 @@ final class UthengaEventsService
         $stmt->execute([$vendorId]);
         $rows = $stmt->fetchAll();
 
-        if (count($rows) === 0) {
+        if (count($rows) === 0 && uthenga_demo_content_enabled()) {
             $this->seedDemoPortfolio($vendorId);
             $stmt->execute([$vendorId]);
             $rows = $stmt->fetchAll();

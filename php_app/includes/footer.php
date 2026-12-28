@@ -26,7 +26,7 @@
   </div>
 </footer>
 
-<script src="<?= BASE_URL ?>assets/js/main.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
 
 <!-- Floating WhatsApp Button -->
 <?php if (!defined('SKIP_AI_WIDGET')): ?>
@@ -106,10 +106,12 @@
 </a>
 <div class="wa-fab-label">WhatsApp us</div>
 <?php endif; ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>assets/css/uthenga-payment.css?v=<?= rawurlencode(APP_VERSION) ?>">
+<link rel="stylesheet" href="<?= BASE_URL ?>assets/css/uthenga-payment.css?v=<?= uthenga_asset_version('assets/css/uthenga-payment.css') ?>">
 <?php require_once __DIR__ . '/payment_modal.php'; ?>
 
+<?php if (empty($documentStarted)): ?>
 </body>
 </html>
+<?php endif; ?>
 
 

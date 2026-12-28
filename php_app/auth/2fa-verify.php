@@ -122,7 +122,7 @@ function completeLogin(string $userId): void {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Two-Factor Authentication | <?= APP_NAME ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .auth-card {
       max-width: 420px;

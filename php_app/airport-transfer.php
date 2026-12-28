@@ -33,8 +33,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
         
         if ($destination === '' || $pickupDate === '' || $pickupTime === '') {
             $errorMsg = 'Please fill in all required fields.';
+        } elseif (strtotime($pickupDate . ' ' . $pickupTime) === false || strtotime($pickupDate . ' ' . $pickupTime) < time()) {
+            $errorMsg = 'Pickup must be a valid date and time in the future.';
         } else {
-            // Calculate mock fare based on vehicle type and type of transfer
+            // Published flat rates by vehicle; a round trip is discounted by 10%.
             $baseFare = 35000; // 35k MK default
             if ($vehicleType === 'minivan') $baseFare = 55000;
             if ($vehicleType === 'suv') $baseFare = 75000;
@@ -108,7 +110,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
                 if ($dbConnection instanceof PDO && $dbConnection->inTransaction()) {
                     $dbConnection->rollBack();
                 }
-                $errorMsg = 'Booking failed. Error: ' . $e->getMessage();
+                error_log('[Airport transfer] ' . $e->getMessage());
+                $errorMsg = 'We could not save your booking. Please try again.';
             }
         }
     }
@@ -121,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .transfer-hero {
       background: linear-gradient(135deg, #1e40af 0%, #1e3a8a 100%);
@@ -133,7 +136,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="transfer-hero">
   <div class="container">

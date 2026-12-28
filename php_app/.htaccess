@@ -1,16 +1,29 @@
 Options -Indexes
+ErrorDocument 403 "Forbidden"
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
 
-    # Block direct access to sensitive files in the repository checkout
-    RewriteRule ^php_app/(?:config|db)\.php$ - [F,L]
-    RewriteRule ^php_app/(?:includes|database|install)/ - [F,L]
+    # Applies whether php_app/ is the DocumentRoot or is reached through the
+    # repository-root .htaccess. Keep this list in step with that file.
+    RewriteRule ^\.well-known/ - [L]
+    RewriteRule (?:^|/)\. - [F,L]
+    RewriteRule \.(?:md|sql|sh|bat|ps1|ini|ipynb|log|bak|example|php_check|lock|toml|ya?ml)$ - [F,L,NC]
+    RewriteRule ^(?:config|config\.local|db|init_db|run_migrations)\.php$ - [F,L]
+    RewriteRule ^(?:includes|database|install|tests|tools|docs|generated|cache|storage)(?:/|$) - [F,L]
+    RewriteRule (?:^|/)_[^/]+\.php$ - [F,L]
+    # Uploaded files are data: never execute them.
+    RewriteRule ^uploads/.*\.(?:php\d?|phtml|phar|cgi|pl|py)$ - [F,L,NC]
 
     RewriteCond %{REQUEST_FILENAME} -f [OR]
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
 
-    RewriteRule ^$ php_app/index.php [L,QSA]
-    RewriteRule ^(.+)$ php_app/$1 [L,QSA]
+    RewriteRule ^ 404.php [L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>

@@ -78,14 +78,14 @@ $pageTitle = 'Gift Vouchers';
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Gift Vouchers | <?= APP_NAME ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .voucher-container { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin: 3rem auto; max-width: 960px; }
     @media(max-width: 768px) { .voucher-container { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <main class="container">
   <div style="text-align: center; margin-top: 2rem;">

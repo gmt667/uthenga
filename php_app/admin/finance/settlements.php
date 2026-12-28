@@ -27,7 +27,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['settlement_action']))
             'charges' => (float) ($_POST['charges'] ?? 0),
         ];
 
-        $result = uthenga_finance_review_withdrawal_request($requestId, (int) ($_SESSION['user_id'] ?? 0), $decision, $meta);
+        $result = uthenga_finance_review_withdrawal_request($requestId, (string) $_SESSION['user_id'], $decision, $meta);
 
         if (!empty($result['success'])) {
             $summaryAction = $decision === 'reject' ? 'rejected' : 'processed';

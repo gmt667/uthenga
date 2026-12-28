@@ -34,7 +34,7 @@ $tieFeatures = UthengaTieFeatureFlags::all();
 </section>
 <script>window.UthengaTieUiConfig = <?= json_encode(['baseUrl' => BASE_URL, 'csrfToken' => $_SESSION['csrf_token'] ?? '', 'authenticated' => isLoggedIn(), 'features' => $tieFeatures], JSON_UNESCAPED_SLASHES) ?>;</script>
 <?php if ($tieFeatures['query'] ?? false): ?>
-<script src="<?= BASE_URL ?>assets/js/tie-client.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/tie-client.js?v=<?= uthenga_asset_version('assets/js/tie-client.js') ?>"></script>
 <script>
 (function () {
   'use strict';
