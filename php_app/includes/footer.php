@@ -16,7 +16,7 @@
         <li><a href="<?= BASE_URL ?>about.php">About us</a></li><li><a href="<?= BASE_URL ?>vendor/register.php">List your business</a></li><li><a href="<?= BASE_URL ?>destination-guide.php">District guides</a></li><li><a href="<?= BASE_URL ?>blog.php">Travel stories</a></li><li><a href="<?= BASE_URL ?>terms.php">Terms</a></li><li><a href="<?= BASE_URL ?>privacy.php">Privacy</a></li>
       </ul></nav>
       <div><h2>Help</h2><ul>
-        <li><a href="<?= BASE_URL ?>support.php">Help centre</a></li><li><a href="<?= BASE_URL ?>faq.php">Common questions</a></li><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li><li><a href="tel:<?= e(preg_replace('/[^+0-9]/', '', str_replace('(0)', '', SUPPORT_CONTACT['phone']))) ?>"><?= e(SUPPORT_CONTACT['phone']) ?></a></li>
+        <li><a href="<?= BASE_URL ?>support.php">Help centre</a></li><li><a href="<?= BASE_URL ?>faq.php">Common questions</a></li><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li><li><a href="tel:<?= e(preg_replace('/[^+0-9]/', '', str_replace('(0)', '', SUPPORT_CONTACT['phone']))) ?>"><?= e(SUPPORT_CONTACT['phone']) ?></a></li><?php if (SUPPORT_CONTACT['phone_alt'] !== ''): ?><li><a href="tel:<?= e(preg_replace('/[^+0-9]/', '', str_replace('(0)', '', SUPPORT_CONTACT['phone_alt']))) ?>"><?= e(SUPPORT_CONTACT['phone_alt']) ?></a></li><?php endif; ?>
       </ul></div>
     </div>
     <div class="ut-foot__end"><span>&copy; <?= date('Y') ?> <?= APP_NAME ?></span><span>Developed by <a href="https://giantplus-mw.com/" target="_blank" rel="noopener">GiantPlus</a> in Malawi</span></div>

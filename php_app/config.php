@@ -251,11 +251,13 @@ define('SUPPORT_EMAIL',     uthenga_env('UTHENGA_SUPPORT_EMAIL', 'info@uthenga.c
 define('MAIL_FROM_EMAIL',   uthenga_env('UTHENGA_MAIL_FROM_EMAIL', SUPPORT_EMAIL));
 define('MAIL_FROM_NAME',    uthenga_env('UTHENGA_MAIL_FROM_NAME', APP_NAME));
 define('SUPPORT_PHONE',     uthenga_env('UTHENGA_SUPPORT_PHONE', '+265 885 362 150'));
-define('SUPPORT_PHONE_ALT', uthenga_env('UTHENGA_SUPPORT_PHONE_ALT', ''));
+define('SUPPORT_PHONE_ALT', uthenga_env('UTHENGA_SUPPORT_PHONE_ALT', '+265 992 476 653'));
 define('PASSWORD_RESET_TTL_MINUTES', max(15, (int) uthenga_env('UTHENGA_PASSWORD_RESET_TTL_MINUTES', 60)));
 define('FACEBOOK_PAGE_URL', uthenga_env('UTHENGA_FACEBOOK_URL', 'https://www.facebook.com/profile.php?id=61592102205321'));
 define('SUPPORT_CONTACT', [
     'email' => SUPPORT_EMAIL,
+    'email_alt' => uthenga_env('UTHENGA_SUPPORT_EMAIL_ALT', 'asher@uthenga.co'),
+    'places' => ['Uthenga Building, Area 3, Lilongwe', 'Likuni, Lilongwe'],
     'phone' => SUPPORT_PHONE,
     'phone_alt' => SUPPORT_PHONE_ALT,
 ]);
