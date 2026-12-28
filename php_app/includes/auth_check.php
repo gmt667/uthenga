@@ -196,7 +196,11 @@ function adminNormalizePermissionList(array $stored): array {
 function adminHasPermission(string $permission): bool {
     $permission = strtolower(trim($permission));
     if (!isset(adminPermissionRegistry()[$permission])) return false;
-    return in_array($permission, adminPermissionsForCurrentAdmin(), true);
+    // A page asks this dozens of times: read the account once for each request.
+    static $rights = [];
+    $who = (string) ($_SESSION['user_id'] ?? '') . '|' . (string) ($_SESSION['user_role'] ?? '');
+    $rights[$who] ??= adminPermissionsForCurrentAdmin();
+    return in_array($permission, $rights[$who], true);
 }
 
 function adminLogAuthorizationDenied(string $permission): void {
