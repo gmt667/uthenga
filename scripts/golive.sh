@@ -8,6 +8,11 @@ umask 077
 SITE="$HOME/public_html"; REL="$HOME/release"; BK="$HOME/backups"; COPY=uthenga_rehearsal; DOMAIN=uthenga.co
 PHP="${PHP:-/opt/cpanel/ea-php83/root/usr/bin/php}"; REF="${REF:-origin/claude/shop-vendors-payments}"
 CNF="$HOME/.golive.cnf"; trap 'rm -f "$CNF"' EXIT
+# The web server reads the site as another user, so site files must be readable; settings stay private.
+open_site() {
+  find "$SITE" -path "$SITE/.git" -prune -o -type d -exec chmod 755 {} + ; find "$SITE" -path "$SITE/.git" -prune -o -type f -exec chmod 644 {} +
+  chmod 750 "$SITE"; chmod 600 "$SITE/php_app/.env" "$SITE/php_app/config.local.php" "$SITE/php_app/storage/data.key" 2>/dev/null
+}
 stop() { echo "STOPPED: $*"; exit 1; }
 
 settings() { # $1 = php_app folder
@@ -63,13 +68,13 @@ live)
   uapi LangPHP php_set_vhost_versions version=ea-php83 vhost="$DOMAIN" | grep -q 'status: 1' && echo "PHP is now 8.3" || echo "PHP version was not changed"
   (cd "$SITE/php_app" && "$PHP" run_migrations.php) > "$BK/live.log" 2>&1
   echo "Updates applied: $(grep -c 'Applied successfully' "$BK/live.log")"; echo "After: $(counts "$DB")"
-  uapi NginxCaching clear_cache >/dev/null 2>&1; sleep 12
+  open_site; uapi NginxCaching clear_cache >/dev/null 2>&1; sleep 12
   if grep -qE '❌|FATAL' "$BK/live.log" || ! pages "https://$DOMAIN"; then echo "Something is wrong, putting the old version back"; exec bash "$0" undo; fi
   echo "LIVE" ;;
 undo)
   DIR=$(cat "$BK/last"); [ -s "$DIR/database.sql.gz" ] || stop "no backup"
   read -r DB USER_ <<<"$(settings "$SITE/php_app")"
-  git -C "$SITE" reset -q --hard "$(cat "$DIR/version")"
+  git -C "$SITE" reset -q --hard "$(cat "$DIR/version")"; open_site
   mariadb --defaults-extra-file="$CNF" -N "$DB" -e "SHOW FULL TABLES" | while read -r t k; do [ "$k" = VIEW ] && echo "DROP VIEW \`$t\`;" || echo "DROP TABLE \`$t\`;"; done | { echo 'SET FOREIGN_KEY_CHECKS=0;'; cat; } | mariadb --defaults-extra-file="$CNF" "$DB"
   gzip -dc "$DIR/database.sql.gz" | mariadb --defaults-extra-file="$CNF" "$DB" && echo "Old version is back"
   uapi LangPHP php_set_vhost_versions version=inherit vhost="$DOMAIN" >/dev/null; uapi NginxCaching clear_cache >/dev/null 2>&1 ;;
