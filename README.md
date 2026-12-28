@@ -95,7 +95,7 @@ Developed by [GiantPlus](https://giantplus-mw.com/).
 
 Codes are sent as info@uthenga.co. In the cPanel Terminal:
 
-- `php ~/public_html/scripts/set_mail.php` connects a mail service (Brevo, Gmail or another) and tests it before saving. Without one, codes go through the shared server and mostly land in spam.
+- `php ~/public_html/scripts/set_mail.php` connects a mail service (Brevo, Gmail or another) and tests it before saving. Without one, codes go through the shared server: some can land in spam, and Outlook refuses them.
 - `php ~/public_html/scripts/mail_check.php` shows what happened to recent messages.
 
 Staff can confirm people by phone under Waiting for a code. Sample accounts and the rehearsal copy never send email.

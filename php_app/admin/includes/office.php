@@ -32,7 +32,7 @@ function office_setup(): array
     require_once __DIR__ . '/../../includes/financial_controls.php';
     $todo = [];
     if (uthenga_env('UTHENGA_SUPER_ADMIN_EMAIL', '') === '') $todo[] = ['Choose your own super admin and admin passwords.', 'The starter accounts are public on GitHub, so anyone could try them. Run scripts/set_staff.php in the cPanel Terminal.'];
-    if (uthenga_env('UTHENGA_SMTP_HOST', '') === '') $todo[] = ['Set up email sending.', 'Sign-up codes go through the shared server, so Gmail puts them in spam and Outlook refuses them. Run scripts/set_mail.php in the cPanel Terminal.'];
+    if (uthenga_env('UTHENGA_SMTP_HOST', '') === '') $todo[] = ['Set up email sending.', 'Sign-up codes go through the shared server, so some can land in spam and Outlook addresses are refused. Run scripts/set_mail.php in the cPanel Terminal.'];
     if (!uthenga_financial_callback_commit_allowed()) $todo[] = ['Online payment is off.', 'Customers can book, and shop orders are cash only. Test PayChangu first, then switch it on.'];
     if (uthenga_usd_rate() <= 0) $todo[] = ['Dollar prices are off.', 'Set how many kwacha a dollar costs under Charges and boosts.'];
     return $todo;
