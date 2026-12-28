@@ -697,3 +697,4 @@ require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/includes/functions.php';
 require_once __DIR__ . '/includes/catalog.php';
 require_once __DIR__ . '/includes/money.php';
+require_once __DIR__ . '/includes/social.php';

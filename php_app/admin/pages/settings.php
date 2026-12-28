@@ -32,6 +32,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             logAction('Updated Platform Settings', 'Admin updated site configurations');
             $message = 'Platform settings updated successfully.';
         }
+    } elseif ($action === 'social') {
+        try {
+            $links = [];
+            foreach (UT_SOCIAL as $site => $about) $links[$site] = ut_social_clean($site, is_string($_POST[$site] ?? null) ? $_POST[$site] : '');
+            setSetting('social_links', json_encode($links, JSON_UNESCAPED_SLASHES), $_SESSION['user_id'] ?? null);
+            logAction('Changed social pages', implode(', ', array_keys(array_filter($links))));
+            $message = 'Your pages are saved. Their icons are on the site now.';
+        } catch (RuntimeException $problem) { $err = $problem->getMessage(); }
     } elseif ($action === 'create_coupon') {
         $code = strtoupper(trim($_POST['code'] ?? ''));
         $type = $_POST['discount_type'] ?? 'percentage';
@@ -133,6 +141,21 @@ require_once __DIR__ . '/../includes/admin_header.php';
 <?php if ($err): ?><div class="alert alert-error">Error: <?= e($err) ?></div><?php endif; ?>
 
 <div class="settings-grid">
+  <div class="glass-panel settings-panel">
+    <h3><span>Your pages on other sites</span></h3>
+    <p>Paste the address of each page, or type its @name. An icon shows on the site for every one you fill in.</p>
+    <form method="POST">
+      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
+      <input type="hidden" name="action" value="social">
+      <?php $socialNow = $err !== '' && ($_POST['action'] ?? '') === 'social' ? $_POST : ($message !== '' && isset($links) ? $links : ut_social_links()); foreach (UT_SOCIAL as $site => $about): ?>
+      <div class="form-group">
+        <label class="form-label" for="s-<?= $site ?>"><?= e($about[0]) ?></label>
+        <input class="form-control" id="s-<?= $site ?>" name="<?= $site ?>" maxlength="300" value="<?= e((string) ($socialNow[$site] ?? '')) ?>">
+      </div>
+      <?php endforeach; ?>
+      <button class="btn btn-primary" type="submit">Save pages</button>
+    </form>
+  </div>
   <div class="glass-panel settings-panel">
     <h3><?= admin_icon_svg('home') ?><span>Platform Properties</span></h3>
     <form method="POST">
