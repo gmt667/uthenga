@@ -203,7 +203,7 @@ $destinations = dbQuery("
   </section>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="<?= BASE_URL ?>assets/js/vendor/chart.min.js"></script>
 <script>
 const chartConfig = {
   color: 'rgba(255,255,255,.7)',

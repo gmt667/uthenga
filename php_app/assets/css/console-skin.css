@@ -48,3 +48,15 @@ html body .boc-sidebar .boc-nav-item { color: #cfe3ef !important; } html body .b
 html body .acc-status-pill { background: var(--k-soft) !important; color: var(--k-green) !important; }
 html body :is([class*="kpi"], .acc-dash-hero, [class*="hero"], .acc-chart-card, .acc-qa-btn) { background-image: none !important; }
 html body .acc-content [class*="dash"] > :is(div, section) { background-image: none; }
+
+/* Hotel console: text that can be read, and a header that fits. */
+.acc-kpi-row { display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); gap: .8rem; }
+@media (max-width: 760px) { .acc-kpi-row { grid-template-columns: 1fr 1fr; } }
+html[data-theme="light"] .acc-btn-sm.solid-green, html[data-theme="light"] .acc-notice-row.tone-good { color: #065f46 !important; }
+html[data-theme="light"] .acc-btn-sm.solid-blue { color: #1e40af !important; }
+html[data-theme="light"] .acc-btn-sm.solid-red, html[data-theme="light"] .acc-notice-row.tone-danger { color: #991b1b !important; }
+html[data-theme="light"] .acc-btn-sm.solid-orange, html[data-theme="light"] .acc-notice-row.tone-warn { color: #7c2d12 !important; }
+html[data-theme="light"] .acc-btn-sm.solid-purple { color: #5b21b6 !important; }
+.acc-header-left { min-width: 0; flex: 1 1 auto; } .acc-header-right { flex: 0 0 auto; }
+.acc-header .acc-search-box { min-width: 0; flex: 0 1 260px; }
+@media (max-width: 1500px) { .acc-user-pill > div, .acc-search-kbd { display: none; } }

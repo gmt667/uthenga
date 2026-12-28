@@ -38,7 +38,7 @@ if (!$tfConfig) {
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validateCsrf()) {
-        $error = 'Security token mismatch. Please try again.';
+        $error = 'Your session has expired. Please try again.';
     } elseif (UthengaAuthThrottle::blocked('2fa:' . $userId)) {
         $error = 'Too many attempts. Please wait ' . UthengaAuthThrottle::WINDOW_MINUTES . ' minutes and try again.';
     } else {
@@ -68,7 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 completeLogin($userId);
             } else {
                 UthengaAuthThrottle::fail('2fa:' . $userId);
-                $error = 'Invalid backup code. Please try again.';
+                $error = 'That backup code is not right, or it has been used.';
             }
         } else {
             $code = trim($_POST['code'] ?? '');
@@ -83,7 +83,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 completeLogin($userId);
             } else {
                 UthengaAuthThrottle::fail('2fa:' . $userId);
-                $error = 'Invalid authentication code. Please try again.';
+                $error = 'That code is not right. Codes change every 30 seconds, so try the newest one.';
             }
         }
     }
@@ -121,78 +121,14 @@ function completeLogin(string $userId): void {
 
     redirect($redirectUrl);
 }
-?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Two-Factor Authentication | <?= APP_NAME ?></title>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-  <style>
-    .auth-card {
-      max-width: 420px;
-      margin: 5rem auto;
-      padding: 2.5rem;
-      background: var(--clr-surface);
-      border: 1px solid var(--clr-border);
-      border-radius: var(--radius-lg);
-      box-shadow: 0 10px 30px rgba(0,0,0,0.15);
-    }
-  </style>
-</head>
-<body>
-
-<main class="container">
-  <div class="auth-card">
-    <div style="text-align: center; margin-bottom: 2rem;">
-      <div style="font-size: 3rem; margin-bottom: 1rem;"><?= uthenga_public_icon_svg('lock') ?></div>
-      <h2 style="font-weight: 800;">Two-Factor Authentication</h2>
-      <p class="text-muted" style="font-size: 0.875rem; margin-top: 0.25rem;">
-        <?= $useBackup ? 'Enter one of your emergency backup codes.' : 'Open your authenticator app to get the verification code.' ?>
-      </p>
-    </div>
-
-    <?php if ($error): ?>
-      <div class="alert alert-error" style="margin-bottom: 1.5rem;"><?= uthenga_public_icon_svg('x') ?> <?= e($error) ?></div>
-    <?php endif; ?>
-
-    <form method="POST" action="">
-      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-
-      <?php if ($useBackup): ?>
-        <div class="form-group">
-          <label class="form-label" for="backup_code">Backup Code</label>
-          <input type="text" id="backup_code" name="backup_code" class="form-control" 
-                 placeholder="e.g. 1234-5678" style="text-align: center; font-family: monospace; font-size: 1.1rem; letter-spacing: 0.1em;" required autocomplete="off" autofocus>
-        </div>
-      <?php else: ?>
-        <div class="form-group">
-          <label class="form-label" for="code">Verification Code</label>
-          <input type="text" id="code" name="code" class="form-control" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" 
-                 placeholder="123456" style="text-align: center; font-size: 1.5rem; letter-spacing: 0.2em; font-weight: 700;" required autocomplete="one-time-code" autofocus>
-        </div>
-      <?php endif; ?>
-
-      <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 1.5rem; font-size: 1rem;">
-        Verify &amp; Continue
-      </button>
-    </form>
-
-    <div style="text-align: center; margin-top: 1.5rem; font-size: 0.875rem;">
-      <?php if ($useBackup): ?>
-        <a href="?backup=0" style="font-weight: 600;">Use Authenticator App Instead</a>
-      <?php else: ?>
-        <a href="?backup=1" style="font-weight: 600; color: var(--clr-cyan);">Use a Backup Code</a>
-      <?php endif; ?>
-    </div>
-
-    <div style="text-align: center; margin-top: 1rem; border-top: 1px solid var(--clr-border); padding-top: 1rem;">
-      <a href="<?= BASE_URL ?>logout.php" class="text-muted" style="font-size: 0.875rem;">Cancel &amp; Sign Out</a>
-    </div>
-  </div>
-</main>
-
-</body>
-</html>
+$staff = in_array((string) ($_SESSION['2fa_user_role'] ?? ''), ADMIN_ROLES, true);
+require_once __DIR__ . '/../includes/auth_shell.php';
+uthenga_auth_card($useBackup ? 'Use a backup code' : 'Enter your code', $staff);
+uthenga_auth_say($error); ?>
+  <p><?= $useBackup ? 'Type one of the backup codes you saved. Each works once.' : 'Open your authenticator app and type the six numbers it shows for Uthenga.' ?></p>
+  <form class="ut-auth__form" method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
+    <?php if ($useBackup): ?><label class="form-label" for="backup_code">Backup code</label><input class="form-control ut-code" id="backup_code" name="backup_code" autocomplete="off" required autofocus>
+    <?php else: ?><label class="form-label" for="code">Code</label><input class="form-control ut-code" id="code" name="code" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" autocomplete="one-time-code" required autofocus><?php endif; ?>
+    <button class="btn btn-primary btn-lg" type="submit">Continue</button></form>
+  <div class="ut-auth__alt"><?= $useBackup ? '<a href="?backup=0">Use the app instead</a>' : '<a href="?backup=1">I do not have my phone</a>' ?><a href="<?= BASE_URL ?>logout.php">Cancel</a></div>
+<?php uthenga_auth_end();

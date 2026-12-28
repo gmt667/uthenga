@@ -61,7 +61,8 @@ html[data-theme="dark"] {
   --clr-cyan2: #7cc8fb;
 }
 
-body { background: var(--clr-page-bg); font-family: var(--font-main); font-size: 1rem; line-height: 1.55; }
+body { margin: 0; background: var(--clr-page-bg); font-family: var(--font-main); font-size: 1rem; line-height: 1.55; }
+button, input, select, textarea { font-family: inherit; }
 body.navbar-no-hero, body.navbar-has-hero { padding-top: 0; }
 h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -.02em; line-height: 1.12; text-wrap: balance; }
 h1 { font-weight: 700; }
@@ -255,3 +256,6 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 @media (max-width: 860px) { .ut-ask { grid-template-columns: minmax(0, 1fr); gap: 0; } .ut-stub { position: static; } }
 
 .ut-lead p { color: #06283d !important; max-width: 60ch; }
+.ut-auth--staff { min-height: 100vh; background: var(--ut-ink, #06283d); } .ut-auth--staff .ut-auth__card > :is(a, div, span, img):first-child { display: block; margin-bottom: 1.25rem; }
+.ut-code { font-size: 1.4rem; letter-spacing: .15em; } .ut-auth__card > .btn { width: 100%; justify-content: center; }
+.ut-facts { margin: 0 0 1.25rem; } .ut-facts div { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem 0; border-top: 1px solid var(--clr-border); } .ut-facts dd { margin: 0; font-weight: 600; text-align: right; }

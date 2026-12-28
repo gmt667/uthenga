@@ -324,7 +324,7 @@ function uthenga_enforce_site_boundary(): void {
         exit('Not found.');
     }
     // Endpoints the admin screens themselves use.
-    $shared = ['request_api.php', 'logout.php', 'change_password.php', 'auth/2fa-verify.php', '404.php', 'api/gate_api.php', 'api/notifications.php'];
+    $shared = ['request_api.php', 'logout.php', 'change_password.php', 'reset_password.php', 'auth/2fa-verify.php', '404.php', 'api/gate_api.php', 'api/notifications.php'];
     if ($isAdminPage || in_array($page, $shared, true)) return;
     header('Location: ' . BASE_URL . 'admin/login.php', true, 302);
     exit;

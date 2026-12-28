@@ -128,8 +128,8 @@ require_once __DIR__ . '/includes/header.php';
     <?php if ($pins): ?>
       <h2 class="ut-subhead">On the map</h2>
       <div id="events-map" class="ut-map" role="region" aria-label="Map of events"></div>
-      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
-      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV/XN/TDI=" crossorigin="" defer></script>
+      <link rel="stylesheet" href="<?= BASE_URL ?>assets/js/vendor/leaflet/leaflet.css">
+      <script src="<?= BASE_URL ?>assets/js/vendor/leaflet/leaflet.js" defer></script>
       <script>
       window.addEventListener('load', function () {
         var box = document.getElementById('events-map'), pins = <?= json_encode($pins, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;

@@ -476,7 +476,7 @@ function scanCameraLoop() {
   // Load jsQR library dynamically
   if (typeof jsQR === 'undefined') {
     var script = document.createElement('script');
-    script.src = 'https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js';
+    script.src = <?= json_encode(BASE_URL . 'assets/js/vendor/jsQR.min.js') ?>;
     script.onload = function() { scanCameraFrame(video, canvas); };
     document.head.appendChild(script);
   } else {

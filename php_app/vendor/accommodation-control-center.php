@@ -1659,7 +1659,7 @@ foreach ($realRoomTypes as $rtRow) {
     $avgR = 0.0;
     foreach ($calendarDates as $cDay) { $avgR += engineNightlyRate($rtId, $cDay); }
     if ($days > 0) $avgR = $avgR / $days;
-    $potentialRevenue += $avgR * max(1, (int) ($rtRow['total_rooms'] ?? 0)) * $days;
+    $potentialRevenue += $avgR * max(1, (int) ($rtRow['total_rooms'] ?? 0));
 }
 
 $realStaff = dbQuery("
@@ -1879,11 +1879,12 @@ foreach ($realTasks as $tkRow) {
     } elseif ($tSt === 'IN_PROGRESS' && $tPr === 'HIGH') {
         $hkNoticeRows[] = ['tone' => 'warn', 'icon' => '&#9203;', 'text' => 'High-priority cleaning in progress — ' . e(($unitById[$tkRow['unit_id']]['unit_code'] ?? 'Room'))];
     } elseif ($tSt === 'COMPLETED' && ($tkRow['completed_at'] ?? '') !== '' && strpos((string)$tkRow['completed_at'], date('Y-m-d')) === 0) {
-        $hkNoticeRows[] = ['tone' => 'good', 'icon' => '&#10003;', 'text' => 'Task completed today — ' . e(($unitById[$tkRow['unit_id']]['unit_code'] ?? 'Room') . ' ready for inspection')];
+        $hkNoticeRows[] = ['tone' => 'good', 'icon' => '&#10003;', 'text' => 'Done today: ' . e($unitById[$tkRow['unit_id']]['unit_code'] ?? 'Room')];
     }
 }
+$hkNoticeRows = array_slice(array_values(array_unique($hkNoticeRows, SORT_REGULAR)), 0, 4);
 if (empty($hkNoticeRows)) {
-    $hkNoticeRows[] = ['tone' => 'info', 'icon' => '&#8505;', 'text' => 'All housekeeping queues are healthy — no tasks require attention.', 'muted' => true];
+    $hkNoticeRows[] = ['tone' => 'info', 'icon' => '&#8505;', 'text' => 'Nothing is waiting to be cleaned.', 'muted' => true];
 }
 $hkAssignableStaff = array_values(array_filter($realStaff, fn($smRow) => ($smRow['status'] ?? '') === 'ACTIVE'));
 
@@ -2043,8 +2044,6 @@ $payStatusBadge = [
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Accommodation Operations — Uthenga Vendor</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <style>
     :root {
       --acc-bg: #070d19;
@@ -3876,8 +3875,7 @@ $payStatusBadge = [
         <!-- Global Search Box -->
         <div class="acc-search-box">
           <svg class="acc-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input type="text" class="acc-search-input" placeholder="Search anything...">
-          <span class="acc-search-kbd">Ctrl + K</span>
+          <input type="search" class="acc-search-input" placeholder="Find a booking" aria-label="Find a booking" onkeydown="if(event.key==='Enter'&&this.value.trim())location.href='?tab=bookings&amp;q='+encodeURIComponent(this.value.trim())">
         </div>
       </div>
 
@@ -4149,7 +4147,7 @@ $payStatusBadge = [
           if (k.includes('property') || k.includes('profile')) return [ic(I.gear, 16), 'rgba(148,163,184,.15)'];
           return [ic(I.zap, 16), 'rgba(148,163,184,.15)'];
         };
-        const label = k => esc(String(k || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()));
+        const label = k => { const t = String(k || '').split('.').pop().replace(/_/g, ' '); return esc(t.charAt(0).toUpperCase() + t.slice(1)); };
         const rev = (D.series && D.series.revenue) || [];
         const maxRev = Math.max(1, ...rev.map(p => p.amount));
         const todayAct = aud.filter(e => (e.created_at || '').slice(0, 10) === todayUtc).slice(0, 7);
@@ -4168,8 +4166,8 @@ $payStatusBadge = [
         if (!sig.length) sig.push(['good', ic(I.check, 15), 'All clear', 'Nothing needs your attention right now.']);
         root.innerHTML =
           `<div class="acc-intel-hd"><div>
-             <div class="acc-intel-meta"><span class="dot"></span>OPERATIONS OVERVIEW · ${esc(D.property_name || 'PROPERTY')}</div>
-             <h1>Welcome back — here's what's happening today</h1><p>${esc(D.today_local || '')} · live from the accommodation ledger · <b>${nights} night window</b> (${esc(D.from)} → ${esc(D.to)})</p>
+             
+             <h1>Today at ${esc(D.property_name || 'your place')}</h1><p>${esc(D.today_local || '')}</p>
            </div>
            <div class="acc-intel-hd-right">
              <div class="acc-seg-c" data-range>${['7', '30', '90'].map(x => `<button data-range="${x}" class="${String(D.range) === x ? 'on' : ''}" data-tone="primary">${x}d</button>`).join('')}</div>
@@ -4189,7 +4187,7 @@ $payStatusBadge = [
                <div class="acc-chart-body">${svgChart(rev, maxRev, 640, 250)}</div>
              </div>
              <div class="acc-chart-card">
-               <div class="acc-chart-card-hd"><div><h3>Today's activity</h3><p>${todayAct.length ? 'System events from the audit ledger' : 'Arrivals and departures'}</p></div></div>
+               <div class="acc-chart-card-hd"><div><h3>Today's activity</h3><p>${todayAct.length ? 'What you and your team changed' : 'Arrivals and departures'}</p></div></div>
                <div class="acc-chart-body" style="padding:.5rem 1rem 1rem">
                  ${(todayAct.length ? actRows : arrRows.length ? arrRows : '<div style="color:var(--acc-text-muted);font-size:.75rem;padding:1rem 0">No activity or arrivals recorded today yet.</div>')}
                </div>
@@ -4619,7 +4617,7 @@ $payStatusBadge = [
             <div class="acc-tab-tools-left">
               <div class="acc-search-box" style="width:min(320px,100%);">
                 <svg class="acc-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                <input type="text" class="acc-search-input" id="bk-search" placeholder="Search guest, ref or phone..." oninput="bkFilter()">
+                <input type="text" class="acc-search-input" id="bk-search" value="<?= e((string) ($_GET['q'] ?? '')) ?>" placeholder="Search guest, ref or phone..." oninput="bkFilter()">
               </div>
               <select id="bk-status-filter" onchange="bkFilter()">
                 <option value="">All Statuses</option>
@@ -4860,7 +4858,7 @@ $payStatusBadge = [
                 </div>
                 <?php endforeach; ?>
                 <?php if (!$renderedAny): ?>
-                <div class="acc-kb-empty"><?= $colCount > 0 ? 'Units are being cleaned in this column.' : 'No rooms in this column.' ?></div>
+                <div class="acc-kb-empty"><?= $colCount > 0 ? $colCount . ($colCount === 1 ? ' room' : ' rooms') . ($colKey === 'READY' ? ' ready for guests.' : '.') : 'No rooms in this column.' ?></div>
                 <?php endif; ?>
               </div>
             </div>
@@ -5177,7 +5175,7 @@ $payStatusBadge = [
             </div>
           </div>
 
-          <div class="acc-kpi-strip-4" style="grid-template-columns:repeat(3,1fr);margin-bottom:1rem;">
+          <div class="acc-kpi-row" style="--n:3;margin-bottom:1rem;">
             <div class="acc-kpi-card">
               <span class="acc-kpi-ico" style="background:rgba(22,163,74,.15);color:var(--acc-green);">✓</span>
               <div><div class="acc-kpi-val"><?= $activeOffers ?></div><div class="acc-kpi-lbl">Active Offers</div></div>
@@ -5509,7 +5507,7 @@ $payStatusBadge = [
             </div>
           </div>
 
-          <div class="acc-kpi-strip-4" style="grid-template-columns:repeat(4,1fr);margin-bottom:1.1rem;">
+          <div class="acc-kpi-row" style="--n:4;margin-bottom:1.1rem;">
             <div class="acc-kpi-card">
               <span class="acc-kpi-ico" style="background:rgba(59,130,246,.15);color:var(--acc-blue);">▤</span>
               <div><div class="acc-kpi-val"><?= (int) $baseRateCount ?></div><div class="acc-kpi-lbl">Active Base Rates</div></div>
@@ -5524,7 +5522,7 @@ $payStatusBadge = [
             </div>
             <div class="acc-kpi-card">
               <span class="acc-kpi-ico" style="background:rgba(168,85,247,.15);color:var(--acc-purple);">↗</span>
-              <div><div class="acc-kpi-val"><?= number_format((float) $potentialRevenue) ?></div><div class="acc-kpi-lbl">Potential / Night (MWK)</div></div>
+              <div><div class="acc-kpi-val"><?= number_format((float) $potentialRevenue) ?></div><div class="acc-kpi-lbl">If every room is sold (MWK a night)</div></div>
             </div>
           </div>
 
@@ -5709,7 +5707,7 @@ $payStatusBadge = [
                   <?php foreach ($pricingHistory as $hist): ?>
                   <tr>
                     <td style="white-space:nowrap;"><?= date('d M Y H:i', strtotime($hist['created_at'])) ?></td>
-                    <td><span class="acc-badge acc-badge-blue"><?= e($hist['action_key']) ?></span></td>
+                    <td><span class="acc-badge acc-badge-blue"><?= e(ucfirst(str_replace('_', ' ', substr((string) strrchr('.' . $hist['action_key'], '.'), 1)))) ?></span></td>
                     <td><small style="color:var(--acc-text-soft);"><?= e(mb_substr((string) ($hist['new_value'] ?? ($hist['detail'] ?? '')), 0, 160)) ?></small></td>
                     <td><small style="color:var(--acc-text-muted);"><?= e(mb_substr((string) ($hist['actor_user_id'] ?? 'system'), 0, 14)) ?>…</small></td>
                   </tr>
@@ -8971,10 +8969,10 @@ $payStatusBadge = [
       if (PW_MAP.lReady) return;
       const link = document.createElement('link');
       link.rel = 'stylesheet';
-      link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+      link.href = <?= json_encode(BASE_URL . 'assets/js/vendor/leaflet/leaflet.css') ?>;
       document.head.appendChild(link);
       const script = document.createElement('script');
-      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.src = <?= json_encode(BASE_URL . 'assets/js/vendor/leaflet/leaflet.js') ?>;
       script.async = true;
       script.onload = pwInitLeafletMap;
       script.onerror = () => {
