@@ -29,7 +29,7 @@ final class UthengaScanToPay
     /** @throws UthengaPaymentRejected */
     public static function create(string $vendorId, float $amount, string $description, string $source = 'vendor', ?string $customerId = null): string
     {
-        $vendor = self::vendor($vendorId);
+        $vendor = uthenga_is_unsellable_sample($vendorId) ? null : self::vendor($vendorId);
         $amount = round($amount, 2);
         $description = mb_substr(trim($description), 0, 200);
         if (!$vendor) throw new UthengaPaymentRejected('This business cannot take payments right now.');

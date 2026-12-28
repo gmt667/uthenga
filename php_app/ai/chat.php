@@ -3,7 +3,7 @@
  * Uthenga - AI Travel Assistant Chat Page
  */
 $pageTitle = 'AI Travel Assistant - Amai';
-$activeNav = 'ai';
+$activeNav = 'tourism';
 
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';

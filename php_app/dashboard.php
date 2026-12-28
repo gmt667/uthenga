@@ -9,10 +9,10 @@ require_once __DIR__ . '/includes/public_components.php';
 
 $userId = (string) $_SESSION['user_id'];
 // Older links used other names for the same places.
-$tab = ['tickets' => 'bookings', 'favorites' => 'saved', 'viewed' => 'saved', 'loyalty' => 'overview', 'messages' => 'support'][$_GET['tab'] ?? ''] ?? (string) ($_GET['tab'] ?? 'overview');
+$tab = ['tickets' => 'overview', 'bookings' => 'overview', 'favorites' => 'saved', 'viewed' => 'saved', 'loyalty' => 'overview', 'messages' => 'support'][$_GET['tab'] ?? ''] ?? (string) ($_GET['tab'] ?? 'overview');
 if ($tab === 'settings') redirect(BASE_URL . 'profile.php');
 if ($tab === 'shop') redirect(BASE_URL . 'shop-orders.php');
-if (!in_array($tab, ['overview', 'bookings', 'payments', 'saved', 'support'], true)) $tab = 'overview';
+if (!in_array($tab, ['overview', 'payments', 'saved', 'support'], true)) $tab = 'overview';
 
 $firstName = explode(' ', trim((string) ($_SESSION['user_name'] ?? '')))[0];
 $kindLabels = ['event' => 'Event', 'tour' => 'Tour', 'accommodation' => 'Stay', 'transport' => 'Bus', 'taxi' => 'Taxi'];
@@ -32,6 +32,7 @@ function cx_trip(array $trip, array $kindLabels): void
         <span class="tag tag-<?= e($trip['state']) ?>"><?= e($trip['status']) ?></span>
         <strong><?= $trip['amount'] > 0 ? formatMWK($trip['amount']) : '' ?></strong>
         <?php if ($trip['pay_url'] !== ''): ?><a class="btn btn-primary btn-sm" href="<?= e($trip['pay_url']) ?>">Pay now</a><?php endif; ?>
+        <?php if ($trip['state'] === 'past' && $trip['listing_id'] !== ''): ?><a href="<?= BASE_URL ?>event-details.php?id=<?= e($trip['listing_id']) ?>&amp;type=<?= e($trip['kind']) ?>#submit-review-form">Write a review</a><?php endif; ?>
         <?php if ($trip['cancellable']): ?>
           <form data-api="cancel_booking" data-confirm="<?= e($trip['paid'] ? 'Cancel this booking? We will open a refund request for ' . formatMWK($trip['amount']) . '. Refunds are reviewed by our team.' : 'Cancel this booking? You have not paid for it.') ?>">
             <input type="hidden" name="booking_id" value="<?= e($trip['id']) ?>"><button class="ut-link" type="submit">Cancel booking</button>
@@ -42,25 +43,21 @@ function cx_trip(array $trip, array $kindLabels): void
     <?php
 }
 
-$titles = ['overview' => 'My Uthenga', 'bookings' => 'Trips and tickets', 'payments' => 'Payments', 'saved' => 'Saved', 'support' => 'Help'];
-renderDashboardChromeStart(['title' => $titles[$tab], 'active' => 'dashboard.php' . ($tab === 'overview' ? '' : '?tab=' . $tab)]);
+$titles = ['overview' => 'My tickets', 'payments' => 'Payments', 'saved' => 'Saved', 'support' => 'Help'];
+renderDashboardChromeStart(['title' => $titles[$tab], 'active' => 'dashboard.php' . ($tab === 'overview' ? '' : '?tab=' . $tab), 'scripts' => $tab === 'overview' ? ['assets/js/home.js'] : []]);
 
 if ($tab === 'overview'):
     $trips = uthenga_customer_trips($userId);
     $upcoming = uthenga_trips_in_state($trips, 'upcoming');
-    $unpaid = uthenga_trips_in_state($trips, 'unpaid');
     $next = $upcoming[0] ?? null;
-    $answered = dbQuery("SELECT id, subject FROM support_tickets WHERE COALESCE(customer_id, requester_user_id) = ? AND status = 'resolved' AND closed_at > DATE_SUB(NOW(), INTERVAL 7 DAY) AND deleted_at IS NULL ORDER BY closed_at DESC LIMIT 3", [$userId]);
-    $toReview = array_slice(array_filter(uthenga_trips_in_state($trips, 'past'), static fn(array $t): bool => $t['kind'] !== 'taxi' && $t['listing_id'] !== ''
-        && dbCount('SELECT COUNT(*) FROM reviews WHERE id = ?', ['RV-' . strtoupper(substr(hash('sha256', $userId . '|' . $t['listing_id']), 0, 16))]) === 0), 0, 2);
-    $saved = array_slice(marketplace_fetch_favorites($userId), 0, 4);
-    $notices = dbQuery('SELECT title, message, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 4', [$userId]);
+    $groups = ['unpaid' => 'Waiting for payment', 'upcoming' => 'Coming up', 'past' => 'Been and done', 'closed' => 'Cancelled and unpaid'];
 ?>
 <section class="cx-next">
   <div class="ut-wrap">
     <?php if ($next): ?>
-      <h1><?= e($firstName) ?>, your next trip is <?= e(lcfirst(uthenga_days_away($next['from'])) ?: 'booked') ?></h1>
+      <h1><?= e($firstName) ?>, <?= $next['from'] === date('Y-m-d') ? 'today is the day' : 'your next trip is ' . e(lcfirst(uthenga_days_away($next['from'])) ?: 'booked') ?></h1>
       <div class="ut-ticket cx-pass">
+        <?php if ($next['image'] !== ''): ?><img class="cx-pass__pic" src="<?= e($next['image']) ?>" alt=""><?php endif; ?>
         <div class="ut-ticket__fields">
           <p class="cx-pass__day"><?php if ($next['from']): ?><b><?= date('j', strtotime($next['from'])) ?></b><span><?= date('F', strtotime($next['from'])) ?></span><?php else: ?><span>Date to be confirmed</span><?php endif; ?></p>
           <div>
@@ -78,45 +75,9 @@ if ($tab === 'overview'):
     <?php endif; ?>
   </div>
 </section>
-
-<div class="ut-wrap cx-home">
-  <div>
-    <?php if ($unpaid || $answered || $toReview): ?>
-      <section>
-        <h2>Needs you</h2>
-        <ul class="cx-todo">
-          <?php foreach (array_slice($unpaid, 0, 3) as $t): ?><li><span><strong><?= e($t['title']) ?></strong> is not paid yet, so your place is not confirmed.</span><a href="<?= e($t['pay_url']) ?>">Pay now</a></li><?php endforeach; ?>
-          <?php foreach ($answered as $t): ?><li><span>We answered your request: <strong><?= e($t['subject']) ?></strong></span><a href="<?= BASE_URL ?>dashboard.php?tab=support#<?= e($t['id']) ?>">Read answer</a></li><?php endforeach; ?>
-          <?php foreach ($toReview as $t): ?><li><span>How was <strong><?= e($t['title']) ?></strong>?</span><a href="<?= BASE_URL ?>event-details.php?id=<?= e($t['listing_id']) ?>&amp;type=<?= e($t['kind']) ?>#submit-review-form">Write a review</a></li><?php endforeach; ?>
-        </ul>
-      </section>
-    <?php endif; ?>
-    <section>
-      <div class="cx-head"><h2><?= $next ? 'After that' : 'Your trips' ?></h2><a href="<?= BASE_URL ?>dashboard.php?tab=bookings">All trips</a></div>
-      <?php if (count($upcoming) > 1): ?><ul class="cx-trips"><?php foreach (array_slice($upcoming, 1, 4) as $t) cx_trip($t, $kindLabels); ?></ul>
-      <?php else: ?><p class="cx-none"><?= $next ? 'Nothing else is booked.' : 'Tickets, stays and rides you book will appear here.' ?></p><?php endif; ?>
-    </section>
-  </div>
-  <aside>
-    <section>
-      <div class="cx-head"><h2>Saved</h2><?php if ($saved): ?><a href="<?= BASE_URL ?>dashboard.php?tab=saved">All saved</a><?php endif; ?></div>
-      <?php if ($saved): ?><ul class="cx-saved"><?php foreach ($saved as $item): ?><li><a href="<?= e($item['detail_url']) ?>"><img src="<?= e($item['image']) ?>" alt="" loading="lazy"><span><strong><?= e($item['title']) ?></strong><?= e($item['price_label']) ?></span></a></li><?php endforeach; ?></ul>
-      <?php else: ?><p class="cx-none">Tap the heart on an event, tour or stay to keep it here.</p><?php endif; ?>
-    </section>
-    <?php if ($notices): ?><section><h2>News</h2><ul class="cx-news"><?php foreach ($notices as $n): ?><li><strong><?= e($n['title']) ?></strong><p><?= e($n['message']) ?></p><time><?= e(uthenga_local_time($n['created_at'], 'j M, H:i')) ?></time></li><?php endforeach; ?></ul></section><?php endif; ?>
-  </aside>
-</div>
-
-<?php elseif ($tab === 'bookings'):
-    $trips = uthenga_customer_trips($userId);
-    $groups = ['unpaid' => 'Waiting for payment', 'upcoming' => 'Coming up', 'past' => 'Been and done', 'closed' => 'Cancelled and unpaid'];
-?>
 <div class="ut-wrap cx-page">
-  <h1>Trips and tickets</h1>
-  <?php if (!$trips): ?>
-    <p class="ut-empty">You have not booked anything yet. Find a <a href="<?= BASE_URL ?>bus-tickets.php">bus</a>, an <a href="<?= BASE_URL ?>events.php">event</a>, a <a href="<?= BASE_URL ?>tours.php">tour</a> or a <a href="<?= BASE_URL ?>hotels.php">place to stay</a>.</p>
-  <?php endif; ?>
-  <?php foreach ($groups as $state => $label): $list = uthenga_trips_in_state($trips, $state); if (!$list) continue; ?>
+  <?php if (!$trips): ?><p class="cx-none">Everything you book or buy is kept here, with its ticket.</p><?php endif; ?>
+  <?php foreach ($groups as $state => $label): $list = $state === 'upcoming' ? $upcoming : uthenga_trips_in_state($trips, $state); if (!$list) continue; ?>
     <?php if ($state === 'closed'): ?><details class="cx-closed"><summary><?= e($label) ?> (<?= count($list) ?>)</summary><?php else: ?><section><h2><?= e($label) ?></h2><?php endif; ?>
       <ul class="cx-trips"><?php foreach ($list as $t) cx_trip($t, $kindLabels); ?></ul>
     <?= $state === 'closed' ? '</details>' : '</section>' ?>

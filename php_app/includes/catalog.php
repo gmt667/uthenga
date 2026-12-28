@@ -1,5 +1,22 @@
 <?php
 /** Every event category, grouped the way people look for something to do. */
+/** The lowest price someone can really book, in one place so every page agrees. */
+function uthenga_from_price(array $listing): float {
+    static $prices = [];
+    $id = (string) ($listing['id'] ?? '');
+    if (!isset($prices[$id])) {
+        $table = ['event' => ['ticket_types', 'price'], 'accommodation' => ['room_types', 'price_per_night'], 'transport' => ['seat_classes', 'price']][$listing['listing_type'] ?? ''] ?? null;
+        $row = $table && uthenga_table_exists($table[0]) ? dbQueryOne("SELECT MIN({$table[1]}) AS p FROM {$table[0]} WHERE listing_id = ? AND is_active = 1", [$id]) : null;
+        $prices[$id] = isset($row['p']) ? (float) $row['p'] : marketplace_price_from_meta($listing);
+    }
+    return $prices[$id];
+}
+
+/** Samples can be tried on a test server and never bought on the real one. */
+function uthenga_is_unsellable_sample(string $vendorId): bool {
+    return str_starts_with($vendorId, 'smp-') && APP_ENV !== 'development';
+}
+
 /** Dates a tour can still be booked on, oldest first. */
 function uthenga_tour_open_dates(array $listing): array {
     $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
@@ -133,7 +150,7 @@ if (!function_exists('marketplace_normalize_item')) {
         }
         $type = $row['type'] ?? '';
         // Rows read straight from `listings` carry their price inside meta.
-        if (!isset($row['price_amount']) && !empty($row['listing_type'])) $row['price_amount'] = marketplace_price_from_meta($row);
+        if (!empty($row['listing_type'])) $row['price_amount'] = uthenga_from_price($row);
         $row['image']      = !empty($row['image']) ? $row['image'] : marketplace_placeholder_image($type);
         $row['price_label']= marketplace_price_label($row);
         $row['type_label'] = marketplace_type_label($type);

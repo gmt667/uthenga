@@ -201,6 +201,9 @@ class UthengaPaymentEngine {
         if (!$booking || (string) $booking['customer_id'] !== $customerId || (string) $booking['listing_type'] !== $serviceType) {
             throw new UthengaPaymentRejected('Booking not found.');
         }
+        if (uthenga_is_unsellable_sample((string) (dbQueryOne('SELECT vendor_id FROM listings WHERE id = ?', [$booking['listing_id']])['vendor_id'] ?? ''))) {
+            throw new UthengaPaymentRejected('This is a sample listing, so it cannot be paid for.');
+        }
         $isBalance = $serviceType === 'accommodation' && strtolower((string) $booking['payment_status']) === 'paid';
         if (!$isBalance && (strtolower((string) $booking['payment_status']) !== 'pending' || strtolower((string) $booking['booking_status']) === 'cancelled')) {
             throw new UthengaPaymentRejected('This booking can no longer be paid. Please start a new booking.');
@@ -910,13 +913,13 @@ class UthengaPaymentEngine {
         // reason as the accommodation branch above: the payment is already
         // captured and the booking already Paid, so a failure here is logged
         // for manual follow-up rather than allowed to undo the payment.
-        if ($intent['service_type'] === 'event' && $bookingId !== '' && class_exists('UthengaTicketsService')) {
+        if (in_array($intent['service_type'], ['event', 'tour', 'accommodation'], true) && $bookingId !== '' && class_exists('UthengaTicketsService')) {
             try {
                 UthengaTicketsService::issueOnCommit($pdo, $bookingId);
             } catch (Throwable $e) {
                 error_log('[UthengaPaymentEngine] issueOnCommit failed for booking ' . $bookingId . ': ' . $e->getMessage());
             }
-            self::notifyBookingConfirmed($intent, 'event ticket');
+            if ($intent['service_type'] === 'event') self::notifyBookingConfirmed($intent, 'event ticket');
         }
 
         if ($intent['service_type'] === 'tour' && $bookingId !== '') {

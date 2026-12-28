@@ -65,7 +65,8 @@ $result = uthenga_shop_create_order_from_cart($cartItems, [
     'delivery_instructions'   => $input['delivery_instructions'] ?? '',
     'preferred_delivery_time' => $input['preferred_delivery_time'] ?? '',
     'payment_method'          => $input['payment_method'] ?? 'cash_on_delivery',
-    'user_id'                 => (string) ($_SESSION['user_id'] ?? ''),
+    'age_confirmed' => !empty($input['age_confirmed']),
+        'user_id'                 => (string) ($_SESSION['user_id'] ?? ''),
 ]);
 
 echo json_encode($result);

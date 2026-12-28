@@ -147,6 +147,10 @@ try {
                 break;
             }
             $listingType = $listing['listing_type'];
+            if (uthenga_is_unsellable_sample((string) $listing['vendor_id'])) {
+                echo json_encode(['success' => false, 'message' => 'This is a sample listing, so it cannot be booked.']);
+                break;
+            }
 
             if ($listingType === 'accommodation' && class_exists('UthengaTieFeatureFlags') && UthengaTieFeatureFlags::enabled('accommodation_v2')) {
                 echo json_encode(['success' => false, 'message' => 'This property now requires date-safe Uthenga checkout. Return to the property page, select verified dates and use the secure payment flow.']);

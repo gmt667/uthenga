@@ -121,6 +121,10 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 @media (min-width: 1021px) { .ut-nav__extra { display: none; } }
 @media (max-width: 480px) { .ut-nav__side .ut-hide-small { display: none; } .ut-menu summary span { display: none; } .ut-menu summary { padding-right: .25rem; } }
 
+/* The pages inside one category */
+.ut-parts { background: var(--clr-surface); border-bottom: 1px solid var(--clr-border); } .ut-parts .ut-wrap { display: flex; gap: .35rem; overflow-x: auto; scrollbar-width: none; padding-block: .45rem; } .ut-parts a { flex: none; padding: .45rem .85rem; border-radius: 7px; color: var(--clr-text-soft); font-weight: 600; } .ut-parts a:hover { background: var(--clr-surface2); } .ut-parts a[aria-current] { background: var(--ut-mist); color: var(--clr-text); }
+.ut-nav__ask { color: var(--clr-text); font-weight: 600; white-space: nowrap; } .ut-nav__ask:hover { text-decoration: underline; }
+
 /* Page headers on directory and information pages: flat sky, readable ink */
 .directory-hero, .rental-hero, .drv-hero, .about-hero, .blog-hero, .page-hero, .transfer-hero, .mp-hero {
   background: var(--ut-sky) !important; color: var(--ut-ink) !important; border: 0; padding: clamp(2rem, 5vw, 3.5rem) 0 !important; text-align: left !important;
@@ -150,7 +154,7 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-auth__alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.25rem; margin-top: 1.5rem; }
 .ut-auth__alt form { display: flex; gap: 1.25rem; }
 .ut-code { font-size: 1.9rem; font-weight: 700; letter-spacing: .32em; text-align: center; min-height: 64px; font-variant-numeric: tabular-nums; }
-.ut-link { padding: 0; border: 0; background: none; color: var(--clr-accent); font: inherit; cursor: pointer; }
+.ut-link { padding: 0; min-height: 0; line-height: inherit; vertical-align: baseline; border: 0; background: none; color: var(--clr-accent); font: inherit; cursor: pointer; }
 .ut-link:hover { text-decoration: underline; }
 .alert { padding: .8rem 1rem; border-radius: 8px; border: 0; border-left: 4px solid currentColor; margin-bottom: 1rem; }
 .alert-error { background: #fdecee; color: #9b0b17; } .alert-success { background: #e4f6ec; color: #0b5c33; } .alert-info { background: var(--ut-mist); color: var(--clr-text); }
@@ -214,6 +218,15 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-lead h1 { margin: 0 0 1.25rem; font-size: clamp(2.1rem, 5vw, 3.6rem); letter-spacing: -.035em; }
 .ut-lead__top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; }
 .ut-lead__top a { color: var(--ut-ink); font-weight: 650; text-decoration: underline; text-underline-offset: .2em; }
+
+/* Lists of places and tours */
+.ut-dir { padding-block: 2rem 4.5rem; } .ut-dir ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 2.25rem 1.75rem; } .ut-dir li > a { display: grid; gap: .1rem; color: var(--clr-text-soft); } .ut-dir img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; margin-bottom: .75rem; background: var(--clr-surface2); }
+.ut-dir__name { display: flex; justify-content: space-between; gap: 1rem; color: var(--clr-text); } .ut-dir__name strong { font: 650 1.3rem/1.2 var(--font-display); letter-spacing: -.02em; } .ut-dir li > a:hover strong { text-decoration: underline; } .ut-dir__name > span { flex: none; font-weight: 650; } .ut-dir__name svg { vertical-align: -2px; color: var(--ut-red); } .ut-dir__price b { font-size: 1.12rem; color: var(--clr-text); }
+
+/* Departure board, on the homepage and the transport page */
+.ut-board table { background: none; } .ut-board :is(thead th, tbody td) { background: none; color: inherit; text-transform: none; letter-spacing: 0; } .ut-board thead th { color: #9fbccd; }
+.ut-goes { list-style: none; margin: 0; padding: 0; } .ut-goes li { border-top: 1px solid var(--clr-border); } .ut-goes a { display: grid; grid-template-columns: 190px minmax(0, 1fr) auto; gap: 1.75rem; align-items: center; padding: 1.4rem 0; color: var(--clr-text-soft); } .ut-goes img { width: 190px; height: 118px; object-fit: cover; border-radius: 10px; } .ut-goes strong { display: block; font: 700 clamp(1.5rem, 3vw, 2.1rem)/1.1 var(--font-display); letter-spacing: -.03em; color: var(--clr-text); } .ut-goes a:hover strong { text-decoration: underline; } .ut-goes b { color: var(--clr-accent); }
+@media (max-width: 640px) { .ut-goes a { grid-template-columns: 104px minmax(0, 1fr); gap: 1rem; } .ut-goes img { width: 104px; height: 84px; } .ut-goes b { grid-column: 2; } }
 
 /* Transport hub */
 .tp-btn-action, .tp-btn-action:is(.btn-bus, .btn-taxi, .btn-planner) { background: var(--ut-red) !important; box-shadow: none; border-radius: 8px; }

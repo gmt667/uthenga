@@ -119,6 +119,16 @@ switch ($action) {
                 $pdo->beginTransaction();
             }
 
+            // New tickets carry their own code; older ones the booking's. Both end
+            // in the shared gate, so one booking can never be used twice over.
+            require_once __DIR__ . '/../includes/gate.php';
+            [$ticketId, $secret] = UthengaGate::read($qrCode);
+            if ($secret === null) $ticketId = '';
+            if ($ticketId !== '') {
+                $own = dbQueryOne('SELECT t.qr_token, b.qr_code FROM event_tickets t INNER JOIN bookings b ON b.id = t.booking_id WHERE t.id = ?', [$ticketId]);
+                $qrCode = $own && hash_equals(strtolower((string) $own['qr_token']), $secret) ? (string) $own['qr_code'] : 'forged';
+            }
+
             $booking = dbQueryOne(
                 "SELECT b.id, b.customer_name, b.customer_email, b.listing_title, b.listing_type, b.created_at,
                         COALESCE(NULLIF(b.quantity, 0), 1) AS quantity,
@@ -183,6 +193,12 @@ switch ($action) {
             );
             $ticketsUsed = max($ticketsUsed, $countedValidScans);
 
+            if ($ticketsUsed < $ticketsPurchased) {
+                require_once __DIR__ . '/../includes/gate.php';
+                $next = $ticketId !== '' ? $ticketId : (string) (dbQueryOne('SELECT id FROM event_tickets WHERE booking_id = ? AND checked_in_at IS NULL ORDER BY id LIMIT 1', [$booking['id']])['id'] ?? '');
+                $issued = dbCount('SELECT COUNT(*) FROM event_tickets WHERE booking_id = ?', [$booking['id']]) > 0;
+                if ($issued && ($next === '' || UthengaGate::admit($pdo, $next, (string) $userId, 'Admin gate') !== '')) $ticketsUsed = $ticketsPurchased;
+            }
             if ($ticketsUsed >= $ticketsPurchased) {
                 if ($pdo instanceof PDO && $pdo->inTransaction()) {
                     $pdo->commit();

@@ -4,14 +4,16 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 requireApprovedVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
-require_once __DIR__ . '/../includes/vendor_workspace.php';
+require_once __DIR__ . '/../includes/vendor_homes.php';
 
 $vendorId = (string) $_SESSION['user_id'];
 $self = BASE_URL . 'vendor/portal.php';
 // Names used by older links.
 $tab = ['revenue' => 'money', 'analytics' => 'money', 'activity' => 'overview', 'messages' => 'overview'][$_GET['tab'] ?? ''] ?? (string) ($_GET['tab'] ?? 'overview');
 if ($tab === 'settings') redirect(BASE_URL . 'profile.php');
-$titles = ['overview' => date('l j F'), 'bookings' => 'Bookings', 'customers' => 'Customers', 'listings' => 'Listings', 'money' => 'Money', 'reviews' => 'Reviews'];
+if ($tab === 'listings') redirect(BASE_URL . 'vendor/tickets.php');
+$kind = dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']);
+$titles = ['overview' => ['event' => 'Your events', 'transport' => 'Departures', 'accommodation' => 'Front desk', 'tour' => 'Your tours'][$kind], 'bookings' => 'Bookings', 'customers' => 'Customers', 'money' => 'Money', 'reviews' => 'Reviews'];
 if (!isset($titles[$tab])) $tab = 'overview';
 
 $text = static fn(string $key): string => trim((string) ($_GET[$key] ?? ''));
@@ -55,49 +57,8 @@ if ($notice = $_SESSION['vendor_notice'] ?? null) { unset($_SESSION['vendor_noti
 $tag = static fn(array $b): string => '<span class="tag tag-' . e($b['state']) . '">' . e($b['status']) . '</span>';
 
 if ($tab === 'overview'):
-    $tomorrow = date('Y-m-d', strtotime('+1 day'));
-    $week = vendor_sales_between($vendorId, date('Y-m-d', strtotime('-6 days')), $tomorrow);
-    $before = vendor_sales_between($vendorId, date('Y-m-d', strtotime('-13 days')), date('Y-m-d', strtotime('-6 days')));
-    $payable = uthenga_vendor_payable_summary($vendorId);
-    $sheet = vendor_day_sheet($vendorId);
-    $comingWeek = 0;
-    foreach ($sheet as $day => $lines) if ($day <= date('Y-m-d', strtotime('+6 days'))) $comingWeek += array_sum(array_column($lines, 'people'));
-    $attention = vendor_attention($vendorId);
-    $latest = array_slice(vendor_bookings($vendorId, [], 6), 0, 6);
-    $change = $before['sales'] > 0 ? round(($week['sales'] - $before['sales']) / $before['sales'] * 100) : null;
+    ('vendor_home_' . $kind)($vendorId);
 ?>
-<dl class="vw-figures">
-  <div><dt>Sales, last 7 days</dt><dd><?= formatMWK($week['sales']) ?></dd><p><?= $change === null ? ($week['sales'] > 0 ? 'Nothing sold the week before' : 'No sales yet') : ($change === 0.0 ? 'Same as the week before' : abs($change) . '% ' . ($change > 0 ? 'more' : 'less') . ' than the week before') ?></p></div>
-  <div><dt>Paid bookings, last 7 days</dt><dd><?= number_format($week['bookings']) ?></dd><p><?= number_format($before['bookings']) ?> the week before</p></div>
-  <div><dt>People coming this week</dt><dd><?= number_format($comingWeek) ?></dd><p>Guests, passengers and ticket holders</p></div>
-  <div><dt>Owed to you</dt><dd><?= formatMWK($payable['unpaid']) ?></dd><p><a href="<?= $self ?>?tab=money">See how it is worked out</a></p></div>
-</dl>
-<div class="vw-split">
-  <section class="vw-sheet">
-    <h2>Next two weeks</h2>
-    <?php if (!$sheet): ?><p class="cx-none">Nobody is booked for the next two weeks.</p><?php endif; ?>
-    <?php foreach ($sheet as $day => $lines): ?>
-      <div class="vw-day<?= $day === date('Y-m-d') ? ' is-today' : '' ?>">
-        <h3><b><?= date('j', strtotime($day)) ?></b><?= $day === date('Y-m-d') ? 'Today' : date('D', strtotime($day)) ?></h3>
-        <ul><?php foreach ($lines as $line): ?><li>
-          <span class="vw-day__time"><?= e($line['time']) ?></span>
-          <span><a href="<?= BASE_URL . e($line['href']) ?>"><?= e($line['title']) ?></a><?php if ($line['who']): ?><small><?= e(implode(', ', array_slice($line['who'], 0, 3))) ?><?= count($line['who']) > 3 ? ' and ' . (count($line['who']) - 3) . ' more' : '' ?></small><?php endif; ?></span>
-          <strong><?= (int) $line['people'] ?> <small><?= $line['note'] !== '' ? e($line['note']) : ($line['people'] === 1 ? 'person' : 'people') ?></small></strong>
-        </li><?php endforeach; ?></ul>
-      </div>
-    <?php endforeach; ?>
-  </section>
-  <div>
-    <?php if ($attention): ?><section><h2>Needs you</h2><ul class="cx-todo"><?php foreach ($attention as [$what, $verb, $href]): ?><li><span><?= e($what) ?></span><a href="<?= BASE_URL . e($href) ?>"><?= e($verb) ?></a></li><?php endforeach; ?></ul></section><?php endif; ?>
-    <section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section>
-    <section>
-      <div class="cx-head"><h2>Latest bookings</h2><a href="<?= $self ?>?tab=bookings">All bookings</a></div>
-      <?php if (!$latest): ?><p class="cx-none">Your first booking will show up here.</p><?php else: ?>
-      <ul class="vw-latest"><?php foreach ($latest as $b): ?><li><a href="<?= $self ?>?tab=bookings&amp;id=<?= rawurlencode($b['id']) ?>"><strong><?= e($b['customer']) ?></strong><span><?= e($b['title']) ?></span></a><span><?= formatMWK($b['amount']) ?><?= $tag($b) ?></span></li><?php endforeach; ?></ul><?php endif; ?>
-    </section>
-  </div>
-</div>
-
 <?php elseif ($tab === 'bookings' && $filters['id'] !== ''):
     $b = vendor_bookings($vendorId, ['id' => $filters['id']], 1)[0] ?? null; ?>
 <p><a href="<?= $self ?>?tab=bookings">Back to all bookings</a></p>
@@ -152,22 +113,6 @@ if ($tab === 'overview'):
 <div class="ws-scroll"><table class="ws-table"><thead><tr><th>Name</th><th>Contact</th><th class="num">Bookings</th><th class="num">Spent with you</th><th>Last booking</th></tr></thead><tbody>
   <?php foreach ($rows as $c): ?><tr><td><a href="<?= $self ?>?tab=bookings&amp;q=<?= rawurlencode((string) $c['email']) ?>"><?= e($c['name']) ?></a></td><td><a href="mailto:<?= e($c['email']) ?>"><?= e($c['email']) ?></a><?= $c['phone'] ? '<small>' . e($c['phone']) . '</small>' : '' ?></td><td class="num"><?= (int) $c['bookings'] ?></td><td class="num"><?= formatMWK((float) $c['spent']) ?></td><td><?= date('j M Y', strtotime($c['last_booking'])) ?></td></tr><?php endforeach; ?>
 </tbody></table></div><?php endif; ?>
-
-<?php elseif ($tab === 'listings'):
-    $services = dashboard_vendor_services($vendorId, (string) $_SESSION['user_role']);
-    $manage = ['event' => 'vendor/events-control-center.php', 'accommodation' => 'vendor/accommodation-control-center.php', 'tour' => 'vendor/tours-control-center.php', 'transport' => 'vendor/bus-control-center.php'];
-    $rows = dbQuery("SELECT l.*, (SELECT COALESCE(SUM(b.quantity), 0) FROM bookings b WHERE b.listing_id = l.id AND LOWER(b.payment_status) = 'paid') AS sold FROM listings l WHERE l.vendor_id = ? ORDER BY l.is_active DESC, l.created_at DESC", [$vendorId]);
-?>
-<?php if (!$rows): ?><p class="cx-none">You have nothing for sale yet. Pick what you offer and add it there.</p><?php else: ?>
-<div class="ws-scroll"><table class="ws-table"><thead><tr><th>Listing</th><th>Type</th><th>Price</th><th class="num">Sold</th><th>Rating</th><th>On the website</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
-  <?php foreach ($rows as $l): $item = marketplace_normalize_item($l); ?><tr>
-    <td class="ws-pic"><img src="<?= e($item['image']) ?>" alt="" loading="lazy"><span><?= e($l['title']) ?><small><?= e($l['location']) ?></small></span></td>
-    <td><?= e(UTHENGA_KIND_LABELS[$l['listing_type']] ?? ucfirst($l['listing_type'])) ?></td><td><?= e($item['price_label']) ?></td><td class="num"><?= number_format((int) $l['sold']) ?></td>
-    <td><?= dbCount('SELECT COUNT(*) FROM reviews WHERE listing_id = ?', [$l['id']]) ? number_format((float) $l['rating'], 1) : 'None yet' ?></td>
-    <td><?= $l['is_active'] ? '<a href="' . BASE_URL . e($item['detail_url']) . '">Showing</a>' : 'Hidden' ?></td><td><a href="<?= BASE_URL . e($manage[$l['listing_type']] ?? 'vendor/portal.php?tab=listings') ?><?= $l['listing_type'] === 'tour' ? '?tour=' . rawurlencode($l['id']) : '' ?>">Manage</a></td></tr><?php endforeach; ?>
-</tbody></table></div><?php endif; ?>
-<h2>Add something new</h2>
-<ul class="vw-add"><?php foreach ($services['mine'] + $services['other'] as [$label, $icon, $href]): ?><li><a href="<?= BASE_URL . e($href) ?>"><?= dashboard_icon_svg($icon) ?><?= e($label) ?></a></li><?php endforeach; ?></ul>
 
 <?php elseif ($tab === 'money'):
     $payable = uthenga_vendor_payable_summary($vendorId);

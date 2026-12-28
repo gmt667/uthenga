@@ -45,10 +45,18 @@ function dashboard_vendor_services(string $vendorId, string $role): array
     return ['mine' => $mine, 'other' => array_diff_key($all, $mine)];
 }
 
+/** The kind of business this console is laid out for. Owners of several can switch. */
+function dashboard_vendor_kind(string $vendorId, string $role): string
+{
+    $kinds = array_values(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys(dashboard_vendor_services($vendorId, $role)['mine'])))) ?: ['event'];
+    $asked = (string) ($_GET['as'] ?? $_SESSION['vendor_kind'] ?? '');
+    $home = [ROLE_EVENT_ORG => 'event', ROLE_HOTEL_MGR => 'accommodation', ROLE_TOUR_OP => 'tour', ROLE_TRANSPORT => 'transport'][$role] ?? $kinds[0];
+    return $_SESSION['vendor_kind'] = in_array($asked, $kinds, true) ? $asked : $home;
+}
+
 function dashboard_customer_tabs(): array
 {
-    return ['dashboard.php' => 'Home', 'dashboard.php?tab=bookings' => 'Trips and tickets', 'dashboard.php?tab=payments' => 'Payments', 'scan.php' => 'Scan to pay', 'dashboard.php?tab=saved' => 'Saved',
-        'shop-orders.php' => 'Shop orders', 'dashboard.php?tab=support' => 'Help', 'profile.php' => 'Account'];
+return ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders', 'profile.php' => 'Account'];
 }
 
 /** @param array{title?:string,active?:string,actions?:string} $options */
@@ -75,10 +83,20 @@ function renderDashboardChromeStart(array $options = []): void
     $vendorId = (string) ($_SESSION['user_id'] ?? '');
     $services = dashboard_vendor_services($vendorId, $role);
     $theme = uthenga_theme_preference();
+    $kind = dashboard_vendor_kind($vendorId, $role);
+    // Same places, in the words and order each trade uses.
+    $words = [
+        'event' => ['Your events', 'calendar', 'Tickets', 'Scan at the gate', 'Orders', 'Ticket buyers'],
+        'transport' => ['Departures', 'vehicle', 'Routes and fares', 'Board passengers', 'Bookings', 'Passengers'],
+        'accommodation' => ['Front desk', 'bed', 'Rooms and prices', 'Check guests in', 'Reservations', 'Guests'],
+        'tour' => ['Your tours', 'map', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
+    ][$kind];
     $links = [
-        'vendor/portal.php' => ['Today', 'home'], 'vendor/portal.php?tab=bookings' => ['Bookings', 'ticket'], 'vendor/portal.php?tab=customers' => ['Customers', 'users'],
-        'vendor/portal.php?tab=listings' => ['Listings', 'list'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
+        'vendor/portal.php' => [$words[0], $words[1]], 'vendor/scan-tickets.php' => [$words[3], 'shield'], 'vendor/tickets.php' => [$words[2], 'ticket'],
+        'vendor/portal.php?tab=bookings' => [$words[4], 'list'], 'vendor/portal.php?tab=customers' => [$words[5], 'users'],
+        'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
     ];
+    $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys($services['mine']))), [$kind]);
     $link = static function (string $href, string $label, string $icon) use ($active): string {
         return '<a href="' . BASE_URL . e($href) . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . dashboard_icon_svg($icon) . '<span>' . e($label) . '</span></a>';
     };
@@ -103,9 +121,10 @@ function renderDashboardChromeStart(array $options = []): void
   <a class="sr-only" href="#vw-main">Skip to content</a>
   <aside class="vw-side" id="vw-side">
     <a class="vw-brand" href="<?= BASE_URL ?>vendor/portal.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span><?= e(uthenga_vendor_business_name($vendorId)) ?></span></a>
+    <?php if ($others): ?><p class="vw-switch">Also yours: <?php foreach ($others as $n => $o): ?><a href="<?= BASE_URL ?>vendor/portal.php?as=<?= e($o) ?>"><?= ['event' => 'events', 'transport' => 'transport', 'accommodation' => 'accommodation', 'tour' => 'tours'][$o] ?? e($o) ?></a> <?php endforeach; ?></p><?php endif; ?>
     <nav aria-label="Business">
       <?php foreach ($links as $href => [$label, $icon]) echo $link($href, $label, $icon); ?>
-      <?php if ($services['mine']): ?><h2>Run</h2><?php foreach ($services['mine'] as [$label, $icon, $href]) echo $link($href, $label, $icon); endif; ?>
+      <?php if ($services['mine']): ?><h2>More tools</h2><?php foreach ($services['mine'] as [$label, $icon, $href]) echo $link($href, $label, $icon); endif; ?>
       <h2>Business</h2>
       <?= $link('vendor/payment-settings.php', 'Payout details', 'wallet') . $link('profile.php', 'Account', 'user') ?>
       <?php if ($services['other']): ?><details><summary>Add a service</summary><?php foreach ($services['other'] as [$label, $icon, $href]) echo $link($href, $label, $icon); ?></details><?php endif; ?>

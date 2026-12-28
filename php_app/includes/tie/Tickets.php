@@ -699,12 +699,25 @@ final class UthengaTicketsService
         $st = $db->prepare('SELECT * FROM bookings WHERE id=? LIMIT 1');
         $st->execute([$bookingId]);
         $booking = $st->fetch();
-        if (!is_array($booking) || $booking['listing_type'] !== 'event') return 0;
+        if (!is_array($booking) || !in_array($booking['listing_type'], ['event', 'tour', 'accommodation'], true)) return 0;
         if ($booking['payment_status'] !== 'Paid' || (int) $booking['quantity'] <= 0) return 0;
         return (new self($db))->issueTickets($booking);
     }
 
     public function issueTickets(array $booking): int
+    {
+        // Two browser tabs opening the same ticket must not both issue it.
+        $own = !$this->db->inTransaction();
+        if ($own) $this->db->beginTransaction();
+        try {
+            $this->db->prepare('SELECT id FROM bookings WHERE id=? FOR UPDATE')->execute([$booking['id']]);
+            $issued = $this->issueLocked($booking);
+            if ($own) $this->db->commit();
+            return $issued;
+        } catch (Throwable $error) { if ($own && $this->db->inTransaction()) $this->db->rollBack(); throw $error; }
+    }
+
+    private function issueLocked(array $booking): int
     {
         $existing = $this->countVal('SELECT COUNT(*) FROM event_tickets WHERE booking_id=?', [$booking['id']]);
         $want = max((int) $booking['quantity'] - $existing, 0);

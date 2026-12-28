@@ -10,7 +10,7 @@ requireCustomer();
 $activeNav = 'shop';
 $cartItems = uthenga_shop_cart_items();
 if (empty($cartItems)) {
-    redirect(BASE_URL . 'shop-cart.php');
+    redirect(BASE_URL . 'shop-orders.php');
 }
 
 $settings = uthenga_shop_settings();
@@ -34,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'preferred_delivery_time' => $_POST['preferred_delivery_time'] ?? '',
             'payment_method'          => $_POST['payment_method'] ?? 'cash_on_delivery',
             'user_id'                 => $userId,
+            'age_confirmed'           => ($_POST['age_confirmed'] ?? '') === '1',
         ]);
 
         if (!$result['success']) {
@@ -48,281 +49,33 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-require_once __DIR__ . '/includes/header.php';
+$alcohol = uthenga_shop_has_alcohol($cartItems);
+$old = static fn(string $key, $saved = ''): string => e((string) ($_POST[$key] ?? $saved));
+require_once __DIR__ . '/includes/dashboard_shell.php';
+renderDashboardChromeStart(['title' => 'Checkout', 'active' => 'shop-orders.php']);
 ?>
-<style>
-  .checkout-layout { display:grid; grid-template-columns: minmax(0, 1.2fr) minmax(300px, .8fr); gap:1.25rem; padding:2rem 0 3rem; }
-  .checkout-panel, .checkout-summary { padding:1.25rem; border:1px solid var(--clr-border); border-radius:24px; background:var(--clr-surface); }
-  .checkout-summary { position:sticky; top:84px; height: fit-content; }
-  .field-grid { display:grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .9rem; }
-  .summary-line { display:flex; justify-content:space-between; gap:1rem; padding:.55rem 0; border-bottom:1px solid var(--clr-border); }
-  .summary-line:last-child { border-bottom:none; font-weight:800; font-size:1.05rem; }
-  @media (max-width: 960px) {
-    .checkout-layout { grid-template-columns: 1fr; }
-    .checkout-summary { position: static; }
-    .field-grid { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 768px) {
-    .checkout-layout {
-      gap: 1rem;
-      padding: 1.25rem 0 2rem;
-    }
-
-    .checkout-panel,
-    .checkout-summary {
-      padding: 1rem;
-      border-radius: 20px;
-    }
-
-    .field-grid {
-      gap: .75rem;
-    }
-
-    .checkout-panel .product-actions {
-      width: 100%;
-      flex-direction: column;
-      align-items: stretch;
-    }
-
-    .checkout-panel .product-actions .btn {
-      width: 100%;
-      justify-content: center;
-    }
-
-    .summary-line {
-      gap: .75rem;
-      padding: .5rem 0;
-      font-size: .88rem;
-    }
-
-    .checkout-summary {
-      order: -1;
-    }
-  }
-  @media (max-width: 480px) {
-    .checkout-panel,
-    .checkout-summary {
-      padding: .9rem;
-      border-radius: 18px;
-    }
-
-    .checkout-panel h3,
-    .checkout-summary h3 {
-      font-size: 1.05rem;
-    }
-
-    .form-control,
-    .btn {
-      min-height: 42px;
-    }
-
-    .checkout-panel textarea.form-control {
-      min-height: 92px;
-    }
-
-    .summary-line:last-child {
-      font-size: .98rem;
-    }
-  }
-  @media (max-width: 360px) {
-    .checkout-layout {
-      gap: .85rem;
-      padding: 1rem 0 1.6rem;
-    }
-
-    .checkout-panel,
-    .checkout-summary {
-      padding: .8rem;
-      border-radius: 16px;
-    }
-
-    .page-header {
-      gap: .6rem;
-    }
-
-    .page-header .page-title {
-      font-size: 1.16rem;
-      line-height: 1.15;
-    }
-
-    .page-header .text-muted {
-      font-size: .8rem;
-      line-height: 1.4;
-    }
-
-    .checkout-panel h3,
-    .checkout-summary h3 {
-      font-size: 1rem;
-    }
-
-    .field-grid {
-      gap: .65rem;
-    }
-
-    .summary-line {
-      gap: .5rem;
-      padding: .42rem 0;
-      font-size: .8rem;
-    }
-
-    .summary-line span,
-    .summary-line strong {
-      min-width: 0;
-      word-break: break-word;
-    }
-
-    .product-actions {
-      gap: .4rem;
-    }
-
-    .product-actions .btn {
-      min-height: 38px;
-      font-size: .8rem;
-      padding-inline: .7rem;
-    }
-  }
-  @media (max-width: 320px) {
-    .checkout-layout {
-      gap: .75rem;
-      padding: .9rem 0 1.4rem;
-    }
-
-    .checkout-panel,
-    .checkout-summary {
-      padding: .72rem;
-      border-radius: 14px;
-    }
-
-    .page-header .page-title {
-      font-size: 1.05rem;
-    }
-
-    .page-header .text-muted {
-      font-size: .75rem;
-    }
-
-    .form-control,
-    .btn {
-      min-height: 38px;
-      font-size: .78rem;
-    }
-
-    .checkout-panel textarea.form-control {
-      min-height: 84px;
-    }
-
-    .summary-line {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: .15rem;
-      padding: .35rem 0;
-      font-size: .75rem;
-    }
-
-    .summary-line strong {
-      justify-self: end;
-      font-size: .78rem;
-    }
-
-    .checkout-summary .glass-panel {
-      padding: .7rem !important;
-    }
-
-    .product-actions .btn {
-      min-height: 36px;
-      padding-inline: .65rem;
-    }
-  }
-</style>
-
-<div class="container">
-  <div style="padding:2rem 0 1rem;">
-    <div class="page-header">
-      <div>
-        <h1 class="page-title">Checkout</h1>
-        <p class="text-muted">Complete your delivery details and choose how you would like to pay.</p>
-      </div>
-      <div class="dashboard-head-meta">
-        <a href="<?= BASE_URL ?>shop-cart.php" class="btn btn-secondary btn-sm">Back to Cart</a>
-      </div>
-    </div>
-  </div>
-
-  <?php if ($error !== ''): ?>
-    <div class="glass-panel" style="padding:1rem;margin-bottom:1rem;border-left:4px solid var(--clr-red);"><strong><?= e($error) ?></strong></div>
-  <?php endif; ?>
-
-  <div class="checkout-layout">
-    <section class="checkout-panel">
-      <div class="section-label">Delivery Details</div>
-      <h3 style="margin-top:.25rem;">Where should we deliver?</h3>
-      <form method="post" class="grid" style="gap:1rem;margin-top:1rem;">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-        <div class="field-grid">
-          <label class="form-group">
-            <span class="form-label">Full Name</span>
-            <input type="text" name="customer_name" class="form-control" value="<?= e($user['name'] ?? ($_SESSION['user_name'] ?? '')) ?>" required>
-          </label>
-          <label class="form-group">
-            <span class="form-label">Email Address</span>
-            <input type="email" name="customer_email" class="form-control" value="<?= e($user['email'] ?? ($_SESSION['user_email'] ?? '')) ?>" required>
-          </label>
-        </div>
-        <div class="field-grid">
-          <label class="form-group">
-            <span class="form-label">Phone Number</span>
-            <input type="text" name="customer_phone" class="form-control" value="<?= e($user['phone'] ?? '') ?>" required>
-          </label>
-          <label class="form-group">
-            <span class="form-label">Preferred Delivery Time</span>
-            <input type="text" name="preferred_delivery_time" class="form-control" placeholder="e.g. Today after 5:00 PM">
-          </label>
-        </div>
-        <label class="form-group">
-          <span class="form-label">Delivery Address</span>
-          <textarea name="delivery_address" class="form-control" rows="3" required placeholder="House number, street, area, city"></textarea>
-        </label>
-        <label class="form-group">
-          <span class="form-label">Delivery Instructions</span>
-          <textarea name="delivery_instructions" class="form-control" rows="3" placeholder="Gate code, landmarks, or rider notes"></textarea>
-        </label>
-        <label class="form-group">
-          <span class="form-label">Payment Method</span>
-          <select name="payment_method" class="form-control" required>
-            <?php foreach (uthenga_shop_payment_methods_map() as $value => $label): ?>
-              <option value="<?= e($value) ?>"><?= e($label) ?></option>
-            <?php endforeach; ?>
-          </select>
-          <small class="text-muted" style="display:block;margin-top:.45rem;line-height:1.45;">
-            Pay Online supports Bank Transfer, Airtel Money and TNM Mpamba through the secure Uthenga Checkout.
-          </small>
-        </label>
-        <div class="product-actions">
-          <button type="submit" class="btn btn-primary">Place Order</button>
-          <a href="<?= BASE_URL ?>shop.php" class="btn btn-secondary">Continue Shopping</a>
-        </div>
-      </form>
-    </section>
-
-    <aside class="checkout-summary">
-      <div class="section-label">Cart Summary</div>
-      <h3 style="margin-top:.25rem;">Order total</h3>
-      <?php foreach ($cartItems as $item): ?>
-        <div class="summary-line" style="font-size:.9rem;">
-          <span><?= e($item['name']) ?> x <?= (int) $item['quantity'] ?></span>
-          <strong><?= uthenga_shop_money((float) $item['line_total']) ?></strong>
-        </div>
-      <?php endforeach; ?>
-      <div class="summary-line"><span>Subtotal</span><strong><?= uthenga_shop_money((float) $totals['subtotal']) ?></strong></div>
-      <div class="summary-line"><span>Delivery fee</span><strong><?= uthenga_shop_money((float) $totals['delivery_fee']) ?></strong></div>
-      <div class="summary-line"><span>Tax</span><strong><?= uthenga_shop_money((float) $totals['tax_amount']) ?></strong></div>
-      <div class="summary-line"><span>Discount</span><strong>-<?= uthenga_shop_money((float) $totals['discount_amount']) ?></strong></div>
-      <div class="summary-line"><span>Total</span><strong><?= uthenga_shop_money((float) $totals['total']) ?></strong></div>
-      <div style="margin-top:1rem;" class="glass-panel">
-        <p class="text-sm" style="margin:0;">Payments through online gateways can later plug into the same checkout flow without changing this form.</p>
-      </div>
-    </aside>
-  </div>
+<div class="ut-wrap cx-page cx-help">
+  <section>
+    <h1>Checkout</h1>
+    <?php if ($error !== ''): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+    <form method="post" class="ws-form"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
+      <label class="form-label" for="c-name">Name</label><input class="form-control" id="c-name" name="customer_name" autocomplete="name" required value="<?= $old('customer_name', $user['name'] ?? '') ?>">
+      <label class="form-label" for="c-phone">Phone, so the rider can call you</label><input class="form-control" id="c-phone" type="tel" name="customer_phone" autocomplete="tel" required value="<?= $old('customer_phone', $user['phone'] ?? '') ?>">
+      <input type="hidden" name="customer_email" value="<?= e((string) ($user['email'] ?? $_SESSION['user_email'] ?? '')) ?>">
+      <label class="form-label" for="c-where">Where should we bring it?</label><textarea class="form-control" id="c-where" name="delivery_address" rows="2" required placeholder="Area 47, sector 3, blue gate opposite the clinic"><?= $old('delivery_address') ?></textarea>
+      <label class="form-label" for="c-time">When suits you?</label><input class="form-control" id="c-time" name="preferred_delivery_time" placeholder="Today after 17:00" value="<?= $old('preferred_delivery_time') ?>">
+      <label class="form-label" for="c-note">Anything the rider should know?</label><input class="form-control" id="c-note" name="delivery_instructions" value="<?= $old('delivery_instructions') ?>">
+      <label class="form-label" for="c-pay">How will you pay?</label><select class="form-control" id="c-pay" name="payment_method"><?php foreach (uthenga_shop_payment_methods_map() as $value => $label): ?><option value="<?= e($value) ?>" <?= ($_POST['payment_method'] ?? '') === $value ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
+      <?php if ($alcohol): ?><label class="ut-check"><input type="checkbox" name="age_confirmed" value="1" required>I am 18 or older and will show my ID when it arrives</label><?php endif; ?>
+      <button class="btn btn-primary">Place order for <?= uthenga_shop_money((float) $totals['total']) ?></button>
+    </form>
+  </section>
+  <section>
+    <h2>Your order</h2>
+    <table class="ws-table"><tbody><?php foreach ($cartItems as $item): ?><tr><td><?= (int) $item['quantity'] ?> <?= e($item['name']) ?></td><td class="num"><?= uthenga_shop_money((float) $item['line_total']) ?></td></tr><?php endforeach; ?>
+      <tr><td>Delivery</td><td class="num"><?= $totals['delivery_fee'] > 0 ? uthenga_shop_money((float) $totals['delivery_fee']) : 'Free' ?></td></tr><?php if ($totals['tax_amount'] > 0): ?><tr><td>Tax</td><td class="num"><?= uthenga_shop_money((float) $totals['tax_amount']) ?></td></tr><?php endif; ?>
+      <tr class="sh-total"><td>To pay</td><td class="num"><?= uthenga_shop_money((float) $totals['total']) ?></td></tr></tbody></table>
+    <p><a href="<?= BASE_URL ?>shop-orders.php">Change cart</a></p>
+  </section>
 </div>
-
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
+<?php renderDashboardChromeEnd();

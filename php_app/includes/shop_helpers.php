@@ -970,12 +970,8 @@ if (!function_exists('uthenga_shop_products')) {
             $sql .= ' LIMIT ' . max(1, (int) $filters['limit']);
         }
 
-        $rows = dbQuery($sql, $params);
-        if (!empty($rows)) {
-            return $rows;
-        }
-
-        return uthenga_shop_filter_default_catalog(uthenga_shop_default_catalog(), $filters);
+        // An empty result is a real answer. The built-in list is not in stock.
+        return dbQuery($sql, $params);
     }
 }
 
@@ -1051,6 +1047,16 @@ if (!function_exists('uthenga_shop_cart_enrich')) {
         }
 
         return $enriched;
+    }
+}
+
+if (!function_exists('uthenga_shop_has_alcohol')) {
+    /** True when any product is for adults only. */
+    function uthenga_shop_has_alcohol(array $products): bool {
+        foreach ($products as $product) {
+            if (!empty($product['requires_age_verification']) || in_array($product['category_slug'] ?? '', ['wine', 'beer', 'spirits', 'ciders-rtds'], true)) return true;
+        }
+        return false;
     }
 }
 
@@ -1454,12 +1460,18 @@ if (!function_exists('uthenga_shop_create_order_from_cart')) {
         if (empty($cartItems)) {
             return ['success' => false, 'error' => 'Your cart is empty.'];
         }
+        // Checked here, not on the page, so no form or API can skip it.
+        $isAlcohol = uthenga_shop_has_alcohol($cartItems);
+        if ($isAlcohol && empty($details['age_confirmed'])) {
+            return ['success' => false, 'error' => 'Alcohol is only for people aged 18 or over. Confirm your age to order it.'];
+        }
 
         $customerName = trim((string) ($details['customer_name'] ?? ''));
         $customerEmail = trim((string) ($details['customer_email'] ?? ''));
         $customerPhone = trim((string) ($details['customer_phone'] ?? ''));
         $deliveryAddress = trim((string) ($details['delivery_address'] ?? ''));
         $deliveryInstructions = trim((string) ($details['delivery_instructions'] ?? ''));
+        if ($isAlcohol) $deliveryInstructions = trim('Contains alcohol: check ID, 18+. ' . $deliveryInstructions);
         $preferredDeliveryTime = trim((string) ($details['preferred_delivery_time'] ?? ''));
         $paymentMethod = trim((string) ($details['payment_method'] ?? 'cash_on_delivery'));
         $userId = trim((string) ($details['user_id'] ?? ''));

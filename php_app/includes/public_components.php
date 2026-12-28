@@ -77,3 +77,82 @@ function ut_event_row(array $event): void
     </li>
     <?php
 }
+
+/** Real departures that still have seats, soonest first. */
+function ut_next_departures(int $limit): array
+{
+    require_once __DIR__ . '/tie/bootstrap.php';
+    if (!UthengaTieFeatureFlags::enabled('bus_operations') || !uthenga_table_exists('tie_bus_departures')) return [];
+    $found = [];
+    try {
+        foreach ((new UthengaTieKernel())->busOperations->searchDepartures([])['departures'] as $departure) {
+            $seats = array_sum(array_column($departure['seat_classes'], 'remaining_seats'));
+            if ($seats > 0) $found[] = $departure + ['seats' => $seats, 'fare' => min(array_column($departure['seat_classes'], 'price'))];
+            if (count($found) === $limit) break;
+        }
+    } catch (Throwable $error) {
+        error_log('[Uthenga] Departures unavailable: ' . $error->getMessage());
+    }
+    return $found;
+}
+
+function ut_departure_board(array $departures): void
+{
+    ?>
+    <table>
+      <thead><tr><th scope="col">Leaves</th><th scope="col">To</th><th scope="col">From</th><th scope="col">Company</th><th scope="col">Seats left</th><th scope="col">Fare</th></tr></thead>
+      <tbody>
+      <?php foreach ($departures as $d): $at = (new DateTimeImmutable($d['departure_at']))->setTimezone(new DateTimeZone('Africa/Blantyre')); ?>
+        <tr>
+          <td><b><?= $at->format('H:i') ?></b> <?= $at->format('D j M') ?></td>
+          <td><a href="<?= BASE_URL ?>bus-tickets.php?from=<?= rawurlencode($d['origin']) ?>&amp;to=<?= rawurlencode($d['destination']) ?>&amp;date=<?= $at->format('Y-m-d') ?>"><?= e($d['destination']) ?></a></td>
+          <td><?= e($d['origin']) ?></td><td><?= e($d['operator']) ?></td><td><?= (int) $d['seats'] ?></td><td><?= e(formatMWK((float) $d['fare'])) ?></td>
+        </tr>
+      <?php endforeach; ?>
+      </tbody>
+    </table>
+    <?php
+}
+
+/**
+ * A page that lists places or tours: search on the ticket, then the results.
+ * @param array{title:string,items:array,empty:string,action:string,unit:string,extra?:callable} $page
+ */
+function ut_directory(array $page): void
+{
+    $search = trim((string) ($_GET['q'] ?? ''));
+    $where = trim((string) ($_GET['location'] ?? ''));
+    $budget = max(0, (int) ($_GET['budget'] ?? 0));
+    $sort = (string) ($_GET['sort'] ?? '');
+    $locations = array_values(array_unique(array_filter(array_map(static fn(array $i): string => trim((string) ($i['location'] ?? '')), $page['items']))));
+    sort($locations);
+    $items = array_values(array_filter($page['items'], static function (array $i) use ($search, $where, $budget): bool {
+        if ($search !== '' && stripos($i['title'] . ' ' . $i['description'] . ' ' . $i['location'], $search) === false) return false;
+        if ($where !== '' && stripos((string) $i['location'], $where) === false) return false;
+        return $budget === 0 || (uthenga_from_price($i) > 0 && uthenga_from_price($i) <= $budget);
+    }));
+    if ($sort === 'price') usort($items, static fn(array $a, array $b): int => uthenga_from_price($a) <=> uthenga_from_price($b));
+    if ($sort === 'rating') usort($items, static fn(array $a, array $b): int => (float) $b['rating'] <=> (float) $a['rating']);
+    ?>
+    <section class="ut-lead"><div class="ut-wrap">
+      <h1><?= e($page['title']) ?></h1>
+      <form class="ut-ticket" method="get" action="<?= BASE_URL . e($page['action']) ?>">
+        <div class="ut-ticket__fields">
+          <label class="ut-field"><span>Name or place</span><input type="search" name="q" value="<?= e($search) ?>" placeholder="Anything"></label>
+          <label class="ut-field"><span>Where</span><select name="location"><option value="">Anywhere</option><?php foreach ($locations as $l): ?><option <?= $l === $where ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
+          <label class="ut-field"><span>Up to</span><select name="budget"><option value="0">Any price</option><?php foreach ([50000, 100000, 150000, 250000] as $b): ?><option value="<?= $b ?>" <?= $budget === $b ? 'selected' : '' ?>><?= formatMWK($b) ?></option><?php endforeach; ?></select></label>
+          <label class="ut-field"><span>Order by</span><select name="sort"><option value="">Picks</option><option value="price" <?= $sort === 'price' ? 'selected' : '' ?>>Lowest price</option><option value="rating" <?= $sort === 'rating' ? 'selected' : '' ?>>Best rated</option></select></label>
+        </div><button class="ut-ticket__stub">Search</button>
+      </form>
+    </div></section>
+    <div class="ut-wrap ut-dir">
+      <?php if (!$items): ?><p class="ut-empty"><?= e($page['empty']) ?> <a href="<?= BASE_URL . e($page['action']) ?>">Clear the search</a></p><?php endif; ?>
+      <ul><?php foreach ($items as $i): $rated = (float) $i['rating'] > 0; ?>
+        <li><a href="<?= BASE_URL . e($i['detail_url']) ?>"><img src="<?= e($i['image']) ?>" alt="" loading="lazy">
+          <span class="ut-dir__name"><strong><?= e($i['title']) ?></strong><?php if ($rated): ?><span><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m12 2 3 6.500 7 .8-5.200 4.800 1.400 7L12 17.600 5.800 21.100l1.400-7L2 9.300l7-.8z"/></svg> <?= number_format((float) $i['rating'], 1) ?><span class="sr-only"> out of 5</span></span><?php endif; ?></span>
+          <span><?= e($i['location']) ?></span>
+          <?php if (isset($page['extra']) && ($line = ($page['extra'])($i)) !== ''): ?><span><?= e($line) ?></span><?php endif; ?>
+          <span class="ut-dir__price"><?php $price = uthenga_from_price($i); ?><?= $price > 0 ? '<b>' . formatMWK($price) . '</b> ' . e($page['unit']) : 'Ask for a price' ?></span></a></li><?php endforeach; ?></ul>
+    </div>
+    <?php
+}

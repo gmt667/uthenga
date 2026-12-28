@@ -67,70 +67,6 @@ function ticketStatusLabel(string $status): string {
         default => ucwords(str_replace(['_', '-'], ' ', strtolower(trim($status)))),
     };
 }
-$downloadMode = (string) ($_GET['download'] ?? '');
-
-if ($downloadMode === 'pdf') {
-    $safeTitle = preg_replace('/[^A-Z0-9\-]+/i', '-', (string) ($bk['listing_title'] ?? 'ticket')) ?: 'ticket';
-    header('Content-Type: application/pdf');
-    header('Content-Disposition: attachment; filename="uthenga-ticket-' . $safeTitle . '.pdf"');
-    $ticketLines = [
-        'UTHENGA ENTRY TICKET',
-        'Event: ' . (string) ($bk['listing_title'] ?? ''),
-        'Ticket Code: ' . $ticketCode,
-        'Customer: ' . (string) ($bk['customer_name'] ?? ''),
-        'Email: ' . (string) ($bk['customer_email'] ?? ''),
-        'Location: ' . (string) ($listing['location'] ?? 'Venue Details'),
-        'Date: ' . (string) ($listingMeta['date'] ?? 'TBC'),
-        'Time: ' . (string) ($listingMeta['time'] ?? 'TBC'),
-        'Ticket Type: ' . (string) ($details['ticket_type'] ?? 'Standard'),
-        'Quantity: ' . (string) ((int) $bk['quantity'] . ' Ticket' . ((int) $bk['quantity'] > 1 ? 's' : '')),
-        'Used: ' . (string) ((int) $bk['tickets_used'] . ' / ' . (int) $bk['quantity']),
-        'Status: ' . (string) ($bk['ticket_status'] ?? 'active'),
-        'Gate Instruction: Present this ticket at the venue for scanning.',
-    ];
-
-    $pdfText = function_exists('iconv') ? @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', implode("\n", $ticketLines)) : implode("\n", $ticketLines);
-    $pdfText = preg_replace('/[^\x09\x0A\x0D\x20-\x7E]/', '', (string) $pdfText) ?: '';
-    $pdfText = str_replace(['\\', '(', ')', "\r"], ['\\\\', '\\(', '\\)', ''], $pdfText);
-    $contentLines = [];
-    $y = 780;
-    foreach (explode("\n", $pdfText) as $line) {
-        $contentLines[] = 'BT /F1 12 Tf 48 ' . $y . ' Td (' . $line . ') Tj ET';
-        $y -= 20;
-        if ($y < 60) {
-            break;
-        }
-    }
-
-    $objects = [];
-    $catalogId = 1;
-    $pagesId = 2;
-    $fontId = 3;
-    $pageId = 4;
-    $contentId = 5;
-    $contentStream = implode("\n", $contentLines);
-    $objects[$fontId] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
-    $objects[$contentId] = "<< /Length " . strlen($contentStream) . " >>\nstream\n" . $contentStream . "\nendstream";
-    $objects[$pageId] = '<< /Type /Page /Parent ' . $pagesId . ' 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 ' . $fontId . ' 0 R >> >> /Contents ' . $contentId . ' 0 R >>';
-    $objects[$pagesId] = '<< /Type /Pages /Kids [' . $pageId . ' 0 R] /Count 1 >>';
-    $objects[$catalogId] = '<< /Type /Catalog /Pages ' . $pagesId . ' 0 R >>';
-    $pdf = "%PDF-1.4\n";
-    $offsets = [0];
-    foreach ($objects as $id => $body) {
-        $offsets[$id] = strlen($pdf);
-        $pdf .= $id . " 0 obj\n" . $body . "\nendobj\n";
-    }
-    $xrefPos = strlen($pdf);
-    $pdf .= "xref\n0 6\n";
-    $pdf .= sprintf("%010d %05d f \n", 0, 65535);
-    for ($i = 1; $i <= 5; $i++) {
-        $pdf .= sprintf("%010d %05d n \n", $offsets[$i] ?? 0, 0);
-    }
-    $pdf .= "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" . $xrefPos . "\n%%EOF";
-    echo $pdf;
-    exit;
-}
-
 // ── Per-ticket entries (each ticket gets its own unique QR code) ──────
 $eventTickets = [];
 if (uthenga_table_exists('event_tickets')) {
@@ -142,9 +78,7 @@ if (!empty($eventTickets)) {
     foreach ($eventTickets as $et) {
         $tickets[] = [
             'id' => (string) $et['id'],
-            'qr_payload' => $et['qr_token']
-                ? 'UTHENGA|' . $et['id'] . '|' . $et['qr_token'] . '|' . ($et['verification_signature'] ?? '')
-                : $et['id'],
+            'token' => (string) $et['qr_token'],
             'holder' => trim((string) ($et['holder_name'] ?? '')) ?: (string) ($bk['customer_name'] ?? ''),
             'status' => $et['status'] ?? '',
         ];
@@ -154,7 +88,7 @@ if (!empty($eventTickets)) {
         $code = $quantity > 1 ? $ticketCode . '-' . str_pad((string) $i, 3, '0', STR_PAD_LEFT) : $ticketCode;
         $tickets[] = [
             'id' => $code,
-            'qr_payload' => $code,
+            'token' => '',
             'holder' => (string) ($bk['customer_name'] ?? ''),
             'status' => '',
         ];
@@ -170,7 +104,7 @@ if (!in_array($template, ['vip', 'vvip', 'early_bird', 'general', 'group', 'seas
 $ticketType = (string) ($details['ticket_type'] ?? 'Standard');
 $ticketNameShort = strtoupper(preg_replace('/[^A-Z0-9 ]/', '', $ticketType)) ?: 'TICKET';
 // Say only what the organiser promised for this ticket.
-$ticketRow = !empty($bk['ticket_type_id']) ? (dbQueryOne('SELECT name, description FROM ticket_types WHERE id = ?', [$bk['ticket_type_id']]) ?: []) : [];
+$ticketRow = !empty($bk['ticket_type_id']) ? (dbQueryOne('SELECT name, description, branding FROM ticket_types WHERE id = ?', [$bk['ticket_type_id']]) ?: []) : [];
 $perks = array_slice(array_values(array_filter(array_map('trim', preg_split('/[\r\n,;]+/', (string) ($ticketRow['description'] ?? ''))))), 0, 4);
 $perkIcons = [];
 
@@ -179,7 +113,9 @@ $statusCls = in_array($statusRaw, ['fully_used', 'cancelled', 'refunded'], true)
 
 require_once __DIR__ . '/../includes/dashboard_shell.php';
 require_once __DIR__ . '/../includes/customer_trips.php';
+require_once __DIR__ . '/../includes/gate.php';
 [$fromDay, $toDay] = uthenga_booking_dates($bk, $listingMeta ?: []);
+$photo = (string) ((json_decode((string) ($ticketRow['branding'] ?? ''), true) ?: [])['image'] ?? '') ?: (string) ($listing['image'] ?? '');
 $isOver = in_array($statusRaw, ['cancelled', 'refunded'], true) || strtolower((string) $bk['booking_status']) === 'cancelled' || strtolower((string) $bk['payment_status']) === 'refunded';
 
 // One pass per person or room: who holds it and what the scanner reads.
@@ -187,7 +123,7 @@ $passes = [];
 if ($bk['listing_type'] === 'transport') {
     foreach (dbQuery('SELECT t.*, d.departure_at, d.arrival_estimate FROM tie_bus_tickets t INNER JOIN tie_bus_departures d ON d.id = t.departure_id WHERE t.booking_id = ? ORDER BY t.id', [$bookingId]) as $seat) {
         $fromDay = $toDay = uthenga_local_time($seat['departure_at'], 'Y-m-d');
-        $passes[] = ['id' => $seat['id'], 'code' => $seat['id'] . '.' . $seat['qr_token'], 'holder' => $seat['passenger_name'], 'off' => ['boarded' => 'Used', 'cancelled' => 'Cancelled', 'no_show' => 'Not used'][$seat['status']] ?? '',
+        $passes[] = ['id' => $seat['id'], 'code' => strtoupper($seat['id'] . '.' . $seat['qr_token']), 'holder' => $seat['passenger_name'], 'off' => ['boarded' => 'Used', 'cancelled' => 'Cancelled', 'no_show' => 'Not used'][$seat['status']] ?? '',
             'facts' => ['Leaves' => uthenga_local_time($seat['departure_at'], 'H:i'), 'Arrives about' => $seat['arrival_estimate'] ? uthenga_local_time($seat['arrival_estimate'], 'H:i') : '', 'Seat' => (string) $seat['seat_label'], 'Vehicle' => trim($seat['vehicle_make_model'] . ' ' . $seat['vehicle_reg_number'])]];
     }
 } else {
@@ -196,33 +132,52 @@ if ($bk['listing_type'] === 'transport') {
         'tour' => ['Meet at' => (string) ($listingMeta['meetingPoint'] ?? ''), 'Run by' => (string) ($listing['vendor_name'] ?? '')],
         default => ['Check in' => $fromDay ? date('j M Y', strtotime($fromDay)) : '', 'Check out' => $toDay ? date('j M Y', strtotime($toDay)) : '', 'Host' => (string) ($listing['vendor_name'] ?? '')],
     };
-    foreach ($eventTickets ? $tickets : [] as $tk) $passes[] = ['id' => $tk['id'], 'code' => str_starts_with((string) $tk['qr_payload'], 'UTHENGA|') ? $tk['qr_payload'] : '', 'holder' => $tk['holder'], 'facts' => $facts,
+    foreach ($eventTickets ? $tickets : [] as $tk) $passes[] = ['id' => $tk['id'], 'code' => $tk['token'] !== '' ? UthengaGate::code($tk['id'], $tk['token']) : '', 'holder' => $tk['holder'], 'facts' => $facts,
         'off' => ['CHECKED_IN' => 'Used', 'CHECKED_OUT' => 'Used', 'CANCELLED' => 'Cancelled', 'REFUNDED' => 'Refunded', 'TRANSFERRED' => 'Given to someone else'][strtoupper((string) $tk['status'])] ?? ''];
 }
-$hint = ['transport' => 'Show this to the driver.', 'accommodation' => 'Show this at reception.', 'tour' => 'Show this to your guide.'][$bk['listing_type']] ?? 'Show this at the gate.';
-renderDashboardChromeStart(['title' => (string) $bk['listing_title'], 'active' => 'dashboard.php?tab=bookings', 'scripts' => ['assets/js/qrcode-generator.js']]);
+$kind = (string) $bk['listing_type'];
+$hint = ['transport' => 'Show this to the driver', 'accommodation' => 'Show this at reception', 'tour' => 'Show this to your guide'][$kind] ?? 'Show this at the gate';
+$place = (string) ($listing['location'] ?? '');
+$tier = $kind === 'event' && stripos((string) ($ticketRow['name'] ?? $ticketType), 'vip') !== false ? ' tk--vip' : '';
+$route = $kind === 'transport' ? [(string) ($listingMeta['routeFrom'] ?? ''), (string) ($listingMeta['routeTo'] ?? '')] : ['', ''];
+$nights = $kind === 'accommodation' && $fromDay && $toDay ? max(1, (int) round((strtotime($toDay) - strtotime($fromDay)) / 86400)) : 0;
+renderDashboardChromeStart(['title' => (string) $bk['listing_title'], 'active' => 'dashboard.php', 'scripts' => ['assets/js/qrcode-generator.js']]);
 ?>
 <div class="tk-page"><div class="tk-column">
-  <p class="tk-bar"><a href="<?= BASE_URL ?>dashboard.php?tab=bookings">All trips</a><button type="button" class="ut-link" onclick="print()">Print</button><a href="?id=<?= rawurlencode($bookingId) ?>&amp;download=pdf">Save as PDF</a></p>
-  <?php if (!$passes): ?><div class="alert alert-info">Your payment is confirmed. The ticket is still being prepared; refresh in a moment, or <a href="<?= BASE_URL ?>dashboard.php?tab=support&amp;booking=<?= rawurlencode($bookingId) ?>">ask for help</a>.</div><?php endif; ?>
-  <?php foreach ($passes as $n => $pass): $off = $isOver ? 'Cancelled' : $pass['off']; ?>
-    <article class="tk<?= $off !== '' ? ' is-off' : '' ?>">
-      <?php if (!empty($listing['image'])): ?><img class="tk-photo" src="<?= e($listing['image']) ?>" alt=""><?php endif; ?>
-      <header>
-        <p class="cx-pass__day"><?php if ($fromDay): ?><b><?= date('j', strtotime($fromDay)) ?></b><span><?= date('M Y', strtotime($fromDay)) ?></span><?php endif; ?></p>
-        <div><h1><?= e($bk['listing_title']) ?></h1><p><?= e((string) ($listing['location'] ?? '')) ?></p></div>
-      </header>
-      <?php if ($off !== ''): ?><p class="tk-off"><?= e($off) ?></p>
-      <?php elseif ($pass['code'] !== ''): ?><div class="qr-code" data-qr="<?= e($pass['code']) ?>" role="img" aria-label="Entry code"></div><p class="tk-hint"><?= $hint ?> It works once, so do not post it online.</p>
-      <?php else: ?><p class="tk-hint"><?= $hint ?></p><?php endif; ?>
-      <dl class="ws-facts">
-        <dt>Name</dt><dd><?= e($pass['holder']) ?></dd>
-        <?php foreach (array_filter($pass['facts'], static fn($v): bool => trim((string) $v) !== '') as $label => $value): ?><dt><?= e($label) ?></dt><dd><?= e($value) ?></dd><?php endforeach; ?>
-        <dt>Number</dt><dd><?= e($pass['id']) ?></dd>
-      </dl>
-      <?php if (count($passes) > 1): ?><footer><?= $n + 1 ?> of <?= count($passes) ?></footer><?php endif; ?>
+  <p class="tk-bar"><a href="<?= BASE_URL ?>dashboard.php">All my tickets</a><button type="button" class="ut-link" onclick="print()">Print or save as PDF</button></p>
+  <?php if (!$passes): ?><div class="alert alert-info">Your payment is confirmed. The ticket is still being prepared; refresh in a moment, or <a href="<?= BASE_URL ?>support.php">ask for help</a>.</div><?php endif; ?>
+  <?php foreach ($passes as $n => $pass): $off = $isOver ? 'Cancelled' : $pass['off']; $facts = array_filter($pass['facts'], static fn($v): bool => trim((string) $v) !== ''); ?>
+    <article class="tk tk--<?= e($kind) ?><?= $tier ?><?= $off !== '' ? ' is-off' : '' ?>">
+      <div class="tk-main">
+        <?php if ($kind === 'transport' && $route[0] !== ''): unset($facts['Leaves'], $facts['Arrives about']); ?>
+          <h1 class="sr-only"><?= e($bk['listing_title']) ?></h1>
+          <?php if ($photo !== ''): ?><img class="tk-photo" src="<?= e($photo) ?>" alt=""><?php endif; ?>
+          <div class="tk-route">
+            <p><b><?= e($pass['facts']['Leaves']) ?></b><strong><?= e($route[0]) ?></strong></p>
+            <svg viewBox="0 0 300 40" preserveAspectRatio="none" aria-hidden="true"><path d="M0 20H300" stroke="currentColor" stroke-width="22"/><path d="M8 20H300" stroke="#fff" stroke-width="3" stroke-dasharray="16 12"/></svg>
+            <p><b><?= e($pass['facts']['Arrives about'] ?: '') ?></b><strong><?= e($route[1]) ?></strong></p>
+          </div>
+          <p class="tk-when"><?= $fromDay ? e(date('l j F Y', strtotime($fromDay))) : '' ?></p>
+          <p class="tk-where">From <?= e($place) ?></p>
+        <?php else: ?>
+          <?php if ($photo !== ''): ?><img class="tk-photo" src="<?= e($photo) ?>" alt=""><?php endif; ?>
+          <div class="tk-title">
+            <?php if ($fromDay && !$nights): ?><p class="cx-pass__day"><b><?= date('j', strtotime($fromDay)) ?></b><span><?= date('M Y', strtotime($fromDay)) ?></span></p><?php endif; ?>
+            <div><h1><?= e($bk['listing_title']) ?></h1><p class="tk-where"><?= e($place) ?></p></div>
+          </div>
+          <?php if ($nights): unset($facts['Check in'], $facts['Check out']); ?><div class="tk-stay"><p>Check in<b><?= date('D j M', strtotime($fromDay)) ?></b></p><p><b><?= $nights ?></b><?= $nights === 1 ? 'night' : 'nights' ?></p><p>Check out<b><?= date('D j M', strtotime($toDay)) ?></b></p></div><?php endif; ?>
+        <?php endif; ?>
+        <dl class="tk-facts"><div><dt>Name</dt><dd><?= e($pass['holder']) ?></dd></div><?php foreach ($facts as $label => $value): ?><div><dt><?= e($label) ?></dt><dd><?= e($value) ?></dd></div><?php endforeach; ?></dl>
+      </div>
+      <div class="tk-stub">
+        <?php if ($off !== ''): ?><p class="tk-off"><?= e($off) ?></p>
+        <?php elseif ($pass['code'] !== ''): ?><div class="qr-code" data-qr="<?= e($pass['code']) ?>" role="img" aria-label="Entry code"></div><p><?= $hint ?>. It works once.</p>
+        <?php else: ?><p><?= $hint ?>.</p><?php endif; ?>
+        <p class="tk-no"><?= e($pass['id']) ?><?= count($passes) > 1 ? '<br>' . ($n + 1) . ' of ' . count($passes) : '' ?></p>
+        <img src="<?= BASE_URL ?>assets/images/favicon.png" alt="Uthenga" width="34" height="34">
+      </div>
     </article>
   <?php endforeach; ?>
-  <p class="tk-bar"><a href="<?= BASE_URL ?>dashboard.php?tab=support&amp;booking=<?= rawurlencode($bookingId) ?>">Something wrong with this booking?</a></p>
+  <p class="tk-bar"><span>Keep the code to yourself: whoever shows it first gets in.</span><a href="<?= BASE_URL ?>support.php">Get help with this booking</a></p>
 </div></div>
 <?php renderDashboardChromeEnd();

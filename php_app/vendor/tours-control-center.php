@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/auth_check.php';
 requireApprovedVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
 require_once __DIR__ . '/../includes/vendor_workspace.php';
+require_once __DIR__ . '/../includes/image_upload.php';
 
 $vendorId = (string) $_SESSION['user_id'];
 $self = BASE_URL . 'vendor/tours-control-center.php';
@@ -16,21 +17,6 @@ if ($tourId !== '' && $tourId !== 'new') {
     if (!$tour) redirect($self);
 }
 $meta = $tour ? (json_decode((string) $tour['meta'], true) ?: []) : [];
-
-/** Saves an uploaded picture and returns its address. */
-function tour_store_image(array $file): string
-{
-    if ($file['error'] !== UPLOAD_ERR_OK || $file['size'] > 5 * 1024 * 1024) throw new RuntimeException('The picture must be under 5 MB.');
-    $types = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];
-    // Judge the file by its content, never by the name or type the browser sent.
-    $type = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-    if (!isset($types[$type]) || !getimagesize($file['tmp_name'])) throw new RuntimeException('Use a JPG, PNG or WebP picture.');
-    $dir = __DIR__ . '/../uploads/tours';
-    if (!is_dir($dir) && !mkdir($dir, 0755, true)) throw new RuntimeException('The picture could not be saved.');
-    $name = bin2hex(random_bytes(12)) . '.' . $types[$type];
-    if (!move_uploaded_file($file['tmp_name'], $dir . '/' . $name)) throw new RuntimeException('The picture could not be saved.');
-    return BASE_URL . 'uploads/tours/' . $name;
-}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $field = static fn(string $key, int $max = 255): string => mb_substr(trim((string) ($_POST[$key] ?? '')), 0, $max);
@@ -77,7 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $image = (string) ($tour['image'] ?? '');
         if (!$errors && !empty($_FILES['image']['name'])) {
-            try { $image = tour_store_image($_FILES['image']); } catch (RuntimeException $problem) { $errors[] = $problem->getMessage(); }
+            try { $image = uthenga_store_image($_FILES['image'], 'tours'); } catch (RuntimeException $problem) { $errors[] = $problem->getMessage(); }
         }
         if (!$errors && $image === '') $errors[] = 'Add a picture of the tour.';
         // Keep what was typed when something needs fixing.

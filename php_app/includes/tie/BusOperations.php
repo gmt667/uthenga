@@ -358,6 +358,7 @@ final class UthengaTieBusOperationsService
 
             [$ticketId, $token] = str_contains($code, '.') ? explode('.', $code, 2) : [$code, null];
             $ticketId = strtoupper(trim($ticketId));
+            if ($token !== null) $token = strtolower($token);
             $stmt = $db->prepare('SELECT t.*, l.vendor_id AS listing_vendor_id FROM tie_bus_tickets t
                 INNER JOIN tie_bus_departures d ON d.id=t.departure_id INNER JOIN listings l ON l.id=d.listing_id WHERE t.id=? LIMIT 1 FOR UPDATE');
             $stmt->execute([$ticketId]);
@@ -427,6 +428,7 @@ final class UthengaTieBusOperationsService
         $db = $this->db(); $db->beginTransaction();
         try {
             $seat = $this->lockedDepartureSeat($departureSeatId);
+            if (uthenga_is_unsellable_sample((string) $seat['vendor_id'])) throw UthengaTieErrors::validation(['departure' => 'This is a sample trip, so it cannot be booked.']);
             if ($seat['departure_status'] !== 'scheduled') throw UthengaTieErrors::validation(['departure' => 'This departure is no longer open for booking.']);
             // The vendor-side "Schedule a Trip" wizard only enforces "vehicle
             // required" in its own JS — createDeparture() itself never writes

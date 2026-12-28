@@ -11,21 +11,28 @@ $navIsVendor = isLoggedIn() && in_array($navRole, VENDOR_ROLES, true);
 $navName = trim(explode(' ', (string) ($_SESSION['user_name'] ?? ''))[0]) ?: 'Account';
 $navActive = $activeNav ?? '';
 $navItems = [
-    ['transport', 'bus-tickets.php', 'Buses'],
-    ['quick-travel', 'mbanda/index.php', 'Taxis'],
+    ['home', 'index.php', 'Home'],
     ['events', 'events.php', 'Events'],
-    ['stays', 'hotels.php', 'Stays'],
-    ['tourism', 'tourism.php', 'Tours'],
+    ['stays', 'hotels.php', 'Accommodation'],
+    ['transport', 'transport.php', 'Transport'],
     ['shop', 'shop.php', 'Shop'],
-    ['ai', 'ai/chat.php', 'Ask Amai'],
+    ['tourism', 'tourism.php', 'Tourism'],
 ];
+// Every page belongs to one of the six; older pages used names of their own.
+$navGroup = ['quick-travel' => 'transport', 'mbanda' => 'transport', 'hostels' => 'stays', 'explore' => 'tourism', 'blog' => 'tourism', 'marketplace' => 'home'][$navActive] ?? $navActive;
+$navParts = [
+    'transport' => ['bus-tickets.php' => 'Buses', 'mbanda/index.php' => 'Taxis', 'car-rental.php' => 'Car hire', 'airport-transfer.php' => 'Airport transfer'],
+    'stays' => ['hotels.php' => 'Hotels', 'lodges.php' => 'Lodges', 'hostels.php' => 'Hostels'],
+    'tourism' => ['tourism.php' => 'Places', 'tours.php' => 'Tours', 'destination-guide.php' => 'District guides', 'ai/chat.php' => 'Plan with Amai'],
+][$navGroup] ?? [];
+$navHere = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
 ?>
 <nav class="ut-nav" aria-label="Main" id="main-navbar">
   <div class="ut-wrap ut-nav__bar">
     <?php $logoSize = 'md'; $logoLink = true; $logoHref = BASE_URL; require __DIR__ . '/logo.php'; ?>
     <ul class="ut-nav__links" id="site-links">
       <?php foreach ($navItems as [$key, $path, $label]): ?>
-        <li><a href="<?= BASE_URL . $path ?>" <?= $navActive === $key ? 'aria-current="page"' : '' ?>><?= e($label) ?></a></li>
+        <li><a href="<?= BASE_URL . $path ?>" <?= $navGroup === $key ? 'aria-current="page"' : '' ?>><?= e($label) ?></a></li>
       <?php endforeach; ?>
       <?php if (!isLoggedIn()): ?>
         <li class="ut-nav__extra"><a href="<?= BASE_URL ?>login.php">Sign in</a></li>
@@ -33,6 +40,7 @@ $navItems = [
       <?php endif; ?>
     </ul>
     <div class="ut-nav__side">
+      <a class="ut-nav__ask ut-hide-small" href="<?= BASE_URL ?>ai/chat.php">Ask Amai</a>
       <button type="button" class="btn theme-toggle" data-theme-toggle aria-label="Switch between light and dark" aria-pressed="false">
         <span class="theme-toggle-icon" aria-hidden="true"><?= uthenga_public_icon_svg(uthenga_theme_preference() === 'dark' ? 'moon' : 'sun') ?></span>
         <span class="theme-toggle-label"></span>
@@ -42,7 +50,7 @@ $navItems = [
           <summary><b><?= e(mb_strtoupper(mb_substr($navName, 0, 1))) ?></b><span><?= e($navName) ?></span></summary>
           <div>
             <?php foreach ($navIsCustomer
-                ? ['dashboard.php' => 'My Uthenga', 'dashboard.php?tab=bookings' => 'Trips and tickets', 'scan.php' => 'Scan to pay', 'dashboard.php?tab=payments' => 'Payments', 'dashboard.php?tab=saved' => 'Saved', 'profile.php' => 'Account']
+                ? ['dashboard.php' => 'My tickets', 'dashboard.php?tab=payments' => 'Payments', 'shop-orders.php' => 'Cart and orders', 'dashboard.php?tab=saved' => 'Saved', 'scan.php' => 'Scan to pay', 'profile.php' => 'Account']
                 : ['vendor/portal.php' => 'Business dashboard', 'vendor/get-paid.php' => 'Scan to pay', 'vendor/portal.php?tab=money' => 'Money', 'profile.php' => 'Account'] as $path => $label): ?>
               <a href="<?= BASE_URL . $path ?>"><?= e($label) ?></a>
             <?php endforeach; ?>
@@ -59,6 +67,7 @@ $navItems = [
     </div>
   </div>
 </nav>
+<?php if ($navParts): ?><div class="ut-parts"><div class="ut-wrap"><?php foreach ($navParts as $path => $label): ?><a href="<?= BASE_URL . $path ?>"<?= str_ends_with($navHere, '/' . $path) ? ' aria-current="page"' : '' ?>><?= e($label) ?></a><?php endforeach; ?></div></div><?php endif; ?>
 <script>
 (function () {
   var nav = document.getElementById('main-navbar'), burger = nav.querySelector('.ut-nav__burger'), menu = nav.querySelector('.ut-menu');

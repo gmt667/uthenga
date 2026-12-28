@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../gate.php';
 /**
  * Uthenga — Attendee Intelligence & Participant Management Service.
  *
@@ -497,10 +498,10 @@ class UthengaAttendeesService
         if (!empty($ticket['checked_in_at'])) throw UthengaTieErrors::validation(['ticket_id' => 'This attendee is already checked in.']);
 
         $gate = trim((string) ($input['gate'] ?? ''));
-        if ($gate === '') $gate = self::GATES[array_rand(self::GATES)];
+        if ($gate === '') $gate = self::GATES[0];
 
-        $this->db->prepare("UPDATE event_tickets SET status='CHECKED_IN', checked_in_at=NOW(), checked_in_by=?, checked_in_gate=? WHERE id=?")
-            ->execute([$user['id'], $gate, $ticketId]);
+        $refusal = UthengaGate::admit($this->db, $ticketId, (string) $user['id'], $gate);
+        if ($refusal !== '') throw UthengaTieErrors::validation(['ticket_id' => $refusal === 'ALREADY_CHECKED_IN' ? 'This attendee is already checked in.' : 'This ticket cannot be used: ' . strtolower(str_replace('_', ' ', $refusal)) . '.']);
         $this->audit($listingId, $user['id'], 'ticket.checked_in', ['ticket_id' => $ticketId, 'gate' => $gate], (int) $ticket['ticket_type_id'], $ticketId, $ticket['booking_id']);
         return ['ticket_id' => $ticketId, 'checked_in_at' => date('Y-m-d H:i:s'), 'gate' => $gate, 'holder_name' => $ticket['holder_name']];
     }

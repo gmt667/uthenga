@@ -90,7 +90,7 @@
     document.querySelectorAll('[data-qr]').forEach(function (el) {
       if (!el.dataset.qr || el.dataset.drawn) return;
       var qr = window.qrcode(0, 'M');
-      qr.addData(el.dataset.qr); qr.make();
+      qr.addData(el.dataset.qr, /^[0-9A-Z $%*+\-.\/:]+$/.test(el.dataset.qr) ? 'Alphanumeric' : 'Byte'); qr.make();
       el.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
       el.dataset.drawn = '1';
     });

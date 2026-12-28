@@ -94,7 +94,7 @@ if (uthenga_table_exists('booking_items')) {
 }
 
 $pageTitle = $listing['title'];
-$activeNav = 'events';
+$activeNav = ['accommodation' => 'stays', 'tour' => 'tourism', 'transport' => 'transport'][$listing['listing_type'] ?? ''] ?? 'events';
 
 // Fetch vendor profile
 $vendor = dbQueryOne("SELECT email, avatar, joined_date FROM users WHERE id = ?", [$listing['vendor_id']]);
@@ -158,7 +158,7 @@ function detailPrice(array $listing, array $meta): string {
         return $price > 0 ? 'From ' . formatMWK($price) : 'Free';
     }
     if ($listing['listing_type'] === 'accommodation') {
-        return 'From ' . formatMWK(marketplace_price_from_meta($listing)) . ' a night';
+        return 'From ' . formatMWK(uthenga_from_price($listing)) . ' a night';
     }
     if ($listing['listing_type'] === 'tour') {
         return formatMWK($meta['pricePerPerson'] ?? $meta['base_price'] ?? 0) . '/person';

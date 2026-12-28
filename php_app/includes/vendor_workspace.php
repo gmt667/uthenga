@@ -98,7 +98,7 @@ function vendor_attention(string $vendorId): array
 {
     $todo = [];
     foreach (dbQuery('SELECT t.name, t.remaining_quantity AS left_over, l.title FROM ticket_types t INNER JOIN listings l ON l.id = t.listing_id WHERE l.vendor_id = ? AND l.is_active = 1 AND t.is_active = 1 AND t.total_quantity > 0 AND t.remaining_quantity <= t.total_quantity * 0.1 LIMIT 3', [$vendorId]) as $t) {
-        $todo[] = [(int) $t['left_over'] === 0 ? "{$t['name']} tickets for {$t['title']} are sold out." : "Only {$t['left_over']} {$t['name']} tickets left for {$t['title']}.", 'Review tickets', 'vendor/events-control-center.php'];
+        $todo[] = [(int) $t['left_over'] === 0 ? "{$t['name']} tickets for {$t['title']} are sold out." : "Only {$t['left_over']} {$t['name']} tickets left for {$t['title']}.", 'Review tickets', 'vendor/tickets.php'];
     }
     foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 1", [$vendorId]) as $tour) {
         if (!uthenga_tour_open_dates($tour)) $todo[] = ["{$tour['title']} has no future dates, so nobody can book it.", 'Add dates', 'vendor/tours-control-center.php?tour=' . rawurlencode($tour['id'])];
@@ -110,7 +110,7 @@ function vendor_attention(string $vendorId): array
     if (uthenga_table_exists('uthenga_vendor_payment_profiles') && dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) === 0) {
         $todo[] = ['We do not know where to send your money yet.', 'Add payout details', 'vendor/payment-settings.php'];
     }
-    if (dbCount('SELECT COUNT(*) FROM listings WHERE vendor_id = ?', [$vendorId]) === 0) $todo[] = ['You have nothing for sale yet.', 'Add your first listing', 'vendor/portal.php?tab=listings'];
+    if (dbCount('SELECT COUNT(*) FROM listings WHERE vendor_id = ?', [$vendorId]) === 0) $todo[] = ['You have nothing for sale yet.', 'Add your first listing', 'vendor/tickets.php'];
     return $todo;
 }
 

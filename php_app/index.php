@@ -32,18 +32,7 @@ $usedGroups = array_unique(array_merge([], ...array_column($events, 'groups')));
 $guide = array_slice($events, 0, 24);
 
 /* Next buses: real departures that still have seats. */
-$departures = [];
-if (UthengaTieFeatureFlags::enabled('bus_operations') && uthenga_table_exists('tie_bus_departures')) {
-    try {
-        foreach ((new UthengaTieKernel())->busOperations->searchDepartures([])['departures'] as $departure) {
-            $seats = array_sum(array_column($departure['seat_classes'], 'remaining_seats'));
-            if ($seats > 0) $departures[] = $departure + ['seats' => $seats, 'fare' => min(array_column($departure['seat_classes'], 'price'))];
-            if (count($departures) === 6) break;
-        }
-    } catch (Throwable $error) {
-        error_log('[Uthenga home] Departures unavailable: ' . $error->getMessage());
-    }
-}
+$departures = ut_next_departures(6);
 $routes = $departures ? [] : array_slice(marketplace_fetch_transport_routes('', 6, false), 0, 6);
 $stays = array_slice(marketplace_fetch_properties('', 5, false), 0, 5);
 
@@ -98,21 +87,7 @@ require_once __DIR__ . '/includes/header.php';
       <a href="<?= BASE_URL ?>bus-tickets.php">All departures</a>
     </header>
     <?php if ($departures): ?>
-    <table>
-      <thead><tr><th scope="col">Departs</th><th scope="col">To</th><th scope="col">From</th><th scope="col">Operator</th><th scope="col">Seats left</th><th scope="col">Fare</th></tr></thead>
-      <tbody>
-      <?php foreach ($departures as $d): $at = (new DateTimeImmutable($d['departure_at']))->setTimezone(new DateTimeZone('Africa/Blantyre')); ?>
-        <tr>
-          <td data-label="Departs"><b><?= $at->format('H:i') ?></b> <?= $at->format('D j M') ?></td>
-          <td data-label="To"><a href="<?= BASE_URL ?>bus-tickets.php?from=<?= rawurlencode($d['origin']) ?>&amp;to=<?= rawurlencode($d['destination']) ?>&amp;date=<?= gmdate('Y-m-d', $at->getTimestamp()) ?>"><?= e($d['destination']) ?></a></td>
-          <td data-label="From"><?= e($d['origin']) ?></td>
-          <td data-label="Operator"><?= e($d['operator']) ?></td>
-          <td data-label="Seats left"><?= (int) $d['seats'] ?></td>
-          <td data-label="Fare"><?= e(formatMWK((float) $d['fare'])) ?></td>
-        </tr>
-      <?php endforeach; ?>
-      </tbody>
-    </table>
+    <?php ut_departure_board($departures); ?>
     <?php elseif ($routes): ?>
       <p class="ut-board__note">No departures are on sale this minute. These operators run regularly:</p>
       <ul class="ut-routes"><?php foreach ($routes as $route): ?><li><a href="<?= e($route['detail_url']) ?>"><strong><?= e($route['title']) ?></strong><span><?= e($route['price_label']) ?></span></a></li><?php endforeach; ?></ul>
