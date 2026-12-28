@@ -28,8 +28,28 @@ require_once dirname(__DIR__) . '/php_app/includes/mailer.php';
 
 // A hidden paste is easy to get wrong, so say what arrived without ever showing it, and let the service judge the rest.
 $saved = false;
+// With "file" as the last word, the key is pasted into a private file in cPanel's editor, where the person can see it.
+$drop = ($argv[4] ?? '') === 'file' ? getenv('HOME') . '/paste-key-here.txt' : '';
+if ($drop !== '') {
+    $old = umask(0077);
+    if (file_put_contents($drop, '') === false) exit("Could not make the file. Nothing was changed.\n");
+    chmod($drop, 0600);
+    umask($old);
+    register_shutdown_function(static function () use ($drop): void { if (is_file($drop)) { file_put_contents($drop, str_repeat(' ', 200)); unlink($drop); } });
+    echo "Waiting for the key in paste-key-here.txt. Paste it there and press Save Changes.\n";
+}
+$last = '';
+$fromFile = static function () use ($drop, &$last): string {
+    for ($wait = 0; $wait < 900; $wait++) {
+        clearstatcache();
+        $text = trim((string) @file_get_contents($drop));
+        if ($text !== '' && $text !== $last) return $last = $text;
+        sleep(2);
+    }
+    exit("Nobody saved a key in 30 minutes. Nothing was changed.\n");
+};
 for ($try = 1; $try <= 8 && !$saved; $try++) {
-    $pass = $ask($choice === '2' ? 'App password' : ($choice === '1' ? 'Paste the SMTP key, then press Enter (it stays hidden)' : 'Password'), true);
+    $pass = $drop !== '' ? $fromFile() : $ask($choice === '2' ? 'App password' : ($choice === '1' ? 'Paste the SMTP key, then press Enter (it stays hidden)' : 'Password'), true);
     $pass = preg_replace('/\x1b\[\d*~|[^\x21-\x7e]/', '', $pass); // marks a terminal adds around a paste, spaces, line ends
     $n = strlen($pass);
     $wrong = match (true) {
