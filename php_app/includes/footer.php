@@ -10,7 +10,7 @@
         <p><a href="https://web.facebook.com/profile.php?id=61592102205321" target="_blank" rel="noopener noreferrer">Follow us on Facebook</a></p>
       </div>
       <nav aria-label="Book"><h2>Book</h2><ul>
-        <li><a href="<?= BASE_URL ?>events.php">Events</a></li><li><a href="<?= BASE_URL ?>hotels.php">Accommodation</a></li><li><a href="<?= BASE_URL ?>transport.php">Transport</a></li><li><a href="<?= BASE_URL ?>shop.php">Shop</a></li><li><a href="<?= BASE_URL ?>tourism.php">Tourism</a></li><li><a href="<?= BASE_URL ?>ai.php">Ask Amai</a></li>
+        <li><a href="<?= BASE_URL ?>events.php">Events</a></li><li><a href="<?= BASE_URL ?>hotels.php">Accommodation</a></li><li><a href="<?= BASE_URL ?>transport.php">Transport</a></li><li><a href="<?= BASE_URL ?>shop.php">Shop</a></li><li><a href="<?= BASE_URL ?>tourism.php">Tourism</a></li><li><a href="<?= BASE_URL ?>ai.php">Uthenga AI</a></li>
       </ul></nav>
       <nav aria-label="Uthenga"><h2>Uthenga</h2><ul>
         <li><a href="<?= BASE_URL ?>about.php">About us</a></li><li><a href="<?= BASE_URL ?>vendor/register.php">List your business</a></li><li><a href="<?= BASE_URL ?>destination-guide.php">District guides</a></li><li><a href="<?= BASE_URL ?>blog.php">Travel stories</a></li><li><a href="<?= BASE_URL ?>terms.php">Terms</a></li><li><a href="<?= BASE_URL ?>privacy.php">Privacy</a></li>
@@ -19,7 +19,7 @@
         <li><a href="<?= BASE_URL ?>support.php">Help centre</a></li><li><a href="<?= BASE_URL ?>faq.php">Common questions</a></li><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li><li><a href="tel:<?= e(preg_replace('/[^+0-9]/', '', str_replace('(0)', '', SUPPORT_CONTACT['phone']))) ?>"><?= e(SUPPORT_CONTACT['phone']) ?></a></li>
       </ul></div>
     </div>
-    <div class="ut-foot__end"><span>&copy; <?= date('Y') ?> <?= APP_NAME ?></span><span>Made in Malawi</span></div>
+    <div class="ut-foot__end"><span>&copy; <?= date('Y') ?> <?= APP_NAME ?></span><span>Developed by <a href="https://giantplus-mw.com/" target="_blank" rel="noopener">GiantPlus</a> in Malawi</span></div>
   </div>
 </footer>
 

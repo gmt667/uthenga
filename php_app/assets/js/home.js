@@ -6,7 +6,7 @@
   var hero = document.querySelector('[data-posters]');
   var picks = hero ? hero.querySelectorAll('.ut-bill__pick button') : [];
   if (picks.length > 1) {
-    var slides = hero.querySelectorAll('.ut-bill__stage li'), washes = hero.querySelectorAll('.ut-hero__wash img'), at = 0, timer;
+    var slides = hero.querySelectorAll('.ut-bill__stage li'), washes = hero.querySelectorAll('.ut-hero__wash > *'), at = 0, timer;
     var show = function (next) {
       at = (next + picks.length) % picks.length;
       for (var i = 0; i < picks.length; i++) {
@@ -55,7 +55,7 @@
   if (gigs) {
     var visible = 7;
     var rows = Array.prototype.slice.call(gigs.children);
-    var show = function (group) {
+    var filter = function (group) {
       var shown = 0;
       rows.forEach(function (row) {
         var match = !group || row.dataset.groups.split(' ').indexOf(group) !== -1;
@@ -66,10 +66,10 @@
     document.querySelectorAll('[data-group]').forEach(function (button) {
       button.addEventListener('click', function () {
         document.querySelectorAll('[data-group]').forEach(function (other) { other.setAttribute('aria-pressed', other === button); });
-        show(button.dataset.group);
+        filter(button.dataset.group);
       });
     });
-    show('');
+    filter('');
   }
 
   var promo = document.querySelector('[data-promo]');

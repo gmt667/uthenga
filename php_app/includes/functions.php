@@ -377,6 +377,13 @@ if (!function_exists('uthenga_vendor_record_for_user')) {
     }
 }
 
+if (!function_exists('uthenga_balance_words')) {
+    /** A business's balance as a label and an amount. After refunds it can owe Uthenga, and "MK -50,000" explains nothing. */
+    function uthenga_balance_words(float $unpaid): array {
+        return $unpaid < 0 ? ['You owe Uthenga', formatMWK(-$unpaid)] : ['Owed to you', formatMWK($unpaid)];
+    }
+}
+
 if (!function_exists('uthenga_vendor_payable_summary')) {
     /**
      * What Uthenga owes a vendor, from the payable ledger every confirmed

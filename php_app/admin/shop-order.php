@@ -59,7 +59,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
         if ($status === 'cancelled' && $order['order_status'] !== 'cancelled') uthenga_shop_restore_stock($orderId);
         if ($status === 'delivered' && !empty($_POST['cash_collected'])) uthenga_shop_record_cash($order, (string) $_SESSION['user_id']);
 
-        if (uthenga_table_exists('shop_deliveries')) {
+        if ($riderId && uthenga_table_exists('shop_deliveries')) { // no rider, nothing to track
             $deliveryStatus = match ($status) {
                 'confirmed', 'preparing', 'assigned_to_rider' => 'assigned',
                 'out_for_delivery' => 'out_for_delivery',
@@ -82,6 +82,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             );
         }
 
+        $said = uthenga_shop_order_news($status);
+        if ($status !== $order['order_status'] && $said !== '' && !empty($order['user_id'])) uthenga_shop_notify_user((string) $order['user_id'], 'shop', 'Your drinks order', 'Order ' . $order['order_number'] . ' ' . $said);
         $order = dbQueryOne('SELECT * FROM shop_orders WHERE id = ? LIMIT 1', [$orderId]) ?: $order;
         $message = 'Order updated.';
     } catch (Throwable $e) {

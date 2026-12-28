@@ -9,10 +9,16 @@ require_once __DIR__ . '/admin_icons.php';
 
 requireAdminPagePermission();
 
-$pageTitle = $pageTitle ?? 'Admin Control Panel';
+require_once __DIR__ . '/office.php';
+require_once __DIR__ . '/../../includes/dashboard_shell.php';
+
+$pageTitle = $pageTitle ?? 'Admin';
 $activeNav = $activeNav ?? 'admin';
 $adminName = $_SESSION['user_name'] ?? 'Admin';
 $themePreference = uthenga_theme_preference();
+$officeTitle = OFFICE_TITLES[basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''))] ?? '';
+if (basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'listings.php') $officeTitle = ['event' => 'Events', 'tour' => 'Tourism', 'transport' => 'Transport', 'accommodation' => 'Accommodation'][$_GET['type'] ?? ''] ?? 'Listings';
+$officeIsOwner = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
 ?>
 <!DOCTYPE html>
 <html lang="en" data-theme="<?= e($themePreference) ?>">
@@ -21,52 +27,19 @@ $themePreference = uthenga_theme_preference();
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-  <meta name="theme-color" content="<?= $themePreference === 'dark' ? '#0b1120' : '#f8fafc' ?>">
-  <title><?= e($pageTitle) ?> | <?= APP_NAME ?> Admin</title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/admin.css?v=<?= uthenga_asset_version('assets/css/admin.css') ?>">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/site.css?v=<?= uthenga_asset_version('assets/css/site.css') ?>">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/admin-skin.css?v=<?= uthenga_asset_version('assets/css/admin-skin.css') ?>">
+  <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/favicon.png">
+  <title><?= e($officeTitle ?: $pageTitle) ?> | <?= APP_NAME ?> office</title>
+  <script>try { var t = localStorage.getItem('uthenga-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <?php foreach (['style.css', 'admin.css', 'site.css', 'workspace.css', 'office.css'] as $sheet): ?><link rel="stylesheet" href="<?= BASE_URL ?>assets/css/<?= $sheet ?>?v=<?= uthenga_asset_version('assets/css/' . $sheet) ?>">
+  <?php endforeach; ?><script src="<?= BASE_URL ?>assets/js/workspace.js?v=<?= uthenga_asset_version('assets/js/workspace.js') ?>" defer></script>
 </head>
-<body class="dashboard-page" data-dashboard-role="admin">
-  <?php require_once __DIR__ . '/../../includes/page_loader.php'; ?>
-  <div class="dashboard-shell">
-    <header class="dashboard-topbar">
-      <a href="<?= BASE_URL ?>admin/dashboard.php" class="dashboard-brand">
-        <span class="dashboard-brand-logo" aria-hidden="true"><?php $logoSize = 'sm'; $logoLink = false; require __DIR__ . '/../../includes/logo.php'; ?></span>
-        <span class="dashboard-brand-copy">
-          <strong><?= APP_NAME ?></strong>
-          <span>Admin Console</span>
-        </span>
-      </a>
-
-      <button type="button" class="dashboard-sidebar-toggle" data-dashboard-sidebar-toggle aria-label="Toggle sidebar" aria-expanded="false">
-        <?= admin_icon_svg('menu') ?>
-      </button>
-
-      <div class="dashboard-topbar-actions">
-        <button type="button" class="btn btn-sm btn-secondary btn-icon theme-toggle" data-theme-toggle aria-label="Toggle light and dark mode" aria-pressed="false">
-          <span class="theme-toggle-icon" aria-hidden="true"></span>
-          <span class="theme-toggle-label">Dark</span>
-        </button>
-        <a class="dashboard-icon-link" href="<?= BASE_URL ?>admin/notifications.php" title="Notifications" aria-label="Notifications">
-          <?= admin_icon_svg('bell') ?>
-        </a>
-          <div class="profile-dropdown dashboard-profile">
-            <button class="profile-dropdown-btn" id="profile-dropdown-trigger" aria-haspopup="true" aria-expanded="false" type="button">
-              <span class="nav-avatar-fallback"><?= e(strtoupper(substr($adminName, 0, 1))) ?></span>
-              <span><?= e($adminName) ?></span>
-              <span class="arrow" aria-hidden="true">&#9662;</span>
-            </button>
-            <div class="profile-dropdown-content" role="menu" aria-label="Account menu">
-            <a href="<?= BASE_URL ?>admin/profile.php" role="menuitem">Profile</a>
-            <a href="<?= BASE_URL ?>admin/settings.php" role="menuitem">Settings</a>
-            <hr>
-            <form method="post" action="<?= BASE_URL ?>logout.php" role="none"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button type="submit" class="logout-link" role="menuitem">Logout</button></form>
-          </div>
-        </div>
-      </div>
+<body class="vw office<?= $officeTitle !== '' ? ' office--titled' : '' ?>" data-dashboard-role="admin">
+  <a class="sr-only" href="#office-main">Skip to content</a>
+  <?php require __DIR__ . '/admin_sidebar.php'; ?>
+  <div class="vw-page">
+    <header class="vw-top">
+      <button type="button" class="vw-burger" data-side-toggle aria-controls="vw-side" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+      <?php if ($officeTitle !== ''): ?><h1><?= e($officeTitle) ?></h1><?php endif; ?>
+      <div class="vw-top__end"><a href="<?= BASE_URL ?>admin/profile.php"><?= e($adminName) ?></a><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
     </header>
-
-    <div class="admin-layout">
-      <?php require __DIR__ . '/admin_sidebar.php'; ?>
+    <main id="office-main" class="admin-content">

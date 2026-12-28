@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/tie/bootstrap.php';
 require_once __DIR__ . '/../includes/payment_engine.php';
 require_once __DIR__ . '/../includes/availability.php';
 require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/connect.php';
 $kind = ($_GET['type'] ?? '') === 'tour' ? 'tour' : 'event';
 $words = $kind === 'tour' ? ['Tours', 'tour'] : ['Events', 'event'];
 $pageTitle = $words[0];
@@ -14,11 +15,12 @@ requireAdminPermission('events.view');
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     requireAdminPermission('events.manage');
     $id = trim((string) ($_POST['listing_id'] ?? ''));
-    $row = validateCsrf() ? dbQueryOne('SELECT id, title, is_active FROM listings WHERE id = ? AND listing_type = ?', [$id, $kind]) : null;
+    $row = validateCsrf() ? dbQueryOne('SELECT id, title, is_active, vendor_id FROM listings WHERE id = ? AND listing_type = ?', [$id, $kind]) : null;
     if ($row) {
         $on = $row['is_active'] ? 0 : 1;
         dbExecute('UPDATE listings SET is_active = ? WHERE id = ?', [$on, $id]);
         uthenga_cache_invalidate();
+        uthenga_say((string) $row['vendor_id'], 'listing', $row['title'] . ($on ? ' is on the website again' : ' was taken off the website'), $on ? 'People can book it again.' : 'The Uthenga office took it down. Tickets already sold still work. Write to us if you do not know why.', 'vendor/tickets.php');
         logAction($on ? 'Listing put back' : 'Listing taken down', $row['title'] . ' (' . $id . ')');
         $_SESSION['admin_notice'] = $row['title'] . ($on ? ' is on the site again.' : ' is off the site. Tickets already sold still work.');
     } else $_SESSION['admin_notice'] = 'Nothing was changed. Please try again.';

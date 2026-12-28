@@ -79,3 +79,13 @@ Samples can be booked only when `UTHENGA_ENV=development`.
 - `python3 php_app/tests/browser/booking.py http://localhost/ customer@example.com password`
 
 Three older tests in `tests/tie` (Availability, Context and Coordination) fail and did so before this work.
+
+## What is on, Uthenga AI and the office
+
+- **Posters**: boosted posters come first on the home page, then businesses' own events, then shows, FDH Bank Premiership matches and coaches sold elsewhere (`uthenga_whats_on`). Staff edit them at `admin/whats-on.php`. The artwork is drawn by `ut_poster()`; no crest or original poster is copied.
+- **Uthenga AI** (`includes/amai.php`) answers from the shop, listings, what is on and `includes/malawi_guide.php`. It never gives a price it has not looked up. Set `GEMINI_API_KEY` to let it search the web and show its sources.
+- **Links between roles**: `includes/connect.php` tells a business or a customer when the office acts on something of theirs.
+- **Going live**: `scripts/golive.sh rehearse` updates a copy of the live database, signs in as every kind of user (`scripts/walk.php`) and opens their pages. Run `live` only when it passes.
+
+Developed by [GiantPlus](https://giantplus-mw.com/).
+

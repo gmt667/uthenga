@@ -1,5 +1,5 @@
 <?php
-/** One question for Amai. POST {message}, from our own pages only. */
+/** One question for Uthenga AI. POST {message}, from our own pages only. */
 require_once __DIR__ . '/../../config.php';
 require_once __DIR__ . '/../../includes/amai.php';
 header('Content-Type: application/json; charset=utf-8');
@@ -14,8 +14,9 @@ if (count($asked) >= 40) $say(429, ['success' => false, 'message' => 'That is a 
 $_SESSION['amai_asked'] = [...$asked, time()];
 $memory = (array) ($_SESSION['amai_memory'] ?? []);
 try { $answer = UthengaAmai::answer($question, $memory); }
-catch (Throwable $error) { error_log('[Amai] ' . $error->getMessage()); $say(500, ['success' => false, 'message' => 'I could not look that up. Please try again.']); }
+catch (Throwable $error) { error_log('[Uthenga AI] ' . $error->getMessage()); $say(500, ['success' => false, 'message' => 'I could not look that up. Please try again.']); }
 $_SESSION['amai_memory'] = $memory;
 session_write_close();
-$answer['reply'] = UthengaAmai::word($question, $answer);
+if (empty($answer['web'])) $answer['reply'] = UthengaAmai::word($question, $answer);
+unset($answer['web']);
 $say(200, ['success' => true] + $answer);

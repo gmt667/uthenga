@@ -169,14 +169,16 @@ function adminPermissionsForCurrentAdmin(): array {
     if (!$account) return [];
     $registry = adminPermissionRegistry();
     if (($account['role'] ?? '') === ROLE_SUPER_ADMIN) return array_keys($registry);
-    if (!uthenga_table_exists('admin_permissions')) return [];
+    // Every admin can open their own overview. It only lists the work they have been given.
+    $home = ['overview.view'];
+    if (!uthenga_table_exists('admin_permissions')) return $home;
     try {
         $row = dbQueryOne('SELECT permissions FROM admin_permissions WHERE user_id = ?', [$account['id']]);
         $stored = json_decode((string) ($row['permissions'] ?? '[]'), true);
-        if (!is_array($stored)) return [];
-        return adminNormalizePermissionList($stored);
+        if (!is_array($stored)) return $home;
+        return array_values(array_unique([...$home, ...adminNormalizePermissionList($stored)]));
     } catch (Throwable $error) {
-        return [];
+        return $home;
     }
 }
 
@@ -217,7 +219,7 @@ function adminDenyPermission(string $permission): void {
         echo json_encode(['success' => false, 'message' => 'You are not authorized to perform this action.']);
         exit;
     }
-    sendFriendlyError('You are not authorized to access this area.', 403);
+    sendFriendlyError('Your account has not been given this part of the office. A super admin can add it under Staff accounts.', 403);
 }
 
 function requireAdminPermission(string $permission): void {
@@ -250,7 +252,7 @@ function adminPagePermission(?string $path = null): ?string {
         'shop.php' => 'shop.view', 'shop-prices.php' => 'shop.view', 'shop-product.php' => 'shop.view', 'shop-order.php' => 'shop.view',
         'bookings.php' => 'bookings.view', 'payments.php' => 'payments.view', 'transactions.php' => 'payments.view',
         'reconciliation.php' => 'payments.view', 'settlements.php' => 'settlements.review',
-        'money-terms.php' => 'marketing.view', 'marketing.php' => 'marketing.view', 'popup_manager.php' => 'marketing.view', 'announcements.php' => 'marketing.view', 'blog.php' => 'marketing.view', 'advertisements.php' => 'marketing.view',
+        'money-terms.php' => 'marketing.view', 'whats-on.php' => 'marketing.view', 'marketing.php' => 'marketing.view', 'popup_manager.php' => 'marketing.view', 'announcements.php' => 'marketing.view', 'blog.php' => 'marketing.view', 'advertisements.php' => 'marketing.view',
         'support.php' => 'support.view', 'notifications.php' => 'support.view', 'reports.php' => 'reports.view', 'analytics.php' => 'reports.view', 'event_report.php' => 'reports.view', 'event-organizer-analytics.php' => 'reports.view', 'transaction-stats.php' => 'reports.view',
         'security.php' => 'security.view', 'audit-logs.php' => 'audit.view', 'system-monitor.php' => 'platform_health.view',
         'settings.php' => 'settings.view', 'gate_session.php' => 'events.view',

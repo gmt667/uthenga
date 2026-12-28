@@ -109,16 +109,37 @@ function uthenga_hero_posters(int $limit = 5): array
              WHERE b.status = 'approved' AND b.starts_at <= NOW() AND b.ends_at > NOW() ORDER BY b.amount DESC, b.starts_at DESC LIMIT " . max(1, $limit)
         ) as $row) $found[$row['id']] = $row + ['boosted' => true];
     }
-    if (count($found) < $limit) {
-        foreach (dbQuery(
-            "SELECT id, title, location, listing_type, image AS image_url, meta FROM listings WHERE is_active = 1 AND listing_type = 'event' AND image <> '' ORDER BY created_at DESC LIMIT 60"
-        ) as $row) {
-            $date = (string) (json_decode((string) $row['meta'], true)['date'] ?? '');
-            if ($date < date('Y-m-d') || isset($found[$row['id']])) continue;
-            unset($row['meta']);
-            $found[$row['id']] = $row + ['boosted' => false, 'date' => $date];
-            if (count($found) >= $limit) break;
-        }
+    require_once __DIR__ . '/whats_on.php';
+    // What people are really going to comes next: businesses' own events, then the shows, matches and
+    // coaches sold elsewhere. Our sample events only fill a space that would otherwise be empty.
+    $own = $samples = [];
+    foreach (dbQuery("SELECT id, vendor_id, title, location, listing_type, image AS image_url, meta FROM listings WHERE is_active = 1 AND listing_type = 'event' AND image <> '' ORDER BY created_at DESC LIMIT 60") as $row) {
+        $date = (string) (json_decode((string) $row['meta'], true)['date'] ?? '');
+        if ($date < date('Y-m-d') || isset($found[$row['id']])) continue;
+        $sample = str_starts_with((string) $row['vendor_id'], 'smp-');
+        unset($row['meta'], $row['vendor_id']);
+        if ($sample) $samples[] = $row + ['boosted' => false, 'date' => $date]; else $own[] = $row + ['boosted' => false, 'date' => $date];
     }
-    return array_values($found);
+    $more = uthenga_whats_on(['hero' => true]);
+    $dated = array_values(array_filter($more, static fn(array $w): bool => $w['starts_on'] !== null));
+    $always = array_values(array_filter($more, static fn(array $w): bool => $w['starts_on'] === null));
+    $room = max(0, $limit - count($found));
+    $own = array_slice($own, 0, max(0, $room - min(5, count($more))));
+    $room -= count($own);
+    // The same coach every day would be dull, so they take turns.
+    $coach = $room > 1 && $always ? [$always[(int) date('z') % count($always)]] : [];
+    // The next one of each kind first, so a week of football does not push out the music.
+    $first = $rest = $kinds = [];
+    foreach ($dated as $w) { if (isset($kinds[$w['kind']])) $rest[] = $w; else { $kinds[$w['kind']] = true; $first[] = $w; } }
+    $picked = array_slice([...$first, ...$rest], 0, max(0, $room - count($coach)));
+    usort($picked, static fn(array $a, array $b): int => strcmp((string) $a['starts_on'], (string) $b['starts_on']));
+    $samples = array_slice($samples, 0, max(0, $room - count($coach) - count($picked)));
+
+    $listed = static fn(array $p): array => $p + ['date' => '', 'elsewhere' => null, 'url' => BASE_URL . marketplace_detail_url(['type' => $p['listing_type'], 'id' => $p['id']]), 'verb' => $p['listing_type'] === 'event' ? 'Buy tickets' : 'Book now'];
+    $posters = array_map($listed, [...array_values($found), ...$own]);
+    foreach ([...$picked, ...$coach] as $w) {
+        $posters[] = ['id' => $w['id'], 'title' => uthenga_whats_on_title($w), 'location' => $w['kind'] === 'bus' ? $w['venue'] : implode(', ', array_filter([$w['venue'], stripos($w['venue'], $w['city']) === false ? $w['city'] : ''])), 'image_url' => $w['image_url'], 'date' => (string) $w['starts_on'], 'boosted' => false, 'elsewhere' => $w, 'url' => uthenga_whats_on_url($w), 'verb' => $w['kind'] === 'bus' ? 'How to book' : ($w['seller'] ? 'Get tickets' : 'See details')];
+    }
+    foreach ($samples as $p) $posters[] = $listed($p);
+    return $posters;
 }

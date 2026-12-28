@@ -1893,6 +1893,13 @@ if (!function_exists('uthenga_shop_generate_receipt_pdf')) {
     }
 }
 
+if (!function_exists('uthenga_shop_order_news')) {
+    /** What the customer is told when the shop moves an order on. */
+    function uthenga_shop_order_news(string $status): string {
+        return ['confirmed' => 'is confirmed.', 'preparing' => 'is being packed.', 'assigned_to_rider' => 'has a rider.', 'out_for_delivery' => 'is on its way. Have your ID ready if it has alcohol in it.', 'delivered' => 'has been delivered. Enjoy.', 'cancelled' => 'was cancelled.'][$status] ?? '';
+    }
+}
+
 if (!function_exists('uthenga_shop_notify_user')) {
     function uthenga_shop_notify_user(string $userId, string $type, string $title, string $message): void {
         if (!uthenga_table_exists('notifications')) {

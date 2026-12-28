@@ -1,0 +1,99 @@
+<?php
+/**
+ * Events, matches and coaches in Malawi that someone else sells. Uthenga lists them, draws
+ * the poster and points to the real seller. Nothing here can be bought on Uthenga.
+ */
+require_once __DIR__ . '/catalog.php';
+
+/** kind => name, the category that puts it under the right filter, three colours. */
+const UTHENGA_WHATS_ON_KINDS = [
+    'football' => ['Football', 'Football Games', [['#0b7a3b', '#ffffff', '#ffd23f'], ['#0a3d91', '#ffffff', '#7fd1ff'], ['#c4161c', '#ffffff', '#ffd9a0'], ['#1f2a44', '#ffffff', '#ff8a3d']]],
+    'gospel' => ['Gospel', 'Gospel Concerts', [['#ffb81c', '#3b1a05', '#d5101f'], ['#5b2a86', '#ffffff', '#ffcf5c'], ['#0f6e84', '#ffffff', '#ffe08a']]],
+    'music' => ['Music', 'Music Shows', [['#e4002b', '#ffffff', '#ffd400'], ['#111f6b', '#ffffff', '#ff4f8b'], ['#ff6a13', '#2a0f00', '#fff1d6'], ['#00796b', '#ffffff', '#ffe14d']]],
+    'food' => ['Food and drink', 'Food Festivals', [['#6d0f34', '#ffffff', '#f7a8c4']]],
+    'bus' => ['Coaches', '', [['#5cb8fa', '#06283d', '#d5101f'], ['#ffd23f', '#06283d', '#0a66a8']]],
+];
+/** Towns people search by. A listing's address is matched to the first one it mentions. */
+const UTHENGA_TOWNS = ['Lilongwe', 'Blantyre', 'Mzuzu', 'Zomba', 'Mangochi', 'Salima', 'Karonga', 'Kasungu', 'Dedza', 'Mulanje', 'Nkhata Bay', 'Nkhotakota', 'Likoma', 'Rumphi', 'Nyika', 'Chitipa', 'Mchinji', 'Mwanza', 'Dowa', 'Balaka', 'Liwonde', 'Machinga', 'Ntcheu', 'Mzimba', 'Thyolo', 'Chikwawa', 'Nsanje', 'Phalombe', 'Chiradzulu', 'Neno', 'Ntchisi', 'Cape Maclear', 'Monkey Bay', 'Limbe'];
+
+function uthenga_town(string $address): string
+{
+    foreach (UTHENGA_TOWNS as $town) if (stripos($address, $town) !== false) return $town;
+    return '';
+}
+
+/** Towns that have something in this list, for a "Where" menu. */
+function uthenga_towns_in(array $items): array
+{
+    $towns = array_values(array_unique(array_filter(array_map(static fn(array $i): string => uthenga_town((string) ($i['location'] ?? '')), $items))));
+    sort($towns);
+    return $towns;
+}
+
+/** What is still to come, soonest first; coaches run all year and follow after. */
+function uthenga_whats_on(array $where = [], int $limit = 200): array
+{
+    if (!uthenga_table_exists('uthenga_whats_on')) return [];
+    $sql = 'is_active = 1 AND (starts_on IS NULL OR starts_on >= ?)';
+    if (!empty($where['hero'])) $sql .= ' AND on_hero = 1';
+    if (!empty($where['dated'])) $sql .= ' AND starts_on IS NOT NULL';
+    return dbQuery("SELECT * FROM uthenga_whats_on WHERE {$sql} ORDER BY starts_on IS NULL, starts_on, starts_at IS NULL, starts_at, id LIMIT " . max(1, $limit), [uthenga_malawi('Y-m-d')]);
+}
+
+function uthenga_whats_on_title(array $w): string
+{
+    return $w['title'] . ((string) $w['versus'] !== '' ? ' v ' . $w['versus'] : '');
+}
+
+function uthenga_whats_on_url(array $w): string
+{
+    return BASE_URL . 'whats-on.php?id=' . rawurlencode((string) $w['id']);
+}
+
+/** The same shape as an event of ours, so both sit in one list and answer to the same filters. */
+function uthenga_whats_on_as_event(array $w): array
+{
+    [, $category] = UTHENGA_WHATS_ON_KINDS[$w['kind']] ?? UTHENGA_WHATS_ON_KINDS['music'];
+    $groups = [];
+    foreach (uthenga_event_groups() as $key => $g) if (in_array($category, $g['categories'], true)) $groups[] = $key;
+    return [
+        'id' => $w['id'], 'elsewhere' => $w, 'title' => uthenga_whats_on_title($w), 'description' => (string) $w['about'], 'location' => implode(', ', array_filter([$w['venue'], stripos((string) $w['venue'], (string) $w['city']) === false ? $w['city'] : ''])),
+        'date' => (string) $w['starts_on'], 'time' => substr((string) $w['starts_at'], 0, 5), 'category' => $category, 'groups' => $groups, 'image' => '', 'detail_url' => uthenga_whats_on_url($w),
+        'price_amount' => $w['price_from'] === null ? null : (float) $w['price_from'], 'price_label' => $w['price_from'] === null ? 'Price not given' : 'From ' . formatMWK((float) $w['price_from']),
+    ];
+}
+
+/** A poster drawn from the facts: colour and drawing by kind, type as large as the name allows. */
+function ut_poster(array $w, bool $small = false): string
+{
+    $kind = isset(UTHENGA_WHATS_ON_KINDS[$w['kind']]) ? $w['kind'] : 'music';
+    $sets = UTHENGA_WHATS_ON_KINDS[$kind][2];
+    [$paper, $ink, $spot] = $sets[crc32((string) $w['id']) % count($sets)];
+    $style = "--paper:{$paper};--ink:{$ink};--spot:{$spot}";
+    $when = $w['starts_on'] ? strtotime((string) $w['starts_on']) : null;
+    if ($small) return '<span class="ps ps--small ps--' . $kind . '" style="' . $style . '" aria-hidden="true">' . ut_poster_art($kind) . ($when ? '<b>' . date('j', $when) . '</b>' : '') . '</span>';
+    $long = max(array_map('mb_strlen', preg_split('/\s+/', $w['title'] . ' ' . $w['versus'])));
+    $all = mb_strlen($w['title']);
+    $size = min($long > 11 ? 11.5 : ($long > 8 ? 14 : 17), $all > 30 ? 11.5 : ($all > 18 ? 14 : 17), $w['versus'] ? 13 : 17);
+    $html = '<span class="ps ps--' . $kind . '" style="' . $style . ';--size:' . $size . '">' . ut_poster_art($kind);
+    $html .= '<span class="ps__top">' . ($when ? '<b>' . date('j', $when) . '</b><span>' . date('F', $when) . '<br>' . date('l', $when) . ($w['starts_at'] ? ', ' . substr((string) $w['starts_at'], 0, 5) : '') . '</span>' : '<span>Every week</span>') . '</span>';
+    $html .= '<span class="ps__name">' . e((string) $w['title']) . ((string) $w['versus'] !== '' ? '<i>v</i>' . e((string) $w['versus']) : '') . '</span>';
+    $html .= '<span class="ps__foot"><span>' . e(implode(', ', array_filter([$w['venue'], $kind === 'bus' || stripos((string) $w['venue'], (string) $w['city']) !== false ? '' : $w['city']]))) . '</span>' . ($w['price_from'] !== null ? '<strong>From ' . formatMWK((float) $w['price_from']) . '</strong>' : ($w['phone'] ? '<strong>' . e((string) $w['phone']) . '</strong>' : '')) . '</span>';
+    return $html . '</span>';
+}
+
+function ut_poster_art(string $kind): string
+{
+    $rays = '';
+    for ($a = 0; $a < 360; $a += 20) $rays .= '<path d="M200 150 L' . round(200 + 420 * cos(deg2rad($a))) . ' ' . round(150 + 420 * sin(deg2rad($a))) . ' L' . round(200 + 420 * cos(deg2rad($a + 9))) . ' ' . round(150 + 420 * sin(deg2rad($a + 9))) . 'Z"/>';
+    $arcs = '';
+    for ($r = 40; $r <= 330; $r += 29) $arcs .= '<circle cx="330" cy="130" r="' . $r . '"/>';
+    $drawings = [
+        'football' => '<g fill="none" stroke="var(--ink)" stroke-width="4" opacity=".28"><path d="M-10 250H410"/><circle cx="200" cy="250" r="78"/><path d="M90-10V78H310V-10M145-10V32H255V-10M90 510V422H310V510"/><path d="M160 78a42 42 0 0 0 80 0M160 422a42 42 0 0 1 80 0"/></g><g transform="translate(318 168) rotate(18)"><circle r="50" fill="var(--ink)"/><path d="M0-19 18-6 11 15H-11L-18-6zM0-50V-19M47-15 18-6M29 40 11 15M-29 40-11 15M-47-15-18-6" fill="var(--paper)" stroke="var(--paper)" stroke-width="4"/></g>',
+        'gospel' => '<g fill="var(--spot)" opacity=".55">' . $rays . '</g><circle cx="200" cy="150" r="58" fill="var(--spot)"/>',
+        'music' => '<g fill="none" stroke="var(--spot)" stroke-width="9">' . $arcs . '</g><circle cx="330" cy="130" r="16" fill="var(--spot)"/>',
+        'food' => '<g transform="translate(262 40) rotate(14)" fill="none" stroke="var(--spot)" stroke-width="7" stroke-linejoin="round"><path d="M-62 0h124c6 86-14 140-62 140S-68 86-62 0zM0 140v116M-46 260h92"/><path d="M-60 56c40-16 80 16 120 0 2 48-18 76-60 76s-62-28-60-76z" fill="var(--spot)"/></g>',
+        'bus' => '<path d="M120 500 188 60h24l68 440z" fill="var(--ink)"/><path d="M200 78v26M200 128v34M200 196v44M200 284v58M200 396v80" stroke="var(--paper)" stroke-width="9"/><g transform="translate(200 172)"><path d="M-62-96h124a14 14 0 0 1 14 14V60H-76V-82a14 14 0 0 1 14-14z" fill="var(--spot)"/><path d="M-60-68H60V-6H-60z" fill="var(--paper)"/><path d="M-58 60v20M58 60v20" stroke="var(--ink)" stroke-width="16"/><circle cx="-48" cy="28" r="9" fill="var(--paper)"/><circle cx="48" cy="28" r="9" fill="var(--paper)"/></g>',
+    ];
+    return '<svg viewBox="0 0 400 500" preserveAspectRatio="xMidYMin slice" aria-hidden="true">' . $drawings[$kind] . '</svg>';
+}

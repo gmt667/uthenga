@@ -166,7 +166,7 @@ if ($hasPopupsTable) {
   <div class="alert alert-error"><div><?= e($errorMsg) ?></div></div>
 <?php endif; ?>
 
-<div class="grid grid-cols-2 gap-3" style="align-items: start;">
+<div class="grid" style="align-items: start; gap: 2rem; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);">
   
   <!-- Left Side: List of existing popups -->
   <div class="glass-panel" style="padding:1.5rem;">

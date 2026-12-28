@@ -52,7 +52,7 @@ rehearse)
   echo "Updates applied: $(grep -c 'Applied successfully' "$BK/rehearsal.log")"; grep -iE '❌|FATAL|SQLSTATE' "$BK/rehearsal.log" | cut -c1-230 | head -12
   echo "Copy after update: $(counts $COPY)"
   cd "$REL/php_app"; DB_NAME=$COPY UTHENGA_DB_NAME=$COPY UTHENGA_BASE_URL=http://127.0.0.1:8099/ UTHENGA_ENV=development "$PHP" -S 127.0.0.1:8099 >"$BK/pages.log" 2>&1 & S=$!
-  sleep 2; pages http://127.0.0.1:8099 && echo "REHEARSAL PASSED" || echo "REHEARSAL FOUND PROBLEMS"; kill $S ;;
+  sleep 2; pages http://127.0.0.1:8099 && DB_NAME=$COPY UTHENGA_DB_NAME=$COPY "$PHP" "$REL/scripts/walk.php" "$REL/php_app" http://127.0.0.1:8099 && echo "REHEARSAL PASSED" || echo "REHEARSAL FOUND PROBLEMS"; kill $S ;;
 live)
   read -r DB USER_ <<<"$(settings "$REL/php_app")"; [ -n "$DB" ] || stop "no database settings"
   git -C "$SITE" config core.fileMode false

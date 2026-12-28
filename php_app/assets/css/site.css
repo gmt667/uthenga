@@ -266,3 +266,17 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 
 /* Hidden labels in a wide table must not widen the page itself. */
 th, td { position: relative; }
+
+/* Posters drawn from the facts of an event. Sizes follow the poster's own width. */
+.ps { position: relative; display: grid; grid-template-rows: auto 1fr auto; aspect-ratio: 4 / 5; overflow: hidden; border-radius: 10px; background: var(--paper); color: var(--ink); container-type: inline-size; font-family: var(--font-display); text-align: left; isolation: isolate; }
+.ps > svg { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; }
+.ps__top { display: flex; align-items: center; gap: 3cqw; padding: 5.5cqw 6cqw 0; font: 650 5cqw/1.12 var(--font-display); } .ps__top b { font: 800 21cqw/.8 var(--font-display); letter-spacing: -.06em; }
+.ps__name { align-self: end; padding: 0 6cqw 4cqw; font: 800 calc(var(--size) * 1cqw)/.9 var(--font-display); letter-spacing: -.045em; text-wrap: balance; overflow-wrap: anywhere; } .ps__name i { display: block; margin: 1cqw 0; font: 650 7cqw/1 var(--font-display); color: var(--spot); }
+.ps__foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5cqw 4cqw; padding: 3.6cqw 6cqw 4cqw; background: var(--ink); color: var(--paper); font: 600 4.5cqw/1.2 var(--font-main, 'Figtree', sans-serif); }
+.ps--gospel .ps__name, .ps--music .ps__name, .ps--food .ps__name { padding-top: 10cqw; background: linear-gradient(transparent, var(--paper) 45%); } .ps--bus .ps__name { padding-top: 8cqw; background: linear-gradient(transparent, var(--paper) 55%); } .ps--football .ps__name i { color: var(--spot); }
+.ps--small { display: grid; place-items: end start; width: 84px; height: 84px; aspect-ratio: auto; border-radius: 6px; } .ps--small b { padding: 0 8cqw 5cqw; font: 800 46cqw/1 var(--font-display); letter-spacing: -.05em; }
+.wo { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 2rem clamp(2rem, 6vw, 5rem); align-items: start; padding-block: clamp(1.75rem, 5vw, 4rem); } .wo h1 { margin: 0 0 1rem; font-size: clamp(2.1rem, 5vw, 3.6rem); } .wo__about { font-size: 1.15rem; max-width: 60ch; } .wo__poster img { width: 100%; border-radius: 10px; } .wo__note { max-width: 60ch; color: var(--clr-text-muted); } .wo__do { margin: 1.5rem 0; }
+.wo-more { list-style: none; margin: 1.25rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 1.4rem; } .wo-more a { display: block; } .wo-more a:hover .ps { outline: 3px solid var(--ut-red); outline-offset: 3px; }
+@media (max-width: 760px) { .wo { grid-template-columns: 1fr; } .wo__poster { max-width: 340px; } .wo-more { grid-template-columns: 1fr 1fr; gap: .8rem; } }
+.ps span { color: inherit; } .ps .ps__foot, .ps .ps__foot span { color: var(--paper); font-size: 4.5cqw; } .ps--music .ps__top, .ps--gospel .ps__top, .ps--food .ps__top { padding-bottom: 9cqw; background: linear-gradient(var(--paper) 55%, transparent); }
+.wo dl { display: grid; grid-template-columns: auto 1fr; gap: .5rem 1.5rem; margin: 1.5rem 0; } .wo dt { color: var(--clr-text-muted); } .wo dd { margin: 0; font-weight: 600; } .ut-foot__end a { color: #fff; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }

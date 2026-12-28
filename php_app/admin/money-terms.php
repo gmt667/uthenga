@@ -3,6 +3,7 @@
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/shop_helpers.php';
+require_once __DIR__ . '/../includes/connect.php';
 
 $pageTitle = 'Charges and boosts';
 $activeNav = 'admin-terms';
@@ -14,12 +15,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!validateCsrf()) {
         $error = 'Please refresh the page and try again.';
     } elseif (isset($_POST['boost_id'])) {
+        requireAdminPermission('marketing.manage');
         $id = (int) $_POST['boost_id'];
         $approve = ($_POST['decision'] ?? '') === 'approve';
         $note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 300);
         $done = $approve
             ? uthenga_approve_boost($id, (string) $_SESSION['user_id'], $note)
             : dbExecuteAffected("UPDATE uthenga_poster_boosts SET status = 'rejected', reviewed_at = NOW(), reviewed_by = ?, note = ? WHERE id = ? AND status = 'pending'", [$_SESSION['user_id'], $note ?: null, $id]);
+        if ($done) uthenga_tell_vendor((string) dbQueryOne('SELECT vendor_id FROM uthenga_poster_boosts WHERE id = ?', [$id])['vendor_id'], $approve ? 'poster_on' : 'poster_off', $note);
         $message = $done ? ($approve ? 'The poster is on the home page.' : 'The poster was turned down. Nothing is charged.') : 'That one has already been dealt with.';
     } elseif (isset($_POST['save_rates'])) {
         // Money settings are for the people who run the money.

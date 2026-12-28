@@ -285,13 +285,13 @@ require_once __DIR__ . '/../includes/admin_header.php';
       ?>
         <div class="chart-bar-col">
           <div class="chart-bar" style="height: <?= max(8, $pct) ?>%;">
-            <div class="chart-bar-value"><?= number_format($rev / 1000, 0) ?>K</div>
+            <div class="chart-bar-value"><?= number_format($rev / 1000, 0) ?></div>
           </div>
           <div class="chart-label"><?= e($label) ?></div>
         </div>
       <?php endforeach; ?>
     </div>
-    <div class="text-xs text-muted" style="text-align:center;margin-top:1rem;">Values shown in thousands of MWK</div>
+    <div class="text-xs text-muted" style="text-align:center;margin-top:1rem;">Thousands of kwacha</div>
   </div>
 
   <div class="glass-panel report-panel">

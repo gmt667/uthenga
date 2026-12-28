@@ -1,4 +1,4 @@
-/* Ask Amai. Everything from the server goes in as text, never as markup. */
+/* Uthenga AI. Everything from the server goes in as text, never as markup. */
 (function () {
   'use strict';
   var page = document.getElementById('amai'), talk = document.getElementById('am-talk'), form = document.getElementById('am-form'), box = document.getElementById('am-q');
@@ -18,7 +18,7 @@
       area.append(list);
     }
     var next = make('div', 'am-next');
-    (data.links || []).forEach(function (l) { var a = make('a', 'btn btn-secondary btn-sm', l[0]); a.href = base + l[1]; next.append(a); });
+    (data.links || []).forEach(function (l) { var a = make('a', 'btn btn-secondary btn-sm', l[0]); var out = /^https:/.test(l[1]); a.href = out ? l[1] : base + l[1]; if (out) { a.target = '_blank'; a.rel = 'noopener'; } next.append(a); });
     (data.ask || []).forEach(function (q) { var b = make('button', '', q); b.type = 'button'; b.setAttribute('data-ask', ''); next.append(b); });
     if (next.children.length) area.append(next);
   }

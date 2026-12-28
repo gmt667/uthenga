@@ -19,6 +19,10 @@ if (!isset($titles[$tab])) $tab = 'overview';
 $text = static fn(string $key): string => trim((string) ($_GET[$key] ?? ''));
 $filters = ['q' => $text('q'), 'kind' => $text('kind'), 'state' => $text('state'), 'id' => $text('id')];
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['read_news'])) {
+    if (validateCsrf()) dbExecute('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [$vendorId]);
+    redirect($self);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $bookingId = trim((string) ($_POST['booking_id'] ?? ''));
     $booking = vendor_bookings($vendorId, ['id' => $bookingId], 1)[0] ?? null;
@@ -57,6 +61,7 @@ if ($notice = $_SESSION['vendor_notice'] ?? null) { unset($_SESSION['vendor_noti
 $tag = static fn(array $b): string => '<span class="tag tag-' . e($b['state']) . '">' . e($b['status']) . '</span>';
 
 if ($tab === 'overview'):
+    vendor_news($vendorId);
     ('vendor_home_' . $kind)($vendorId);
 ?>
 <?php elseif ($tab === 'bookings' && $filters['id'] !== ''):
@@ -129,7 +134,7 @@ if ($tab === 'overview'):
 <dl class="vw-figures">
   <div><dt>Customers have paid</dt><dd><?= formatMWK((float) $all['gross']) ?></dd><p>All paid bookings</p></div>
   <div><dt>Fees and tax taken</dt><dd><?= formatMWK((float) $all['commission']) ?></dd><p>At the rate in force when each was booked</p></div>
-  <div><dt>Owed to you</dt><dd><?= formatMWK($payable['unpaid']) ?></dd><p>Verified payments not yet paid out</p></div>
+  <div><dt><?= ($balance = uthenga_balance_words((float) $payable['unpaid']))[0] ?></dt><dd><?= $balance[1] ?></dd><p><?= $payable['unpaid'] < 0 ? 'Charges and refunds are more than your unpaid sales. It comes off your next payout.' : 'Verified payments not yet paid out' ?></p></div>
   <div><dt>Paid out to you</dt><dd><?= formatMWK($payable['paid']) ?></dd><p><?= $destination ? ($destination['verification_status'] === 'VERIFIED' ? 'Payout details checked' : 'Payout details being checked') : '<a href="' . BASE_URL . 'vendor/payment-settings.php">Add payout details</a>' ?></p></div>
 </dl>
 <h2>Charges on each sale</h2>

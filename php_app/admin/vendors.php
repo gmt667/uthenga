@@ -7,6 +7,7 @@ $activeNav = 'admin-vendors';
 
 require_once __DIR__ . '/includes/admin_header.php';
 require_once __DIR__ . '/../includes/identity.php';
+require_once __DIR__ . '/../includes/connect.php';
 
 $message = '';
 $err = '';
@@ -27,31 +28,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW(), approved_by=? WHERE vendor_id=?", [$adminId, $vendorId]);
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
             logAction('Vendor Approved', "Admin ($adminId) approved and verified vendor: $vendorId");
-            $message = "Vendor account ($vendorId) verified and approved successfully.";
+            $message = "Approved. They have been told and can start selling.";
         } elseif ($action === 'reject') {
             dbExecute("UPDATE vendor_profiles SET approval_status='rejected', rejection_reason=? WHERE vendor_id=?", [$reason ?: 'Application credentials incomplete', $vendorId]);
             dbExecute("UPDATE users SET is_approved=0, account_status='rejected' WHERE id=?", [$vendorId]);
             logAction('Vendor Rejected', "Admin ($adminId) rejected vendor: $vendorId. Reason: $reason");
-            $message = "Vendor account application rejected.";
+            $message = "Turned down. They have been told why.";
         } elseif ($action === 'suspend') {
             dbExecute("UPDATE vendor_profiles SET approval_status='suspended', rejection_reason=? WHERE vendor_id=?", [$reason ?: 'Suspended by system administrator', $vendorId]);
             dbExecute("UPDATE users SET is_approved=0, account_status='suspended' WHERE id=?", [$vendorId]);
             logAction('Vendor Suspended', "Admin ($adminId) suspended vendor: $vendorId. Reason: $reason");
-            $message = "Vendor account suspended.";
+            $message = "Paused. They have been told.";
         } elseif ($action === 'reactivate') {
             dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW() WHERE vendor_id=?", [$vendorId]);
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
             logAction('Vendor Reactivated', "Admin ($adminId) reactivated vendor: $vendorId");
-            $message = "Vendor account reactivated successfully.";
+            $message = "Open again. They have been told.";
         } elseif ($action === 'verify_payment_profile') {
             dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='VERIFIED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
             logAction('Vendor Payment Profile Verified', "Admin ($adminId) verified the settlement destination for vendor: $vendorId");
-            $message = "Vendor payment settlement profile verified.";
+            $message = "Payout details confirmed. They have been told.";
         } elseif ($action === 'reject_payment_profile') {
             dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='REJECTED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
             logAction('Vendor Payment Profile Rejected', "Admin ($adminId) rejected the settlement destination for vendor: $vendorId. Reason: $reason");
-            $message = "Vendor payment settlement profile rejected.";
+            $message = "Payout details turned down. They have been told.";
         }
+        if ($message !== '') uthenga_tell_vendor($vendorId, $action, $reason);
     }
 }
 

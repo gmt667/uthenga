@@ -1,89 +1,66 @@
 <?php
-/** Canonical, read-only Admin Overview. */
+/** First screen for the office. An admin sees the day's work; the super admin also sees the money and what is still to set up. */
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
-require_once __DIR__ . '/includes/control_center_data.php';
-
+require_once __DIR__ . '/../includes/vendor_workspace.php';
 requireAdminPermission('overview.view');
-$pageTitle = 'Admin Overview';
+$pageTitle = 'Overview';
 $activeNav = 'admin-dashboard';
-$permissions = array_keys(array_filter(
-    adminPermissionRegistry(),
-    static fn(array $definition, string $permission): bool => adminHasPermission($permission),
-    ARRAY_FILTER_USE_BOTH
-));
-$overview = acc_admin_overview_data($permissions);
-$sections = $overview['sections'];
-
-function admin_overview_section(string $key, array $sections): ?array {
-    return $sections[$key] ?? null;
-}
-function admin_overview_status(array $section): string {
-    return (string) ($section['status'] ?? 'unavailable');
-}
-function admin_overview_count(?array $section): ?int {
-    if (!$section || admin_overview_status($section) === 'unavailable') return null;
-    return isset($section['data']['count']) ? (int) $section['data']['count'] : null;
-}
-function admin_overview_time(string $value): string {
-    if ($value === '') return 'Not recorded';
-    try { return (new DateTimeImmutable($value))->setTimezone(new DateTimeZone('Africa/Blantyre'))->format('d M Y, H:i'); }
-    catch (Throwable) { return 'Not recorded'; }
-}
-function admin_overview_money(?float $value): string {
-    return $value === null ? 'Unavailable' : 'MWK ' . number_format($value, 0);
-}
-
 require __DIR__ . '/includes/admin_header.php';
+
+$can = static fn(string $p): bool => adminHasPermission($p);
+$paidWhere = "LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled'";
+$todayUtc = gmdate('Y-m-d H:i:s', strtotime(uthenga_malawi('Y-m-d') . ' 00:00:00 +02:00'));
+$figures = [];
+if ($can('bookings.view')) {
+    $d = dbQueryOne("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN {$paidWhere} THEN total_price ELSE 0 END), 0) AS m FROM bookings WHERE created_at >= ?", [$todayUtc]);
+    $w = dbQueryOne("SELECT COUNT(*) AS n, COALESCE(SUM(CASE WHEN {$paidWhere} THEN total_price ELSE 0 END), 0) AS m FROM bookings WHERE created_at >= ?", [gmdate('Y-m-d H:i:s', strtotime($todayUtc . ' UTC -6 days'))]);
+    $figures[] = ['Bookings today', number_format((int) $d['n']), formatMWK((float) $d['m']) . ' paid'];
+    $figures[] = ['Last 7 days', number_format((int) $w['n']) . ' bookings', formatMWK((float) $w['m']) . ' paid'];
+}
+if ($can('shop.view')) {
+    $s = dbQueryOne("SELECT COUNT(*) AS n, COALESCE(SUM(total_amount), 0) AS m FROM shop_orders WHERE placed_at >= ? AND order_status <> 'cancelled'", [$todayUtc]);
+    $figures[] = ['Drinks orders today', number_format((int) $s['n']), formatMWK((float) $s['m'])];
+}
+if ($can('vendors.view')) $figures[] = ['On sale now', number_format(dbCount("SELECT COUNT(*) FROM listings WHERE is_active = 1 AND listing_type <> 'event'") + dbCount("SELECT COUNT(*) FROM listings WHERE is_active = 1 AND listing_type = 'event' AND JSON_UNQUOTE(JSON_EXTRACT(meta, '$.date')) >= ?", [uthenga_malawi('Y-m-d')])), number_format(dbCount("SELECT COUNT(DISTINCT vendor_id) FROM listings WHERE is_active = 1")) . ' businesses'];
+
+$latest = $can('bookings.view') ? dbQuery('SELECT id, customer_name, listing_title, listing_type, total_price, payment_status, booking_status, created_at FROM bookings ORDER BY created_at DESC LIMIT 7') : [];
+$daily = [];
+if ($can('payments.view')) {
+    foreach (dbQuery("SELECT DATE(DATE_ADD(created_at, INTERVAL 2 HOUR)) AS day, SUM(total_price) AS m FROM bookings WHERE {$paidWhere} AND created_at >= ? GROUP BY day", [gmdate('Y-m-d H:i:s', strtotime($todayUtc . ' UTC -29 days'))]) as $r) $sum[$r['day']] = (float) $r['m'];
+    for ($i = 29; $i >= 0; $i--) { $day = uthenga_malawi('Y-m-d', "-{$i} days"); $daily[$day] = $sum[$day] ?? 0.0; }
+}
+$coming = $can('events.view') ? dbQuery("SELECT l.id, l.title, l.location, JSON_UNQUOTE(JSON_EXTRACT(l.meta, '$.date')) AS day, (SELECT COALESCE(SUM(t.total_quantity), 0) FROM ticket_types t WHERE t.listing_id = l.id AND t.is_active = 1) AS seats, (SELECT COALESCE(SUM(t.total_quantity - t.remaining_quantity), 0) FROM ticket_types t WHERE t.listing_id = l.id AND t.is_active = 1) AS sold FROM listings l WHERE l.is_active = 1 AND l.listing_type = 'event' AND JSON_UNQUOTE(JSON_EXTRACT(l.meta, '$.date')) >= ? ORDER BY day LIMIT 6", [uthenga_malawi('Y-m-d')]) : [];
+$queue = office_queue();
+$states = ['paid' => 'upcoming', 'pending' => 'unpaid', 'refunded' => 'closed', 'failed' => 'closed'];
 ?>
-<style>
-.admin-overview{max-width:1260px;margin:0 auto;padding:2rem 1rem 3rem}.admin-overview h1{margin:0;font-size:clamp(1.7rem,3vw,2.35rem);letter-spacing:-.03em}.admin-overview__intro{display:flex;justify-content:space-between;gap:1.5rem;align-items:start;margin-bottom:1.75rem}.admin-overview__intro p{max-width:710px;color:var(--clr-text-soft,#64748b);margin:.55rem 0 0;line-height:1.55}.admin-overview__stamp{font-size:.8rem;color:var(--clr-text-soft,#64748b);white-space:nowrap}.admin-overview__grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:1rem}.admin-overview__card{grid-column:span 4;border:1px solid var(--clr-border,#dce2e8);background:var(--clr-surface,#fff);border-radius:12px;padding:1.15rem;min-width:0}.admin-overview__card--wide{grid-column:span 8}.admin-overview__card--full{grid-column:1/-1}.admin-overview__card h2{margin:0;font-size:1rem}.admin-overview__card-head{display:flex;gap:1rem;align-items:start;justify-content:space-between;margin-bottom:1rem}.admin-overview__metric{font-size:1.9rem;font-weight:800;letter-spacing:-.03em;margin:.35rem 0}.admin-overview__hint,.admin-overview__empty{font-size:.88rem;color:var(--clr-text-soft,#64748b);line-height:1.5}.admin-overview__status{display:inline-flex;align-items:center;gap:.4rem;border-radius:999px;padding:.28rem .55rem;background:#f1f5f9;color:#475569;font-size:.75rem;font-weight:700}.admin-overview__status::before{content:'';width:.48rem;height:.48rem;border-radius:50%;background:currentColor}.admin-overview__status--available{background:#ecfdf5;color:#047857}.admin-overview__status--empty{background:#f8fafc;color:#475569}.admin-overview__status--unavailable,.admin-overview__status--degraded{background:#fff7ed;color:#c2410c}.admin-overview__link{font-size:.85rem;font-weight:700;text-decoration:none;color:#0f5d57}.admin-overview__list{list-style:none;padding:0;margin:0}.admin-overview__list li{display:flex;justify-content:space-between;gap:1rem;padding:.7rem 0;border-top:1px solid var(--clr-border,#e5e7eb);font-size:.88rem}.admin-overview__list li:first-child{border-top:0}.admin-overview__list strong{display:block}.admin-overview__list span{color:var(--clr-text-soft,#64748b);text-align:right}.admin-overview__finance{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.admin-overview__finance div{padding:.8rem;border:1px solid var(--clr-border,#e5e7eb);border-radius:9px}.admin-overview__finance span{display:block;color:var(--clr-text-soft,#64748b);font-size:.78rem}.admin-overview__finance strong{display:block;margin-top:.25rem}.admin-overview__health{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.admin-overview__health div{border-left:3px solid #94a3b8;padding:.1rem 0 .1rem .7rem}.admin-overview__health b,.admin-overview__health span{display:block}.admin-overview__health span{font-size:.82rem;color:var(--clr-text-soft,#64748b);margin-top:.2rem}@media(max-width:900px){.admin-overview__card,.admin-overview__card--wide{grid-column:span 6}}@media(max-width:620px){.admin-overview{padding:1.25rem .85rem 2rem}.admin-overview__intro{display:block}.admin-overview__stamp{margin-top:.7rem}.admin-overview__card,.admin-overview__card--wide{grid-column:1/-1}.admin-overview__finance,.admin-overview__health{grid-template-columns:1fr}.admin-overview__list li{display:block}.admin-overview__list span{text-align:left;margin-top:.25rem}}
-</style>
-<main class="admin-overview" id="main-content">
-  <header class="admin-overview__intro">
-    <div><h1>Admin Overview</h1><p>What needs someone today, and how the site is doing.</p></div>
-    <div class="admin-overview__stamp">Observed <?= e(admin_overview_time((string) $overview['observed_at'])) ?></div>
-  </header>
-  <div class="admin-overview__grid">
-    <?php foreach ([
-      ['vendor_applications','Vendor applications','Review vendors','admin/vendors.php','vendors.view'],
-      ['support_cases','Open support cases','Open support','admin/support.php','support.view'],
-      ['security_alerts','Security alerts','Review security','admin/security.php','security.view'],
-      ['settlements','Settlement reviews','Review settlements','admin/finance/settlements.php','settlements.review'],
-    ] as [$key,$label,$action,$href,$permission]): ?>
-      <?php if (($section = admin_overview_section($key, $sections)) !== null): ?>
-        <section class="admin-overview__card" aria-labelledby="overview-<?= e($key) ?>">
-          <div class="admin-overview__card-head"><h2 id="overview-<?= e($key) ?>"><?= e($label) ?></h2><span class="admin-overview__status admin-overview__status--<?= e(admin_overview_status($section)) ?>"><?= e(ucfirst(admin_overview_status($section))) ?></span></div>
-          <?php if (($count = admin_overview_count($section)) !== null): ?><div class="admin-overview__metric"><?= number_format($count) ?></div><p class="admin-overview__hint"><?= $count === 0 ? e((string) ($section['error_public'] ?? 'No records require review.')) : 'Requires authorised review.' ?></p>
-          <?php else: ?><p class="admin-overview__empty"><?= e((string) ($section['error_public'] ?? 'This operational data is unavailable.')) ?></p><?php endif; ?>
-          <a class="admin-overview__link" href="<?= BASE_URL . $href ?>"><?= e($action) ?> →</a>
-        </section>
-      <?php endif; ?>
-    <?php endforeach; ?>
-
-    <?php if (($finance = admin_overview_section('financial_overview', $sections)) !== null): ?>
-      <section class="admin-overview__card admin-overview__card--wide" aria-labelledby="overview-finance">
-        <div class="admin-overview__card-head"><div><h2 id="overview-finance">Financial overview</h2><p class="admin-overview__hint">Transaction-ledger states for the current day. Successful payments are not presented as settled revenue.</p></div><span class="admin-overview__status admin-overview__status--<?= e(admin_overview_status($finance)) ?>"><?= e(ucfirst(admin_overview_status($finance))) ?></span></div>
-        <?php if (is_array($finance['data'] ?? null)): $money = $finance['data']; ?><div class="admin-overview__finance">
-          <div><span>Successful payments</span><strong><?= e(admin_overview_money((float) $money['successful_amount'])) ?></strong></div><div><span>Pending / authorised</span><strong><?= e(admin_overview_money((float) $money['pending_amount'])) ?></strong></div><div><span>Failed payments</span><strong><?= e(admin_overview_money((float) $money['failed_amount'])) ?></strong></div><div><span>Refunded payments</span><strong><?= e(admin_overview_money((float) $money['refunded_amount'])) ?></strong></div>
-        </div><p class="admin-overview__hint"><?= e((string) $money['period']) ?> · <?= e((string) $money['currency']) ?> · <?= number_format((int) $money['exception_count']) ?> payment exception(s).</p>
-        <?php else: ?><p class="admin-overview__empty"><?= e((string) ($finance['error_public'] ?? 'Financial data is unavailable.')) ?></p><?php endif; ?>
-        <a class="admin-overview__link" href="<?= BASE_URL ?>admin/payments.php">Open payment operations →</a>
-      </section>
-    <?php endif; ?>
-
-    <?php if (adminHasPermission('platform_health.view')): $health = $sections['platform_health']; ?>
-      <section class="admin-overview__card" aria-labelledby="overview-health"><div class="admin-overview__card-head"><h2 id="overview-health">Platform health</h2><span class="admin-overview__status admin-overview__status--<?= e(admin_overview_status($health)) ?>"><?= e(ucfirst(admin_overview_status($health))) ?></span></div><div class="admin-overview__health"><?php foreach (($health['data'] ?? []) as $item): ?><div><b><?= e((string) $item['name']) ?></b><span><?= e((string) $item['status']) ?> · <?= e((string) $item['detail']) ?></span></div><?php endforeach; ?></div><a class="admin-overview__link" href="<?= BASE_URL ?>admin/system-monitor.php">Open platform health →</a></section>
-    <?php endif; ?>
-
-    <?php if (($support = admin_overview_section('support_cases', $sections)) !== null && is_array($support['data']['records'] ?? null)): ?>
-      <section class="admin-overview__card admin-overview__card--wide" aria-labelledby="overview-support-list"><div class="admin-overview__card-head"><h2 id="overview-support-list">Priority support queue</h2><a class="admin-overview__link" href="<?= BASE_URL ?>admin/support.php">Open all cases →</a></div><ul class="admin-overview__list"><?php foreach ($support['data']['records'] as $record): ?><li><div><strong><?= e((string) ($record['ticket_code'] ?? 'Case')) ?></strong><?= e((string) ($record['subject'] ?? 'Support case')) ?></div><span><?= e(ucfirst((string) ($record['priority'] ?? 'normal'))) ?> · <?= e(ucfirst((string) ($record['status'] ?? 'open'))) ?></span></li><?php endforeach; ?></ul><?php if ($support['data']['records'] === []): ?><p class="admin-overview__empty">No open support cases.</p><?php endif; ?></section>
-    <?php endif; ?>
-
-    <?php if (($audit = admin_overview_section('recent_audit', $sections)) !== null): ?>
-      <section class="admin-overview__card admin-overview__card--full" aria-labelledby="overview-audit"><div class="admin-overview__card-head"><div><h2 id="overview-audit">Recent audit activity</h2><p class="admin-overview__hint">Limited, redacted administrative records.</p></div><a class="admin-overview__link" href="<?= BASE_URL ?>admin/audit-logs.php">Open audit log →</a></div><?php if (is_array($audit['data'] ?? null) && $audit['data'] !== []): ?><ul class="admin-overview__list"><?php foreach ($audit['data'] as $record): ?><li><div><strong><?= e((string) $record['action']) ?></strong><?= e((string) $record['actor']) ?> · <?= e((string) $record['role']) ?></div><span><?= e(admin_overview_time((string) $record['created_at'])) ?></span></li><?php endforeach; ?></ul><?php else: ?><p class="admin-overview__empty"><?= e((string) ($audit['error_public'] ?? 'Audit records are unavailable.')) ?></p><?php endif; ?></section>
-    <?php endif; ?>
+<dl class="vw-figures"><?php foreach ($figures as [$label, $value, $note]): ?><div><dt><?= e($label) ?></dt><dd><?= e($value) ?></dd><p><?= e($note) ?></p></div><?php endforeach; ?></dl>
+<?php if (!$officeIsOwner && !array_diff(adminPermissionsForCurrentAdmin(), ['overview.view'])): ?><p class="cx-none">Your account is ready, but nobody has chosen what you look after yet. Ask a super admin to open Staff accounts and tick your work.</p><?php endif; ?>
+<div class="vw-split">
+  <div>
+    <section><h2>Waiting for you</h2>
+      <?php if (!$queue): ?><p class="cx-none">Nothing is waiting. New applications, orders and questions show up here.</p><?php else: ?>
+      <ul class="office-queue"><?php foreach ($queue as [$n, $what, $verb, $href]): ?><li><b><?= number_format($n) ?></b><span><?= e($what) ?></span><a class="btn btn-secondary btn-sm" href="<?= BASE_URL . e($href) ?>"><?= e($verb) ?></a></li><?php endforeach; ?></ul><?php endif; ?>
+    </section>
+    <?php if ($latest): ?><section><div class="cx-head"><h2>Latest bookings</h2><a href="<?= BASE_URL ?>admin/bookings.php">All bookings</a></div>
+      <div class="ws-scroll"><table class="ws-table"><thead><tr><th>Customer</th><th>For</th><th class="num">Total</th><th>Paid</th></tr></thead><tbody><?php foreach ($latest as $b): $pay = strtolower((string) $b['payment_status']); $gone = strtolower((string) $b['booking_status']) === 'cancelled'; ?>
+        <tr><td><a href="<?= BASE_URL ?>admin/bookings.php?q=<?= rawurlencode((string) $b['id']) ?>"><?= e((string) $b['customer_name']) ?></a><small><?= e(uthenga_local_time((string) $b['created_at'], 'j M, H:i')) ?></small></td><td><?= e((string) $b['listing_title']) ?></td><td class="num"><?= formatMWK((float) $b['total_price']) ?></td><td><span class="tag tag-<?= $gone ? 'closed' : ($states[$pay] ?? 'unpaid') ?>"><?= $gone ? 'Cancelled' : e(ucfirst($pay)) ?></span></td></tr><?php endforeach; ?></tbody></table></div></section><?php endif; ?>
   </div>
-</main>
-<?php require __DIR__ . '/includes/admin_footer.php'; ?>
+  <div>
+    <?php if ($officeIsOwner): $setup = office_setup(); $charges = uthenga_charge_totals(); $owed = uthenga_table_exists('uthenga_vendor_payable_ledger') ? (float) dbQueryOne("SELECT COALESCE(SUM(net_payable), 0) AS m FROM uthenga_vendor_payable_ledger WHERE payout_status = 'PENDING'")['m'] : 0.0; ?>
+    <?php if ($setup): ?><section class="office-setup"><h2>Still to set up</h2><ul><?php foreach ($setup as [$what, $why]): ?><li><strong><?= e($what) ?></strong> <?= e($why) ?></li><?php endforeach; ?></ul></section><?php endif; ?>
+    <section><div class="cx-head"><h2>Uthenga's money</h2><a href="<?= BASE_URL ?>admin/money-terms.php">Details</a></div>
+      <table class="ws-table"><tbody>
+        <tr><td>Fees earned, 2% of each sale</td><td class="num"><?= formatMWK($charges['fee']) ?></td></tr>
+        <tr><td>Tax to hand over, 1%</td><td class="num"><?= formatMWK($charges['tax']) ?></td></tr>
+        <tr><td>Owed to businesses</td><td class="num"><?= formatMWK(max(0, $owed)) ?></td></tr>
+        <tr><td>Drinks shop, paid orders</td><td class="num"><?= formatMWK((float) dbQueryOne("SELECT COALESCE(SUM(total_amount), 0) AS m FROM shop_orders WHERE payment_status = 'paid'")['m']) ?></td></tr>
+      </tbody></table></section>
+    <?php endif; ?>
+    <?php if ($daily): ?><section><h2>Paid bookings, last 30 days</h2><?= vendor_sales_chart($daily) ?></section><?php endif; ?>
+    <?php if ($coming): ?><section><div class="cx-head"><h2>Coming up</h2><a href="<?= BASE_URL ?>admin/listings.php?type=event">All events</a></div><ul class="vw-latest"><?php foreach ($coming as $c): ?><li><a href="<?= PUBLIC_BASE_URL ?>event-details.php?type=event&amp;id=<?= rawurlencode((string) $c['id']) ?>" target="_blank" rel="noopener"><?= e($c['title']) ?><span><?= date('l j F', strtotime($c['day'])) ?></span></a><span><?= number_format((int) $c['sold']) ?> of <?= number_format((int) $c['seats']) ?></span></li><?php endforeach; ?></ul></section><?php endif; ?>
+    <?php if ($officeIsOwner): ?><section><div class="cx-head"><h2>What staff did</h2><a href="<?= BASE_URL ?>admin/logs.php">Audit log</a></div><ul class="vw-latest"><?php foreach (dbQuery("SELECT user_name, action, created_at FROM audit_logs WHERE user_role IN ('Super Administrator', 'Administrator') ORDER BY id DESC LIMIT 5") as $l): ?><li><a href="<?= BASE_URL ?>admin/logs.php"><?= e((string) $l['action']) ?><span><?= e((string) $l['user_name']) ?></span></a><span><?= e(uthenga_local_time((string) $l['created_at'], 'j M, H:i')) ?></span></li><?php endforeach; ?></ul></section><?php endif; ?>
+  </div>
+</div>
+<?php require __DIR__ . '/includes/admin_footer.php';

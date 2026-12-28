@@ -15,13 +15,14 @@ function ut_bottle(array $product): string
         if (preg_match('/(' . $words . ')/i', $name)) { $colour = $hex; break; }
     }
     if ($colour === '#3d6f8f' && in_array($slug, ['beer', 'ciders-rtds'], true)) $colour = '#8a5a14';
-    $pack = str_contains($unit, 'can') ? 'can' : (str_contains($unit, 'carton') ? 'carton' : (str_contains($unit, 'pack') ? 'pack'
-        : (['wine' => 'wine', 'spirits' => 'spirit', 'beer' => 'beer', 'ciders-rtds' => 'beer'][$slug] ?? 'plastic')));
+    $pack = preg_match('/\b(5|10|18\.9|20)\s?l\b/', $unit) ? 'jug' : (str_contains($unit, 'can') ? 'can' : (str_contains($unit, 'carton') ? 'carton' : (str_contains($unit, 'pack') ? 'pack'
+        : (['wine' => 'wine', 'spirits' => 'spirit', 'beer' => 'beer', 'ciders-rtds' => 'beer'][$slug] ?? 'plastic'))));
     [$body, $cap, $labelY] = match ($pack) {
         'wine' => ['M42 6h16v44c0 16 14 18 14 38v92a8 8 0 0 1-8 8H36a8 8 0 0 1-8-8V88c0-20 14-22 14-38z', 'M41 4h18v12H41z', 108],
         'spirit' => ['M41 14h18v26c0 8 19 12 19 28v112a8 8 0 0 1-8 8H30a8 8 0 0 1-8-8V68c0-16 19-20 19-28z', 'M39 4h22v14H39z', 96],
         'beer' => ['M43 14h14v46c0 14 13 18 13 36v84a8 8 0 0 1-8 8H38a8 8 0 0 1-8-8V96c0-18 13-22 13-36z', 'M41 8h18v9H41z', 108],
         'can' => ['M30 44c0-6 6-10 20-10s20 4 20 10v130c0 6-6 12-20 12s-20-6-20-12z', 'M34 34h32v8H34z', 84],
+        'jug' => ['M41 40h18v8c16 3 25 12 25 26v108a8 8 0 0 1-8 8H24a8 8 0 0 1-8-8V74c0-14 9-23 25-26z', 'M39 30h22v12H39z', 104],
         'carton' => ['M24 46l12-24h28l12 24v136a6 6 0 0 1-6 6H30a6 6 0 0 1-6-6z', 'M36 14h28v9H36z', 90],
         'pack' => ['M14 70h72v112a6 6 0 0 1-6 6H20a6 6 0 0 1-6-6z', 'M32 56h36v14H32z', 100],
         default => ['M43 16h14v16c0 12 16 16 16 34 0 10-4 14-4 24s4 14 4 24v66a8 8 0 0 1-8 8H35a8 8 0 0 1-8-8v-66c0-10 4-14 4-24s-4-14-4-24c0-18 16-22 16-34z', 'M41 6h18v12H41z', 108],

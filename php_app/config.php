@@ -402,10 +402,19 @@ function sendFriendlyError(string $message = 'A system error occurred. Please tr
         header('Content-Type: text/html; charset=utf-8');
     }
 
-    echo '<div style="padding:2rem;font-family:system-ui,sans-serif;max-width:720px;margin:2rem auto;">
-            <h2 style="margin:0 0 0.75rem;">Service temporarily unavailable</h2>
-            <p style="margin:0;">' . htmlspecialchars($message, ENT_QUOTES | ENT_HTML5, 'UTF-8') . '</p>
-          </div>';
+    // This page must work when nothing else does, so it stands alone: no database, no stylesheet.
+    [$title, $home] = match (true) {
+        $status === 403 => ['You cannot open this page', 'Go back'],
+        $status < 500 => ['That did not work', 'Go back'],
+        default => ['Something went wrong on our side', 'Go to the home page'],
+    };
+    $text = $status >= 500 && str_starts_with($message, 'A system error') ? 'We have a record of it. Nothing you booked or paid for is lost. Please try again in a few minutes.' : $message;
+    $safe = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    $link = $status >= 500 ? (defined('BASE_URL') ? BASE_URL : '/') : 'javascript:history.back()';
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>', $safe($title), ' | Uthenga</title></head>',
+        '<body data-error="', $status, '" style="margin:0;min-height:100vh;display:grid;place-items:center;background:#06283d;color:#fff;font:1.1rem/1.6 Figtree,system-ui,sans-serif"><main style="padding:2rem;max-width:34rem">',
+        '<h1 style="margin:0 0 .75rem;font-size:2.2rem;line-height:1.1;letter-spacing:-.03em">', $safe($title), '</h1><p style="margin:0 0 1.5rem">', $safe($text), '</p>',
+        '<a href="', $safe($link), '" style="display:inline-block;padding:.8rem 1.3rem;border-radius:8px;background:#d5101f;color:#fff;font-weight:650;text-decoration:none">', $home, '</a></main></body></html>';
     exit;
 }
 
