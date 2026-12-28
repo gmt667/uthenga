@@ -23,7 +23,7 @@ $signedIn = isLoggedIn();
     <h1 style="margin-top:0;">Checking your payment</h1>
     <?php if (!$validIntentId): ?>
       <p>We could not identify that payment. You can review your trip plan and try again.</p>
-      <a class="btn btn-primary" href="<?= BASE_URL ?>ai.php#/planner">Return to trip planner</a>
+      <a class="btn btn-primary" href="<?= BASE_URL ?>trip-planner.php">Return to trip planner</a>
     <?php elseif (!$signedIn): ?>
       <p>Sign in to the same Uthenga account used to start this payment, then we’ll show its verified status.</p>
       <a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= urlencode($_SERVER['REQUEST_URI'] ?? BASE_URL . 'tie-payment-return.php') ?>">Sign in to continue</a>
@@ -45,7 +45,7 @@ $signedIn = isLoggedIn();
   const actions = document.getElementById('payment-status-actions');
   let attempts = 0;
   const complete = new Set(['BOOKED', 'FAILED', 'CANCELLED', 'REFUND_REQUIRED', 'REFUNDED', 'MANUAL_REVIEW']);
-  const showPlan = () => { actions.innerHTML = '<a class="btn btn-primary" href="' + baseUrl + 'ai.php#/planner">Return to trip planner</a>'; };
+  const showPlan = () => { actions.innerHTML = '<a class="btn btn-primary" href="' + baseUrl + 'trip-planner.php">Return to trip planner</a>'; };
   const check = async () => {
     attempts += 1;
     try {

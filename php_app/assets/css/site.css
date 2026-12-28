@@ -183,6 +183,7 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-field--small { flex: 0 0 104px; }
 .ut-field span { display: block; font-size: .9rem; color: #2c4c60; }
 .ut-field input, .ut-field select { width: 100%; padding: .25rem 0; border: 0; background: transparent; color: var(--ut-ink); font: 650 1.12rem var(--font-main); color-scheme: light; }
+.ut-field :is(input, select) { padding-inline: 0 !important; }
 .ut-field input::placeholder { color: #7b93a4; font-weight: 500; }
 .ut-field :is(input, select):focus { outline: 0; box-shadow: 0 2px 0 var(--ut-red); }
 .ut-ticket__stub { position: relative; flex: none; padding: 0 clamp(1.5rem, 3vw, 2.6rem); border: 0; border-radius: 0 12px 12px 0; background: var(--ut-red); color: #fff; font: 700 1.15rem var(--font-display); cursor: pointer; -webkit-mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top/100% 51% no-repeat, radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom/100% 51% no-repeat; mask: radial-gradient(circle var(--notch) at 0 0, #0000 98%, #000) top/100% 51% no-repeat, radial-gradient(circle var(--notch) at 0 100%, #0000 98%, #000) bottom/100% 51% no-repeat; }

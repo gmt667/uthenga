@@ -741,7 +741,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <a href="<?= BASE_URL ?>vendor/portal.php" class="boc-nav-item">
         <span class="boc-nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg></span> Dashboard
       </a>
-      <a href="<?= BASE_URL ?>ai.php#/driver" class="boc-nav-item">
+      <a href="<?= BASE_URL ?>vendor/taxi.php" class="boc-nav-item">
         <span class="boc-nav-icon"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="1" y="3" width="15" height="13"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span> Quick Taxi
       </a>
     </div>

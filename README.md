@@ -55,7 +55,7 @@ Samples can be booked only when `UTHENGA_ENV=development`.
 - **Scan to pay**: `includes/scan_to_pay.php` makes the codes, `pay.php` is where they lead.
 - **Rooms**: `includes/stay_setup.php` gives each room its nightly price and stock, so it can be booked.
 - **Ask Amai**: the React app in `frontend/`. After changing it, run `npm run build` with
-  `VITE_BASE=./` and copy `frontend/dist/` over `php_app/frontend/`.
+  (retired: every page is served by PHP; the source is kept for reference)
 
 ## Tests
 
