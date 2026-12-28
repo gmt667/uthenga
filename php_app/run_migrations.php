@@ -175,6 +175,8 @@ $migrations = [
     '085_fee_rule_actor_relationship.php'             => $base . '085_fee_rule_actor_relationship.php',
     '086_event_ticketing_and_vendor_wallets.sql'      => $base . '086_event_ticketing_and_vendor_wallets.sql',
     '087_account_verification.sql'                    => $base . '087_account_verification.sql',
+    '088_event_organiser_settings.sql'                => $base . '088_event_organiser_settings.sql',
+    '089_scan_to_pay.sql'                             => $base . '089_scan_to_pay.sql',
     // Only adds columns that a legacy wallet schema (created before 086) lacks.
     '011_vendor_settlement_columns.sql'               => $base . '011_vendor_settlement_columns.sql',
 ];

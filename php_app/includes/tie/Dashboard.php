@@ -41,23 +41,23 @@ final class UthengaDashboard
         $revYesterday = $this->money($this->db->query("SELECT COALESCE(SUM(total_price),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND DATE(created_at)='$yesterday'")->fetchColumn());
         $revPct = $revYesterday > 0 ? round(($revToday - $revYesterday) / $revYesterday * 100, 1) : ($revToday > 0 ? 100 : 0);
 
-        $ticketsToday     = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND DATE(created_at)='$today'")->fetchColumn());
-        $ticketsYesterday = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND DATE(created_at)='$yesterday'")->fetchColumn());
+        $ticketsToday     = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND DATE(created_at)='$today'")->fetchColumn());
+        $ticketsYesterday = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND DATE(created_at)='$yesterday'")->fetchColumn());
         $ticketsPct = $ticketsYesterday > 0 ? round(($ticketsToday - $ticketsYesterday) / $ticketsYesterday * 100, 1) : ($ticketsToday > 0 ? 100 : 0);
 
-        $liveCount     = $this->n($this->db->query("SELECT COUNT(*) FROM tie_events_events WHERE vendor_id=" . $this->db->quote($vendorId) . " AND status='live'")->fetchColumn());
-        $upcomingCount = $this->n($this->db->query("SELECT COUNT(*) FROM tie_events_events WHERE vendor_id=" . $this->db->quote($vendorId) . " AND status IN ('published','upcoming')")->fetchColumn());
+        $liveCount     = $this->n($this->db->query("SELECT COUNT(*) FROM tie_events_events WHERE vendor_id=" . $this->db->quote($vendorId) . " AND UPPER(status) IN ('LIVE','PUBLISHED') AND start_date <= CURDATE() AND COALESCE(end_date,start_date) >= CURDATE()")->fetchColumn());
+        $upcomingCount = $this->n($this->db->query("SELECT COUNT(*) FROM tie_events_events WHERE vendor_id=" . $this->db->quote($vendorId) . " AND UPPER(status) IN ('PUBLISHED','UPCOMING') AND start_date > CURDATE()")->fetchColumn());
 
         $checkinsToday   = 0;
-        $expectedCheckins = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid'")->fetchColumn());
+        $expectedCheckins = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid'")->fetchColumn());
         try {
-            $checkinsToday = $this->n($this->db->query("SELECT COUNT(*) FROM tie_event_checkins WHERE event_id IN ($eventIds) AND DATE(checked_in_at)='$today' AND status='success'")->fetchColumn());
+            $checkinsToday = $this->n($this->db->query("SELECT COUNT(*) FROM event_tickets WHERE listing_id IN ($listings) AND DATE(checked_in_at)='$today'")->fetchColumn());
         } catch (Throwable) {}
         $checkinPct = $expectedCheckins > 0 ? round($checkinsToday / $expectedCheckins * 100, 1) : 0;
 
         $pendingMessages = 0;
         try {
-            $pendingMessages = $this->n($this->db->query("SELECT COUNT(*) FROM tie_event_messages WHERE event_id IN ($eventIds) AND direction='inbound' AND status IN ('unread','open')")->fetchColumn());
+            $pendingMessages = $this->n($this->db->query("SELECT COALESCE(SUM(unread_count),0) FROM tie_msg_conversations WHERE vendor_id=" . $this->db->quote($vendorId) . " AND status IN ('OPEN','PENDING')")->fetchColumn());
         } catch (Throwable) {}
 
         return [
@@ -79,17 +79,17 @@ final class UthengaDashboard
     {
         $stmt = $this->db->prepare(
             "SELECT e.id, e.title, e.status, e.listing_id, e.start_date, e.start_time,
-                    COALESCE(v.name, 'Bingu International Convention Centre - Hall A') AS venue_name,
-                    COALESCE(v.city, 'Lilongwe') AS city,
-                    COALESCE(l.venue_capacity, 200) AS capacity,
+                    COALESCE(v.name, l.location, '') AS venue_name,
+                    COALESCE(v.city, '') AS city,
+                    COALESCE((SELECT SUM(tt.total_quantity) FROM ticket_types tt WHERE tt.listing_id=e.listing_id AND tt.is_active=1), l.venue_capacity, 0) AS capacity,
                     COALESCE(e.cover_image_url, l.image, '') AS cover_image_url,
                     COALESCE(SUM(CASE WHEN b.payment_status='Paid' THEN b.total_price ELSE 0 END),0) AS revenue,
-                    COUNT(DISTINCT b.id) AS tickets_sold
+                    COALESCE(SUM(b.quantity),0) AS tickets_sold
              FROM tie_events_events e
              LEFT JOIN listings l ON l.id=e.listing_id
              LEFT JOIN tie_venues v ON v.id=e.venue_id
              LEFT JOIN bookings b ON b.listing_id=e.listing_id AND b.payment_status='Paid'
-             WHERE e.vendor_id=? AND UPPER(e.status) IN ('LIVE','PUBLISHED','UPCOMING')
+             WHERE e.vendor_id=? AND UPPER(e.status) IN ('LIVE','PUBLISHED') AND e.start_date <= CURDATE() AND COALESCE(e.end_date, e.start_date) >= CURDATE()
              GROUP BY e.id ORDER BY e.start_date ASC LIMIT 1"
         );
         $stmt->execute([$vendorId]);
@@ -98,7 +98,7 @@ final class UthengaDashboard
 
         $checkins = 0;
         try {
-            $checkins = $this->n($this->db->query("SELECT COUNT(*) FROM tie_event_checkins WHERE event_id=" . $this->db->quote($ev['id']) . " AND status='success'")->fetchColumn());
+            $checkins = $this->n($this->db->query("SELECT COUNT(*) FROM event_tickets WHERE checked_in_at IS NOT NULL AND listing_id=" . $this->db->quote((string) $ev['listing_id']))->fetchColumn());
         } catch (Throwable) {}
         $cap = max(1, $this->n($ev['capacity']));
 
@@ -123,16 +123,16 @@ final class UthengaDashboard
     {
         $stmt = $this->db->prepare(
             "SELECT e.id, e.title, e.status, e.start_date, e.end_date,
-                    COALESCE(v.name, 'Crossroads Hotel') AS venue_name,
-                    COALESCE(v.city, 'Lilongwe') AS city,
+                    COALESCE(v.name, l.location, '') AS venue_name,
+                    COALESCE(v.city, '') AS city,
                     COALESCE(e.cover_image_url, l.image, '') AS cover_image_url,
-                    COUNT(DISTINCT b.id) AS tickets_sold,
-                    COALESCE(l.venue_capacity, 200) AS capacity
+                    COALESCE(SUM(b.quantity),0) AS tickets_sold,
+                    COALESCE((SELECT SUM(tt.total_quantity) FROM ticket_types tt WHERE tt.listing_id=e.listing_id AND tt.is_active=1), l.venue_capacity, 0) AS capacity
              FROM tie_events_events e
              LEFT JOIN listings l ON l.id=e.listing_id
              LEFT JOIN tie_venues v ON v.id=e.venue_id
              LEFT JOIN bookings b ON b.listing_id=e.listing_id AND b.payment_status='Paid'
-             WHERE e.vendor_id=? AND UPPER(e.status) IN ('PUBLISHED','UPCOMING','LIVE')
+             WHERE e.vendor_id=? AND UPPER(e.status) IN ('PUBLISHED','UPCOMING','LIVE') AND e.start_date >= CURDATE()
              GROUP BY e.id ORDER BY e.start_date ASC LIMIT ?"
         );
         $stmt->execute([$vendorId, $limit]);
@@ -165,30 +165,18 @@ final class UthengaDashboard
 
     public function todaysSchedule(string $vendorId, int $limit = 5): array
     {
-        $today = date('Y-m-d');
-        $rows  = [];
-        try {
-            $stmt = $this->db->prepare(
-                "SELECT s.title, s.start_time, s.location, s.status, e.id AS event_id
-                 FROM tie_event_schedule s
-                 JOIN tie_events_events e ON e.id=s.event_id
-                 WHERE e.vendor_id=? AND s.schedule_date=?
-                 ORDER BY s.start_time ASC LIMIT ?"
-            );
-            $stmt->execute([$vendorId, $today, $limit]);
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        } catch (Throwable) {}
-
-        if (!$rows) {
-            $stmt = $this->db->prepare(
-                "SELECT title, COALESCE(start_time,'08:00:00') AS start_time, 'Main Venue' AS location, status, id AS event_id
-                 FROM tie_events_events
-                 WHERE vendor_id=? AND (start_date=? OR status='live')
-                 ORDER BY start_time ASC LIMIT ?"
-            );
-            $stmt->execute([$vendorId, $today, $limit]);
-            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
-        }
+        $stmt = $this->db->prepare(
+            "SELECT CONCAT(e.title, IF(COALESCE(o.label,'')='','',CONCAT(': ',o.label))) AS title, o.start_time, COALESCE(v.name, l.location, '') AS location,
+                    CASE WHEN o.end_time IS NOT NULL AND o.end_time < CURTIME() THEN 'completed' WHEN o.start_time <= CURTIME() THEN 'live' ELSE 'upcoming' END AS status, e.id AS event_id
+             FROM tie_events_schedule_occurrences o
+             INNER JOIN tie_events_events e ON e.id = o.event_id
+             LEFT JOIN tie_venues v ON v.id = e.venue_id
+             LEFT JOIN listings l ON l.id = e.listing_id
+             WHERE e.vendor_id = ? AND o.occurrence_date = CURDATE() AND UPPER(e.status) IN ('PUBLISHED','LIVE')
+             ORDER BY o.start_time ASC LIMIT ?"
+        );
+        $stmt->execute([$vendorId, $limit]);
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
         return array_map(fn($r) => [
             'title'      => $r['title'],
@@ -207,8 +195,8 @@ final class UthengaDashboard
             $stmt = $this->db->query(
                 "SELECT b.id, b.customer_name, b.payment_status, b.total_price, b.created_at,
                         b.listing_title AS event_title,
-                        'Standard' AS ticket_type
-                 FROM bookings b
+                        COALESCE(tt.name, JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.ticket_type')), '') AS ticket_type
+                 FROM bookings b LEFT JOIN ticket_types tt ON tt.id = b.ticket_type_id
                  WHERE b.listing_id IN ($listings)
                  ORDER BY b.created_at DESC LIMIT $limit"
             );
@@ -239,9 +227,9 @@ final class UthengaDashboard
         $revPrev  = $this->money($this->db->query("SELECT COALESCE(SUM(total_price),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND created_at>='$prevStart' AND created_at<'$weekAgo'")->fetchColumn());
         $revPct   = $revPrev > 0 ? round(($revWeek - $revPrev) / $revPrev * 100, 1) : ($revWeek > 0 ? 100 : 0);
 
-        $tickYTD  = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid'")->fetchColumn());
-        $tickWeek = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND created_at>='$weekAgo'")->fetchColumn());
-        $tickPrev = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND created_at>='$prevStart' AND created_at<'$weekAgo'")->fetchColumn());
+        $tickYTD  = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid'")->fetchColumn());
+        $tickWeek = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND created_at>='$weekAgo'")->fetchColumn());
+        $tickPrev = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND created_at>='$prevStart' AND created_at<'$weekAgo'")->fetchColumn());
         $tickPct  = $tickPrev > 0 ? round(($tickWeek - $tickPrev) / $tickPrev * 100, 1) : ($tickWeek > 0 ? 100 : 0);
 
         $evMonth  = $this->n($this->db->query("SELECT COUNT(*) FROM tie_events_events WHERE vendor_id=$vq AND MONTH(start_date)=MONTH(NOW()) AND YEAR(start_date)=YEAR(NOW())")->fetchColumn());
@@ -250,13 +238,13 @@ final class UthengaDashboard
         $totalCI  = 0;
         $ciRate   = 0.0;
         try {
-            $totalCI = $this->n($this->db->query("SELECT COUNT(*) FROM tie_event_checkins WHERE event_id IN ($eventIds) AND status='success'")->fetchColumn());
+            $totalCI = $this->n($this->db->query("SELECT COUNT(*) FROM event_tickets WHERE listing_id IN ($listings) AND checked_in_at IS NOT NULL")->fetchColumn());
             $ciRate  = $tickYTD > 0 ? round($totalCI / $tickYTD * 100, 1) : 0;
         } catch (Throwable) {}
 
         $avgRating = 0.0;
         try {
-            $r = $this->db->query("SELECT AVG(rating) FROM tie_event_reviews WHERE event_id IN ($eventIds) AND status='published'")->fetchColumn();
+            $r = $this->db->query("SELECT AVG(rating) FROM tie_reviews_reviews WHERE vendor_id=$vq AND status='PUBLISHED'")->fetchColumn();
             $avgRating = round((float)($r ?? 0), 1);
         } catch (Throwable) {}
 
@@ -281,26 +269,21 @@ final class UthengaDashboard
         $alerts   = [];
         $vq       = $this->db->quote($vendorId);
 
-        // Low-stock VIP check
-        try {
-            $vip = $this->db->query(
-                "SELECT tt.name, tt.total_quantity - COALESCE(SUM(CASE WHEN b.payment_status='Paid' THEN 1 ELSE 0 END),0) AS rem, e.title
-                 FROM tie_event_ticket_types tt
-                 JOIN tie_events_events e ON e.id=tt.event_id
-                 LEFT JOIN bookings b ON b.listing_id=e.listing_id AND b.ticket_type_id=tt.id
-                 WHERE e.vendor_id=$vq AND UPPER(tt.name) LIKE '%VIP%' AND e.status IN ('live','published')
-                 GROUP BY tt.id ORDER BY rem ASC LIMIT 1"
-            )->fetch(PDO::FETCH_ASSOC);
-            if ($vip && (int)$vip['rem'] < 20) {
-                $alerts[] = ['type'=>'urgent','icon'=>'rocket','title'=> ($vip['name'].' tickets nearly sold out!'), 'body'=>'Only '.max(0,(int)$vip['rem']).' left for '.$vip['title'],'action'=>'Increase Price / Cap','action_mod'=>'tickets'];
-            }
-        } catch (Throwable) {}
+        $low = $this->db->query(
+            "SELECT tt.name, tt.remaining_quantity AS rem, e.title FROM ticket_types tt
+             INNER JOIN tie_events_events e ON e.listing_id = tt.listing_id
+             WHERE e.vendor_id=$vq AND tt.is_active=1 AND UPPER(e.status) IN ('LIVE','PUBLISHED') AND COALESCE(e.end_date,e.start_date) >= CURDATE()
+               AND tt.total_quantity > 0 AND tt.remaining_quantity <= tt.total_quantity * 0.1 ORDER BY tt.remaining_quantity ASC LIMIT 2"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($low as $row) {
+            $alerts[] = ['type' => 'urgent', 'title' => (int) $row['rem'] === 0 ? "{$row['name']} is sold out" : "{$row['name']} is nearly sold out", 'body' => (int) $row['rem'] . " left for {$row['title']}.", 'action' => 'Review tickets', 'action_mod' => 'tickets'];
+        }
 
         // Sales velocity
         $today = date('Y-m-d');
         $weekAgo = date('Y-m-d', strtotime('-7 days'));
-        $t0 = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND DATE(created_at)='$today'")->fetchColumn());
-        $t7 = $this->n($this->db->query("SELECT COUNT(*) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND created_at>='$weekAgo'")->fetchColumn());
+        $t0 = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND DATE(created_at)='$today'")->fetchColumn());
+        $t7 = $this->n($this->db->query("SELECT COALESCE(SUM(quantity),0) FROM bookings WHERE listing_id IN ($listings) AND payment_status='Paid' AND created_at>='$weekAgo'")->fetchColumn());
         $avg = $t7 / 7;
         if ($avg > 0 && $t0 > $avg * 1.3) {
             $pct = round(($t0 - $avg) / $avg * 100);
@@ -309,14 +292,11 @@ final class UthengaDashboard
 
         // Pending messages
         $pm = 0;
-        try { $pm = $this->n($this->db->query("SELECT COUNT(*) FROM tie_event_messages WHERE event_id IN ($eventIds) AND direction='inbound' AND status IN ('unread','open')")->fetchColumn()); } catch (Throwable) {}
+        try { $pm = $this->n($this->db->query("SELECT COALESCE(SUM(unread_count),0) FROM tie_msg_conversations WHERE vendor_id=" . $this->db->quote($vendorId) . " AND status IN ('OPEN','PENDING')")->fetchColumn()); } catch (Throwable) {}
         if ($pm > 3) {
             $alerts[] = ['type'=>'warn','icon'=>'mail','title'=>"{$pm} unread customer messages",'body'=>'Customers are waiting. Response time affects your reviews.','action'=>'Open Inbox','action_mod'=>'messages'];
         }
 
-        if (empty($alerts)) {
-            $alerts[] = ['type'=>'info','icon'=>'sparkle','title'=>'All systems operational','body'=>'No critical alerts. Your events are running smoothly.','action'=>'View Analytics','action_mod'=>'analytics'];
-        }
         return $alerts;
     }
 

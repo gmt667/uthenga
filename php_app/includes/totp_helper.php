@@ -21,11 +21,11 @@ class TotpHelper {
     }
 
     /**
-     * Returns the Google Authenticator QR Code URL using api.qrserver.com
+     * otpauth:// address for authenticator apps. Drawn as a QR code in the
+     * browser: the secret must never be sent to an outside image service.
      */
-    public static function getQrCodeUrl(string $label, string $secret, string $issuer = 'Uthenga'): string {
-        $otpauthUrl = 'otpauth://totp/' . rawurlencode($label) . '?secret=' . $secret . '&issuer=' . rawurlencode($issuer);
-        return 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=' . urlencode($otpauthUrl);
+    public static function otpauthUrl(string $label, string $secret, string $issuer = 'Uthenga'): string {
+        return 'otpauth://totp/' . rawurlencode($label) . '?secret=' . $secret . '&issuer=' . rawurlencode($issuer);
     }
 
     /**

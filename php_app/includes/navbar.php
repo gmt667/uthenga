@@ -42,8 +42,8 @@ $navItems = [
           <summary><b><?= e(mb_strtoupper(mb_substr($navName, 0, 1))) ?></b><span><?= e($navName) ?></span></summary>
           <div>
             <?php foreach ($navIsCustomer
-                ? ['dashboard.php' => 'My dashboard', 'bookings.php' => 'Bookings and tickets', 'mbanda/my_bookings.php' => 'My rides', 'shop-orders.php' => 'Shop orders', 'payment-history.php' => 'Payments', 'profile.php' => 'Profile']
-                : ['vendor/dashboard.php' => 'Business dashboard', 'vendor/business-listing.php' => 'My listing', 'vendor/payment-settings.php' => 'Payout details', 'profile.php' => 'Profile'] as $path => $label): ?>
+                ? ['dashboard.php' => 'My Uthenga', 'dashboard.php?tab=bookings' => 'Trips and tickets', 'scan.php' => 'Scan to pay', 'dashboard.php?tab=payments' => 'Payments', 'dashboard.php?tab=saved' => 'Saved', 'profile.php' => 'Account']
+                : ['vendor/portal.php' => 'Business dashboard', 'vendor/get-paid.php' => 'Scan to pay', 'vendor/portal.php?tab=money' => 'Money', 'profile.php' => 'Account'] as $path => $label): ?>
               <a href="<?= BASE_URL . $path ?>"><?= e($label) ?></a>
             <?php endforeach; ?>
             <a href="<?= BASE_URL ?>logout.php">Sign out</a>

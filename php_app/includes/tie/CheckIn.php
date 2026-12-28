@@ -111,7 +111,9 @@ class UthengaCheckInService
         if ($code === '') return ['ok' => false];
         if (str_starts_with(strtoupper($code), 'UTHENGA|')) {
             $parts = explode('|', $code);
-            if (count($parts) >= 2) return ['ok' => true, 'ticket_id' => trim($parts[1]), 'token' => $parts[2] ?? '', 'signature' => $parts[3] ?? ''];
+            // A QR code must carry its secret; the number alone is only for staff look-up.
+            if (count($parts) >= 4 && $parts[2] !== '' && $parts[3] !== '') return ['ok' => true, 'ticket_id' => trim($parts[1]), 'token' => $parts[2] ?? '', 'signature' => $parts[3] ?? ''];
+            return ['ok' => false];
         }
         if (preg_match('/^[a-f0-9]{16,64}$/i', $code)) return ['ok' => true, 'qr_token' => $code];
         return ['ok' => true, 'ticket_id' => $code];
@@ -126,7 +128,7 @@ class UthengaCheckInService
                         b.payment_status, b.payment_gateway, b.transaction_id, b.details AS booking_details,
                         l.title AS listing_title
                  FROM event_tickets et
-                 JOIN ticket_types tt ON tt.id = et.ticket_type_id
+                 LEFT JOIN ticket_types tt ON tt.id = et.ticket_type_id
                  LEFT JOIN bookings b ON b.id = et.booking_id
                  LEFT JOIN listings l ON l.id = et.listing_id
                  WHERE et.id = ? LIMIT 1"
@@ -146,7 +148,7 @@ class UthengaCheckInService
                         b.payment_status, b.payment_gateway, b.transaction_id, b.details AS booking_details,
                         l.title AS listing_title
                  FROM event_tickets et
-                 JOIN ticket_types tt ON tt.id = et.ticket_type_id
+                 LEFT JOIN ticket_types tt ON tt.id = et.ticket_type_id
                  LEFT JOIN bookings b ON b.id = et.booking_id
                  LEFT JOIN listings l ON l.id = et.listing_id
                  WHERE et.qr_token = ? LIMIT 1"

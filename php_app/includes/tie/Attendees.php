@@ -115,8 +115,7 @@ class UthengaAttendeesService
         $evtCode = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $title) ?: 'EVT', 0, 3));
         $digest = strtoupper(substr(hash('crc32b', $booking['listing_id']), 0, 4));
         $typeCode = $type ? strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $type['name']) ?: 'TKT', 0, 3)) : 'TKT';
-        $seq = $this->countVal('SELECT COUNT(*) FROM event_tickets WHERE ticket_type_id=?', [(int) ($type['id'] ?? 0)]) + 1;
-        $ticketId = 'UTH-' . $evtCode . '-' . $typeCode . '-' . $digest . '-' . str_pad((string) $seq, 6, '0', STR_PAD_LEFT);
+        $ticketId = 'UTH-' . $evtCode . '-' . $typeCode . '-' . $digest . '-' . strtoupper(bin2hex(random_bytes(4)));
         $token = bin2hex(random_bytes(24));
         $signature = hash_hmac('sha256', $ticketId . '.' . $token, 'uthenga-tie-ticket-v1');
         $details = json_decode((string) ($booking['details'] ?? '[]'), true) ?: [];

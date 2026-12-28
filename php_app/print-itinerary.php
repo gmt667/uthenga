@@ -14,7 +14,11 @@ if ($id <= 0) {
 
 $plan = dbQueryOne("SELECT * FROM trip_planner_sessions WHERE id = ?", [$id]);
 
-if (!$plan) {
+// Plan numbers count up, so check who made it: the account, or this browser.
+$isMine = $plan && ((!empty($plan['user_id']) && (string) $plan['user_id'] === (string) ($_SESSION['user_id'] ?? ''))
+    || hash_equals((string) $plan['session_key'], hash('sha256', session_id())));
+if (!$isMine) {
+    http_response_code(404);
     die('Itinerary not found.');
 }
 

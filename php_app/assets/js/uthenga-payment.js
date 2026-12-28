@@ -22,12 +22,15 @@
      */
     initiate: function(params, onSuccess) {
       this.onSuccessCallback = onSuccess || null;
-      var title = params.title || 'Uthenga Service Booking';
-      var sub   = params.sub   || 'Lilongwe, Malawi';
+      this.currentIntent = null;
+      this.order = { type: params.serviceType || '', id: params.bookingId || '' };
+      var title = params.title || 'Your booking';
+      var sub   = params.sub   || '';
       var gross = parseFloat(params.amount || 0);
 
       if (gross <= 0) {
-        alert('Invalid payment amount.');
+        document.getElementById('uth-pay-overlay').classList.add('active');
+        this.showProblem('There is nothing to pay on this booking.');
         return;
       }
 
@@ -38,7 +41,9 @@
       document.getElementById('uth-pay-amount-total').textContent = 'MK ' + gross.toLocaleString();
 
       this.showStep(1);
+      this.returnFocus = document.activeElement;
       document.getElementById('uth-pay-overlay').classList.add('active');
+      document.querySelector('.uth-pay-close').focus();
 
       var csrf = document.querySelector('meta[name="csrf-token"]');
       csrf = csrf ? csrf.content : '';
@@ -61,6 +66,12 @@
           return;
         }
         self.currentIntent = data.intent;
+        // Started on another screen (for example the customer's phone): follow it.
+        if (data.is_existing && data.intent.status !== 'CREATED') {
+          document.getElementById('uth-pay-waiting-ref').textContent = data.intent.intent_ref;
+          self.showStep('waiting');
+          self.startPolling(data.intent.intent_ref);
+        }
         // The server owns the price; show exactly what will be charged.
         document.getElementById('uth-pay-amount-total').textContent = self.money(data.intent.gross_amount);
         if (data.payments_available === false) {
@@ -74,8 +85,7 @@
 
     selectMethodTile: function(el) {
       var cards = document.querySelectorAll('.uth-pay-method-card');
-      cards.forEach(function(c) { c.classList.remove('selected'); });
-      el.classList.add('selected');
+      cards.forEach(function(c) { c.classList.toggle('selected', c === el); c.setAttribute('aria-pressed', String(c === el)); });
       this.selectedMethod = el.getAttribute('data-method') || 'airtel';
     },
 
@@ -104,7 +114,7 @@
       if (this.selectedMethod === 'bank') {
         this.requestBankAccount();
       } else {
-        var label = (this.selectedMethod === 'mpamba' ? 'TNM Mpamba' : 'Airtel Money') + ' Payment';
+        var label = this.selectedMethod === 'mpamba' ? 'TNM Mpamba' : 'Airtel Money';
         document.getElementById('uth-pay-phone-title').textContent = label;
         var input = document.getElementById('uth-pay-phone-input');
         input.value = '';
@@ -112,6 +122,28 @@
         this.showStep('phone');
         input.focus();
       }
+    },
+
+    /** Hand the same payment to the customer's phone, and keep watching it here. */
+    showPhoneCode: function() {
+      if (!this.currentIntent) return;
+      var self = this, box = document.getElementById('uth-pay-qr');
+      var query = this.order.type === 'request' ? 'r=' + encodeURIComponent(this.order.id)
+        : 'type=' + encodeURIComponent(this.order.type) + '&id=' + encodeURIComponent(this.order.id);
+      var draw = function() {
+        var code = window.qrcode(0, 'M');
+        code.addData(new URL(uthengaBase() + 'pay.php?' + query, location.href).href);
+        code.make();
+        box.innerHTML = code.createSvgTag({ cellSize: 4, margin: 0, scalable: true });
+        self.showStep('scan');
+        self.startPolling(self.currentIntent.intent_ref);
+      };
+      if (window.qrcode) { draw(); return; }
+      var lib = document.createElement('script');
+      lib.src = window.UTHENGA_QR_LIB;
+      lib.onload = draw;
+      lib.onerror = function() { self.showProblem('The code could not be shown. You can still pay on this screen.'); };
+      document.head.appendChild(lib);
     },
 
     // The account is issued by the payment provider for this one payment. It is
@@ -152,20 +184,12 @@
       }
 
       var result = UthengaPhone.validate(raw);
-      if (result.valid) {
-        feedback.style.color = '#10b981';
-        feedback.textContent = '✓ ' + result.message;
-        if (result.network !== this.selectedMethod && (result.network === 'airtel' || result.network === 'tnm')) {
-          var expected = this.selectedMethod === 'mpamba' ? 'tnm' : this.selectedMethod;
-          if (result.network !== expected) {
-            feedback.style.color = '#f59e0b';
-            feedback.textContent = '⚠ This looks like a ' + (result.network === 'airtel' ? 'Airtel Money' : 'TNM Mpamba') + ' number, not ' + (this.selectedMethod === 'mpamba' ? 'TNM Mpamba' : 'Airtel Money') + '.';
-          }
-        }
-      } else {
-        feedback.style.color = '#e63946';
-        feedback.textContent = raw.length >= 7 ? result.message : '';
-      }
+      var wanted = this.selectedMethod === 'mpamba' ? 'tnm' : this.selectedMethod;
+      var other = result.valid && (result.network === 'airtel' || result.network === 'tnm') && result.network !== wanted;
+      feedback.className = 'uth-pay-hint ' + (result.valid && !other ? 'is-good' : 'is-bad');
+      feedback.textContent = other
+        ? 'This looks like ' + (result.network === 'airtel' ? 'an Airtel Money' : 'a TNM Mpamba') + ' number.'
+        : (result.valid || raw.length >= 7 ? result.message : '');
     },
 
     submitPhonePayment: function() {
@@ -175,7 +199,7 @@
 
       if (!result.valid) {
         var feedback = document.getElementById('uth-pay-phone-feedback');
-        feedback.style.color = '#e63946';
+        feedback.className = 'uth-pay-hint is-bad';
         feedback.textContent = result.message || 'Please enter a valid mobile number.';
         input.focus();
         return;
@@ -269,11 +293,11 @@
     },
 
     showFailedState: function(data) {
-      var reason = 'Your booking has not been charged.';
+      var reason = 'You have not been charged.';
       if (data && data.expired) {
-        reason = 'This payment session expired before it was completed. Your booking has not been charged.';
+        reason = 'This payment session expired before it was completed. You have not been charged.';
       } else if (data && data.intent && data.intent.status === 'CANCELLED') {
-        reason = 'This payment was cancelled. Your booking has not been charged.';
+        reason = 'This payment was cancelled. You have not been charged.';
       }
       document.getElementById('uth-pay-failed-reason').textContent = reason;
       this.showStep('failed');
@@ -305,20 +329,19 @@
     },
 
     showStep: function(step) {
-      ['1', 'phone', 'bank', 'waiting', 'failed', 'success'].forEach(function(s) {
+      ['1', 'scan', 'phone', 'bank', 'waiting', 'failed', 'success'].forEach(function(s) {
         var el = document.getElementById('uth-pay-step-' + s);
-        if (el) el.style.display = (String(s) === String(step)) ? 'block' : 'none';
+        if (el) el.hidden = String(s) !== String(step);
       });
     },
 
     closeModal: function(reloadPage) {
       if (this.pollInterval) clearInterval(this.pollInterval);
 
-      // Closing without a reload means the customer walked away before paying
-      // (the success screen's own close button always passes reloadPage=true) —
-      // tell the engine so the hold/inventory this intent reserved is released
-      // now, instead of sitting orphaned until it lazily expires.
-      if (!reloadPage && this.currentIntent && this.currentIntent.intent_ref) {
+      // A booking stays payable from "Trips and tickets" until its hold runs out,
+      // so closing this window must not throw it away. A shop's payment code is
+      // different: let go of it so the next person can pay.
+      if (!reloadPage && this.order && this.order.type === 'request' && this.currentIntent && this.currentIntent.intent_ref) {
         var csrf = document.querySelector('meta[name="csrf-token"]');
         csrf = csrf ? csrf.content : '';
         fetch(uthengaBase() + 'api/payment/process.php?action=cancel_intent', {
@@ -330,11 +353,16 @@
       }
 
       document.getElementById('uth-pay-overlay').classList.remove('active');
+      if (this.returnFocus && this.returnFocus.focus) this.returnFocus.focus();
       if (reloadPage) {
         window.location.reload();
       }
     }
   };
+
+  document.addEventListener('keydown', function(event) {
+    if (event.key === 'Escape' && document.getElementById('uth-pay-overlay').classList.contains('active')) UthengaPay.closeModal();
+  });
 
   window.UthengaPay = UthengaPay;
 })(window);

@@ -263,7 +263,7 @@ if ($selectedFoodStop) {
 }
 
 // Save planner session to database safely.
-$sessionKey = session_id();
+$sessionKey = hash('sha256', session_id()); // never store a live session id
 $userId = $_SESSION['user_id'] ?? null;
 $planJson = json_encode([
     'itinerary' => $itinerary,

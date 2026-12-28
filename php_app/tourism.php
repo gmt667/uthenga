@@ -320,8 +320,8 @@ $citySpotlights = uthenga_malawi_featured_cities();
       <h2><?= uthenga_public_icon_svg('sparkles') ?> Plan Your Perfect Malawi Trip</h2>
       <p>Use our AI-powered trip planner to get a personalized itinerary, budget estimate, and downloadable PDF — in seconds.</p>
       <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;">
-        <a href="<?= BASE_URL ?>ai.php#/planner" class="btn btn-white btn-lg">ðŸ—“ Plan My Trip</a>
-        <a href="<?= BASE_URL ?>ai/chat.php" class="btn btn-outline-white btn-lg">ðŸ¤– Ask AI Assistant</a>
+        <a href="<?= BASE_URL ?>ai.php#/planner" class="btn btn-white btn-lg">Plan My Trip</a>
+        <a href="<?= BASE_URL ?>ai/chat.php" class="btn btn-outline-white btn-lg">Ask AI Assistant</a>
       </div>
     </div>
   </div>

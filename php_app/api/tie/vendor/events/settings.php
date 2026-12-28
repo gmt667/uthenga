@@ -1,6 +1,6 @@
 <?php
 require_once __DIR__ . '/_bootstrap.php';
-require_once __DIR__ . '/../../../../includes/tie/Settings.php';
+require_once __DIR__ . '/../../../../includes/tie/EventOrganiserSettings.php';
 
 $requestId = UthengaTieObservability::requestId();
 try {

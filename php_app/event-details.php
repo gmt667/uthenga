@@ -158,7 +158,7 @@ function detailPrice(array $listing, array $meta): string {
         return $price > 0 ? 'From ' . formatMWK($price) : 'Free';
     }
     if ($listing['listing_type'] === 'accommodation') {
-        return 'From ' . formatMWK($meta['rooms'][0]['pricePerNight'] ?? 0) . '/night';
+        return 'From ' . formatMWK(marketplace_price_from_meta($listing)) . ' a night';
     }
     if ($listing['listing_type'] === 'tour') {
         return formatMWK($meta['pricePerPerson'] ?? $meta['base_price'] ?? 0) . '/person';
@@ -201,12 +201,12 @@ function renderStars(float $rating): string {
 if (!function_exists('uthenga_booking_btn_label')) {
 function uthenga_booking_btn_label(string $listingType, bool $immediate = false): string {
     $labels = [
-        'event'         => 'ðŸŽ« Buy Ticket',
-        'accommodation' => 'ðŸ¨ Book Now',
-        'tour'          => 'ðŸŒ Book Tour',
-        'transport'     => 'ðŸšŒ Book Seat',
+        'event'         => 'Buy Ticket',
+        'accommodation' => 'Book Now',
+        'tour'          => 'Book Tour',
+        'transport'     => 'Book Seat',
     ];
-    $label = $labels[$listingType] ?? 'ðŸ“‹ Book Now';
+    $label = $labels[$listingType] ?? 'Book Now';
     return $immediate ? 'Book & Pay Now' : $label;
 }
 }
@@ -445,10 +445,10 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
         <div class="glass-panel" style="padding:1.5rem;">
         <?php if ($listing['listing_type'] === 'event'): ?>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;">
-            <div><div class="text-xs text-muted">📅 Date</div><div style="font-weight:600;margin-top:0.2rem;"><?= e($meta['date'] ?? 'TBC') ?></div></div>
+            <div><div class="text-xs text-muted">Date</div><div style="font-weight:600;margin-top:0.2rem;"><?= e($meta['date'] ?? 'TBC') ?></div></div>
             <div><div class="text-xs text-muted">⏰ Time</div><div style="font-weight:600;margin-top:0.2rem;"><?= e($meta['time'] ?? 'TBC') ?></div></div>
-            <div><div class="text-xs text-muted">ðŸŸ Category</div><div style="font-weight:600;margin-top:0.2rem;"><?= e($meta['category'] ?? '') ?></div></div>
-            <div><div class="text-xs text-muted">ðŸ‘¥ Capacity</div><div style="font-weight:600;margin-top:0.2rem;"><?= number_format($meta['venueCapacity'] ?? 0) ?> seats</div></div>
+            <div><div class="text-xs text-muted">Category</div><div style="font-weight:600;margin-top:0.2rem;"><?= e($meta['category'] ?? '') ?></div></div>
+            <div><div class="text-xs text-muted">Capacity</div><div style="font-weight:600;margin-top:0.2rem;"><?= number_format($meta['venueCapacity'] ?? 0) ?> seats</div></div>
           </div>
           <?php if (!empty($dbTicketTypes)): ?>
             <div style="margin-top:1.25rem;padding-top:1.25rem;border-top:1px solid var(--clr-border);">
@@ -572,27 +572,27 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
         <?php elseif ($listing['listing_type'] === 'tour'): ?>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:1rem;margin-bottom:1.25rem;">
             <div style="text-align:center;padding:1rem;background:var(--clr-surface2);border-radius:var(--radius-md);">
-              <div style="font-size:1.5rem;">ðŸ—“</div>
+              <div style="font-size:1.5rem;"></div>
               <div style="font-weight:700;margin:0.25rem 0;"><?= (int)($meta['durationDays'] ?? 1) ?></div>
               <div class="text-xs text-muted">Days</div>
             </div>
             <div style="text-align:center;padding:1rem;background:var(--clr-surface2);border-radius:var(--radius-md);">
-              <div style="font-size:1.5rem;">ðŸ‘¥</div>
+              <div style="font-size:1.5rem;"></div>
               <div style="font-weight:700;margin:0.25rem 0;">Max <?= (int)($meta['maxGroupSize'] ?? 0) ?></div>
               <div class="text-xs text-muted">Per Group</div>
             </div>
             <div style="text-align:center;padding:1rem;background:var(--clr-surface2);border-radius:var(--radius-md);">
-              <div style="font-size:1.5rem;">ðŸ’°</div>
+              <div style="font-size:1.5rem;"></div>
               <div style="font-weight:700;margin:0.25rem 0;color:var(--clr-accent);">MK <?= number_format($meta['pricePerPerson'] ?? 0) ?></div>
               <div class="text-xs text-muted">Per Person</div>
             </div>
           </div>
-          <?php if (!empty($meta['datesAvailable'])): ?>
+          <?php if ($openTourDates = uthenga_tour_open_dates($listing)): ?>
           <div>
             <div class="text-xs text-muted" style="margin-bottom:0.5rem;">Available Dates</div>
             <div>
-              <?php foreach ($meta['datesAvailable'] as $d): ?>
-                <span class="meta-pill">📅 <?= e($d) ?></span>
+              <?php foreach ($openTourDates as $d): ?>
+                <span class="meta-pill"><?= e($d) ?></span>
               <?php endforeach; ?>
             </div>
           </div>
@@ -704,7 +704,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
       <section class="map-container">
         <h2 style="font-size:1.3rem;margin-bottom:1rem;">Venue & Location Map</h2>
         <div class="glass-panel" style="padding: 1rem;">
-          <div style="font-size:0.85rem; color:var(--clr-text-soft); margin-bottom:0.75rem;">ðŸ“ <strong><?= e($listing['location']) ?></strong></div>
+          <div style="font-size:0.85rem; color:var(--clr-text-soft); margin-bottom:0.75rem;"><strong><?= e($listing['location']) ?></strong></div>
           <div id="map" class="map-box"></div>
         </div>
       </section>
@@ -719,7 +719,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
           <div>
             <h3 style="font-size:1.1rem; margin-bottom:0.25rem; color:#fff;"><?= e($listing['vendor_name']) ?></h3>
             <div style="font-size:0.78rem; color:var(--clr-green); font-weight:700; margin-bottom:0.4rem;">✓ Verified Service Provider</div>
-            <p class="text-xs text-muted" style="margin-bottom:0.2rem;">ðŸ“§ Email: <?= e($vendor['email'] ?? 'info@uthenga.com') ?></p>
+            <p class="text-xs text-muted" style="margin-bottom:0.2rem;">Email: <?= e($vendor['email'] ?? 'info@uthenga.com') ?></p>
             <p class="text-xs text-muted">Joined: <?= e($vendor['joined_date'] ?? '2026-01-01') ?></p>
           </div>
         </div>
@@ -839,7 +839,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
 
         <!-- Vendor Info -->
         <div style="display:flex;align-items:center;gap:0.75rem;padding:0.85rem;background:var(--clr-surface2);border-radius:var(--radius-md);margin-bottom:1.5rem;">
-          <div style="width:38px;height:38px;border-radius:50%;background:var(--clr-accent);color:#000;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;">ðŸª</div>
+          <div style="width:38px;height:38px;border-radius:50%;background:var(--clr-accent);color:#000;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;"></div>
           <div>
             <div style="font-weight:600;font-size:0.85rem;"><?= e($listing['vendor_name']) ?></div>
             <div class="text-xs text-muted">Verified Provider</div>
@@ -947,7 +947,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
           <div class="form-group" id="seat-selection-panel">
             <label class="form-label">Select Your Seat(s)</label>
             <div class="text-xs text-muted" style="margin-bottom:0.5rem;">
-              ðŸŸ¦ Available &nbsp; ðŸŸ¥ Booked &nbsp; ðŸŸ© Selected
+              Available &nbsp; Booked &nbsp; Selected
             </div>
             <?php
               $totalSeats = (int)($meta['venueCapacity'] ?? $meta['standardAvailable'] ?? 30);
@@ -996,11 +996,12 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
           <div class="form-group">
             <label class="form-label" for="bk-tour-date">Tour Date</label>
             <select id="bk-tour-date" name="tour_date" class="form-control">
-              <?php foreach (($meta['datesAvailable'] ?? []) as $d): ?>
-                <option value="<?= e($d) ?>"><?= e($d) ?></option>
+              <?php $openDates = $listing['listing_type'] === 'tour' ? uthenga_tour_open_dates($listing) : []; ?>
+              <?php foreach ($openDates as $d): $left = uthenga_tour_places_left($listing, $d); ?>
+                <option value="<?= e($d) ?>" <?= $left < 1 ? 'disabled' : '' ?>><?= e(date('D j M Y', strtotime($d))) ?>, <?= $left < 1 ? 'full' : $left . ' left' ?></option>
               <?php endforeach; ?>
-              <?php if (empty($meta['datesAvailable'] ?? [])): ?>
-                <option value="">No scheduled dates — contact vendor</option>
+              <?php if (!$openDates): ?>
+                <option value="">No dates are open right now</option>
               <?php endif; ?>
             </select>
           </div>
@@ -1056,7 +1057,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
       <button class="modal-close" onclick="closeModal('payment-modal')">✕</button>
     </div>
     <div class="modal-body" style="text-align:center;">
-      <div style="font-size:3rem;margin-bottom:1rem;">ðŸ’³</div>
+      <div style="font-size:3rem;margin-bottom:1rem;"></div>
       <h4 id="pm-title" style="margin-bottom:0.5rem;"></h4>
       <div style="font-size:2rem;font-weight:800;color:var(--clr-accent);margin-bottom:0.5rem;" id="pm-total">MK 0</div>
       <div class="text-sm text-muted">via <strong id="pm-gateway"></strong></div>
@@ -1070,7 +1071,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
 </div>
 
 <div id="booking-success" style="display:none;position:fixed;bottom:2rem;right:2rem;background:var(--clr-surface);border:1px solid var(--clr-green);border-radius:var(--radius-lg);padding:1.5rem;max-width:360px;box-shadow:var(--shadow-lg);z-index:300;">
-  <div style="font-size:1.5rem;margin-bottom:0.5rem;">ðŸŽ‰</div>
+  <div style="font-size:1.5rem;margin-bottom:0.5rem;"></div>
   <h4 style="color:var(--clr-green);margin-bottom:0.25rem;">Booking Confirmed!</h4>
   <div class="text-sm text-muted" style="margin-bottom:0.75rem;">ID: <strong id="success-booking-id" class="text-accent"></strong></div>
   <div class="text-xs text-muted" style="margin-bottom:0.35rem;">Ticket Format: <strong id="success-ticket-format" style="text-transform:uppercase;">QR</strong></div>
@@ -1208,7 +1209,7 @@ document.addEventListener('DOMContentLoaded', () => {
             wishlistBtn.textContent = '❤️ Saved';
           } else {
             wishlistBtn.classList.remove('active');
-            wishlistBtn.textContent = 'ðŸ¤ Save to Wishlist';
+            wishlistBtn.textContent = 'Save to Wishlist';
           }
         } else {
           alert(data.message || 'Error updating wishlist.');

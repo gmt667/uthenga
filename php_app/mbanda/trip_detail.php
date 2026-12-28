@@ -292,7 +292,7 @@ if ($isDriver) {
         </div>
       <?php else: ?>
         <div class="card" style="padding: 1.5rem; background: rgba(59,130,246,0.05); border: 1px dashed var(--clr-blue); text-align: center;">
-          <div style="font-size: 2rem; margin-bottom: 0.5rem;">ðŸ”‘</div>
+          <div style="font-size: 2rem; margin-bottom: 0.5rem;"></div>
           <strong>You are the driver</strong>
           <p class="text-muted" style="font-size: 0.85rem; margin-top: 0.5rem;">You are managing this trip. You cannot book seats on your own ride.</p>
         </div>

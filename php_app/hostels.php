@@ -73,7 +73,7 @@ function hostelPrice(array $listing): string {
             </div>
             <div class="card-body">
               <div class="card-title"><?= e($listing['title']) ?></div>
-              <div class="card-loc">ðŸ“ <?= e($listing['location']) ?></div>
+              <div class="card-loc"><?= e($listing['location']) ?></div>
               <div class="card-price"><?= hostelPrice($listing) ?></div>
             </div>
             <div class="card-footer">

@@ -11753,7 +11753,6 @@ $payStatusBadge = [
           'settled'  => $lr['settled_at'] ?? '',
       ], $realLedgerRows), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
-  const mw = value => 'MWK ' + Number(value || 0).toLocaleString();
   const fmtDate = raw => { if (!raw) return '—'; const s = String(raw).slice(0, 10); const p = s.split('-'); return p.length === 3 ? `${p[2]} ${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+p[1]-1]} ${p[0]}` : s; };
 
   function hkView(view) {

@@ -147,7 +147,7 @@ switch ($action) {
                 jsonResponse([
                     'success'     => true,
                     'scan_result' => 'invalid',
-                    'message'     => 'Invalid ticket â€” not found or wrong event.',
+                    'message'     => 'Invalid ticket: not found or wrong event.',
                     'icon'        => 'âŒ',
                     'css_class'   => 'scan-invalid',
                 ]);
@@ -239,8 +239,8 @@ switch ($action) {
             jsonResponse([
                 'success'       => true,
                 'scan_result'   => 'valid',
-                'message'       => 'Valid ticket â€” entry granted!',
-                'icon'          => 'âœ…',
+                'message'       => 'Valid ticket: entry granted!',
+                'icon'          => '',
                 'css_class'     => 'scan-valid',
                 'ticket_id'     => $booking['id'],
                 'customer_name' => $booking['customer_name'],

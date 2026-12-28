@@ -1,5 +1,26 @@
 <?php
 /** Every event category, grouped the way people look for something to do. */
+/** Dates a tour can still be booked on, oldest first. */
+function uthenga_tour_open_dates(array $listing): array {
+    $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
+    $dates = array_filter((array) ($meta['datesAvailable'] ?? []), static fn($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && $d > date('Y-m-d'));
+    sort($dates);
+    return array_values(array_unique($dates));
+}
+
+/** Places left on one tour date. Unpaid bookings hold a place for 15 minutes. */
+function uthenga_tour_places_left(array $listing, string $date): int {
+    $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
+    $row = dbQueryOne(
+        "SELECT COALESCE(SUM(quantity), 0) AS taken FROM bookings
+         WHERE listing_id = ? AND LOWER(booking_status) <> 'cancelled'
+           AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details, '$.tour_date')), JSON_UNQUOTE(JSON_EXTRACT(details, '$.tourDate'))) = ?
+           AND (LOWER(payment_status) = 'paid' OR (LOWER(payment_status) = 'pending' AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)))",
+        [$listing['id'], $date]
+    );
+    return max(0, (int) ($meta['maxGroupSize'] ?? 0) - (int) ($row['taken'] ?? 0));
+}
+
 function uthenga_event_groups(): array {
     return [
         'gospel'     => ['label' => 'Gospel',        'categories' => ['Gospel Concerts', 'Religious Gatherings']],
@@ -111,6 +132,8 @@ if (!function_exists('marketplace_normalize_item')) {
             $row['type'] = $row['listing_type'] === 'accommodation' ? 'property' : $row['listing_type'];
         }
         $type = $row['type'] ?? '';
+        // Rows read straight from `listings` carry their price inside meta.
+        if (!isset($row['price_amount']) && !empty($row['listing_type'])) $row['price_amount'] = marketplace_price_from_meta($row);
         $row['image']      = !empty($row['image']) ? $row['image'] : marketplace_placeholder_image($type);
         $row['price_label']= marketplace_price_label($row);
         $row['type_label'] = marketplace_type_label($type);
