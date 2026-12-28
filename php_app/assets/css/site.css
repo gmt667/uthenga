@@ -170,6 +170,8 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
 .ut-foot a { color: #cfe3f0; } .ut-foot a:hover { color: #fff; text-decoration: underline; }
 .ut-foot p { max-width: 34ch; }
+.ut-fb, .ut-foot a.ut-fb { display: inline-flex; align-items: center; gap: .6rem; min-height: 44px; padding: .5rem 1rem; border-radius: 8px; background: #0f63d6; color: #fff; font-weight: 600; text-decoration: none; }
+.ut-fb:hover, .ut-foot a.ut-fb:hover { background: #0b50b0; color: #fff; } .ut-fb svg { fill: currentColor; width: 20px; height: 20px; flex: none; }
 .ut-foot__end { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; justify-content: space-between; margin-top: 2.5rem; padding-top: 1.25rem; border-top: 1px solid #1d4560; font-size: .92rem; }
 @media (max-width: 860px) { .ut-foot__grid { grid-template-columns: 1fr 1fr; } .ut-foot__grid > :first-child { grid-column: 1 / -1; } }
 

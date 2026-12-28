@@ -1,4 +1,4 @@
-<?php require_once __DIR__ . '/../config.php'; ?>
+<?php require_once __DIR__ . '/../config.php'; require_once __DIR__ . '/brand_icons.php'; ?>
 </main>
 
 <footer class="ut-foot">
@@ -7,7 +7,7 @@
       <div>
         <img src="<?= BASE_URL ?>assets/images/logo-dark.png" alt="Uthenga" loading="lazy">
         <p>Events, rooms, buses and drinks across Malawi, booked in one place.</p>
-        <p><a href="https://web.facebook.com/profile.php?id=61592102205321" target="_blank" rel="noopener noreferrer">Follow us on Facebook</a></p>
+        <a class="ut-fb" href="<?= e(FACEBOOK_PAGE_URL) ?>" target="_blank" rel="noopener"><?= uthenga_brand_icon_svg('facebook') ?>Follow us on Facebook</a>
       </div>
       <nav aria-label="Book"><h2>Book</h2><ul>
         <li><a href="<?= BASE_URL ?>events.php">Events</a></li><li><a href="<?= BASE_URL ?>hotels.php">Accommodation</a></li><li><a href="<?= BASE_URL ?>transport.php">Transport</a></li><li><a href="<?= BASE_URL ?>shop.php">Shop</a></li><li><a href="<?= BASE_URL ?>tourism.php">Tourism</a></li><li><a href="<?= BASE_URL ?>ai.php">Uthenga AI</a></li>
