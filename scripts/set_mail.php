@@ -30,11 +30,11 @@ for ($try = 1; $try <= 5; $try++) {
         $choice === '1' && str_starts_with($pass, 'xkeysib-') => 'That is an API key. Use an SMTP key, from the SMTP tab in Brevo.',
         $choice === '1' && str_contains($pass, '*') => 'That is the hidden version with stars. Only a new key can be copied, so create one in Brevo.',
         $choice === '1' && str_starts_with($pass, 'xsmtpsib-') && substr_count($pass, 'xsmtpsib-') > 1 => 'The key was pasted more than once. Paste it one time.',
-        $choice === '1' && !str_starts_with($pass, 'xsmtpsib-') && $n !== 15 => "That was $n characters and does not look like an SMTP key. It should start with xsmtpsib-.",
+        $choice === '1' && !str_starts_with($pass, 'xsmtpsib-') && $n !== 15 && $n < 64 => "That was $n characters and does not look like an SMTP key. It should start with xsmtpsib-.",
         $choice === '1' && $n !== 15 && $n < 64 => "Only $n characters arrived, so part of the key is missing. Copy it again with Brevo's copy button.",
         default => '',
     };
-    if ($wrong === '') { echo "Received $n characters.\n"; break; }
+    if ($wrong === '') { echo "Received $n characters", $choice === '1' && $n > 15 && !str_starts_with($pass, 'xsmtpsib-') ? ', though SMTP keys usually start with xsmtpsib-' : '', ".\n"; break; }
     echo $wrong, "\n";
     if ($try === 5) exit("Nothing was changed.\n");
 }
