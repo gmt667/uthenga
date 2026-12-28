@@ -5014,15 +5014,7 @@ html[data-theme="dark"] .fin-pill.cyan { color: var(--ecc-cyan); }
    ================================================================ */
 
 /* Active Sidebar Navigation Pill */
-.ecc-nav-item[data-mod="reviews"].active,
-.ecc-nav-item[data-mod="analytics"].active,
-.ecc-nav-item[data-mod="messages"].active,
-.ecc-nav-item[data-mod="documents"].active,
-.ecc-nav-item[data-mod="staff"].active {
-  background: linear-gradient(135deg, var(--ecc-primary), var(--ecc-primary-dark)) !important;
-  color: #ffffff !important;
-  box-shadow: 0 4px 14px rgba(230, 57, 70, 0.32) !important;
-}
+
 
 /* Crimson Red Primary Action Buttons */
 .rev-btn-primary,

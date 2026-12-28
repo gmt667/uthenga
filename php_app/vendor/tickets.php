@@ -91,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $listing) {
 }
 
 $csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
-renderDashboardChromeStart(['title' => $listing ? (string) $listing['title'] : 'Listings and tickets', 'active' => 'vendor/tickets.php',
+renderDashboardChromeStart(['title' => $listing ? (string) $listing['title'] : dashboard_vendor_words(dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']))[2], 'active' => 'vendor/tickets.php',
     'actions' => $listing ? '<a class="btn btn-secondary btn-sm" href="' . $self . '">All listings</a>' : '']);
 if ($notice = $_SESSION['vendor_notice'] ?? null) { unset($_SESSION['vendor_notice']); echo '<div class="alert alert-' . ($notice[0] === 'good' ? 'success' : 'error') . '" role="status">' . e($notice[1]) . '</div>'; }
 if ($error !== '') echo '<div class="alert alert-error" role="alert">' . e($error) . '</div>';

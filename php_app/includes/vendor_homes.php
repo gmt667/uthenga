@@ -17,11 +17,52 @@ function vendor_figures(array $figures): void
 /** Anything the office or a customer did since the owner last looked. */
 function vendor_news(string $vendorId): void
 {
-    $all = dbCount('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0', [$vendorId]);
+    $all = dbCount("SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0 AND type <> 'security'", [$vendorId]);
     if (!$all) return;
     echo '<section class="cx-news vw-news"><h2>New since you last looked</h2><ul>';
-    foreach (dbQuery('SELECT title, message, created_at FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY id DESC LIMIT 4', [$vendorId]) as $n) echo '<li><strong>' . e($n['title']) . '</strong> <small>' . e(uthenga_local_time((string) $n['created_at'], 'j M, H:i')) . '</small><p>' . nl2br(e($n['message'])) . '</p></li>';
+    foreach (dbQuery("SELECT title, message, created_at FROM notifications WHERE user_id = ? AND is_read = 0 AND type <> 'security' ORDER BY id DESC LIMIT 4", [$vendorId]) as $n) echo '<li><strong>' . e($n['title']) . '</strong> <small>' . e(uthenga_local_time((string) $n['created_at'], 'j M, H:i')) . '</small><p>' . nl2br(e($n['message'])) . '</p></li>';
     echo '</ul><form method="post"><input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '"><button class="ut-link" name="read_news" value="1">' . ($all > 4 ? 'Mark all ' . $all . ' as read' : 'I have read these') . '</button></form></section>';
+}
+
+/** A new business sees what to do first instead of a page of zeros. False once something is on sale or has been booked. */
+function vendor_start_here(string $vendorId, string $kind): bool
+{
+    if (dbCount('SELECT COUNT(*) FROM listings WHERE vendor_id = ? AND is_active = 1', [$vendorId]) > 0 || dbCount('SELECT COUNT(*) FROM bookings b INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ?', [$vendorId]) > 0) return false;
+    $taxi = $kind === 'transport' && !isset(dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['mine']['bus']);
+    if ($kind === 'transport' && dbCount('SELECT COUNT(*) FROM ride_sharing_trips WHERE driver_id = ?', [$vendorId]) > 0) return false;
+    $first = $taxi ? ['Post your first trip', 'Say where you are going, when you leave and the fare for a seat.', 'Post a trip', 'vendor/taxi.php#new'] : [
+        'event' => ['Create your first event', 'Add its name, poster, date and place, then its tickets and prices. You can keep it as a draft until it is ready.', 'Create an event', 'vendor/events-control-center.php#new'],
+        'accommodation' => ['Add your lodge or hotel', 'Add its name, photos and place, then each kind of room with its price and how many you have.', 'Add your place', 'vendor/accommodation-control-center.php?tab=properties#acc-create-property'],
+        'tour' => ['Add your first tour', 'Say what people will see, the price, the group size and the dates it runs.', 'Add a tour', 'vendor/tours-control-center.php?tour=new'],
+        'transport' => ['Add a bus, then a route', 'Add the bus and its seats, the route and its fare, then schedule the first departure.', 'Add a bus', 'vendor/bus-control-center.php#buses'],
+    ][$kind] ?? null;
+    // Pick up where they left off.
+    $draft = dbQueryOne('SELECT id, title, listing_type FROM listings WHERE vendor_id = ? AND is_active = 0 ORDER BY created_at DESC LIMIT 1', [$vendorId]) ?: null;
+    if (!$draft && uthenga_table_exists('tie_accommodation_properties') && ($place = dbQueryOne('SELECT name FROM tie_accommodation_properties WHERE vendor_id = ? ORDER BY created_at DESC LIMIT 1', [$vendorId]))) $draft = ['id' => '', 'title' => $place['name'], 'listing_type' => 'accommodation'];
+    if ($draft && $draft['listing_type'] !== 'transport') $first = ['Finish ' . ($draft['title'] !== '' ? $draft['title'] : 'your draft'), 'It is saved as a draft. Nobody can see or book it until you publish it.', 'Carry on', [
+        'event' => 'vendor/events-control-center.php#events', 'accommodation' => 'vendor/accommodation-control-center.php?tab=properties', 'tour' => 'vendor/tours-control-center.php?tour=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
+    elseif ($kind === 'transport' && !$taxi && uthenga_table_exists('tie_bus_fleet_vehicles') && dbCount('SELECT COUNT(*) FROM tie_bus_fleet_vehicles WHERE vendor_id = ?', [$vendorId]) > 0) $first = ['Add your first route', 'Your bus is saved. Now add where it goes and the fare, then schedule a departure.', 'Add a route', 'vendor/bus-control-center.php#routes'];
+    $id = !uthenga_column_exists('vendor_profiles', 'id_number_enc') || dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND id_number_enc IS NOT NULL', [$vendorId]) > 0;
+    $pay = !uthenga_table_exists('uthenga_vendor_payment_profiles') || dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) > 0;
+    echo '<section class="vs"><h2>Start here</h2><p>Your business is approved. Three things and you can sell and be paid.</p><ol>';
+    if ($first) echo '<li><div><strong>' . $first[0] . '</strong><p>' . $first[1] . '</p></div><a class="btn btn-primary" href="' . BASE_URL . $first[3] . '">' . $first[2] . '</a></li>';
+    else {
+        echo '<li><div><strong>Choose what you will sell first</strong><p>You can add the others later.</p><p class="vs-pick">';
+        foreach (dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['other'] as [$label, $icon, $href]) echo '<a class="btn btn-secondary" href="' . BASE_URL . e($href) . '">' . dashboard_icon_svg($icon) . e($label) . '</a>';
+        echo '</p></div></li>';
+    }
+    foreach ([[$id, 'Confirm who you are', 'We need your ID number before we can pay you. It is stored encrypted.', 'Add ID details', 'vendor/identity.php'], [$pay, 'Tell us where to send your money', 'A bank account, Airtel Money or TNM Mpamba.', 'Add payout details', 'vendor/payment-settings.php']] as [$done, $what, $why, $verb, $href])
+        echo '<li' . ($done ? ' class="is-done"' : '') . '><div><strong>' . $what . '</strong><p>' . ($done ? 'Done.' : $why) . '</p></div>' . ($done ? '' : '<a class="btn btn-secondary" href="' . BASE_URL . $href . '">' . $verb . '</a>') . '</li>';
+    echo '</ol><p>Stuck? <a href="' . BASE_URL . 'support.php">Ask the office</a> or call <a href="tel:' . e(preg_replace('/[^+\d]/', '', SUPPORT_PHONE)) . '">' . e(SUPPORT_PHONE) . '</a>.</p></section>';
+    return true;
+}
+
+/** Listed something but told us no trade: the plain home. */
+function vendor_home_other(string $vendorId): void
+{
+    $payable = uthenga_vendor_payable_summary($vendorId);
+    vendor_figures([['Bookings', vendor_booking_total($vendorId), 'All time'], ['Owed to you', formatMWK($payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
+    vendor_todo_list($vendorId);
 }
 
 function vendor_todo_list(string $vendorId): void
@@ -61,7 +102,7 @@ function vendor_home_event(string $vendorId): void
     <?php endif;
     vendor_figures([['Tickets sold, last 7 days', number_format($week['bookings']) . ' orders', formatMWK($week['sales'])], ['Events coming up', count($events), $events ? 'Last one on ' . date('j F', strtotime(end($events)['start_date'])) : 'None published'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
     ?>
-    <div class="vw-split"><section><div class="cx-head"><h2>All upcoming events</h2><a href="<?= BASE_URL ?>vendor/events-control-center.php#events">Create an event</a></div>
+    <div class="vw-split"><section><div class="cx-head"><h2>All upcoming events</h2><a href="<?= BASE_URL ?>vendor/events-control-center.php#new">Create an event</a></div>
       <?php if (!$events): ?><p class="cx-none">No events are on sale. Create one, add its tickets, and it goes on the website.</p><?php else: ?><ul class="ev-list"><?php foreach ($events as $e): $c = dbQueryOne('SELECT COALESCE(SUM(total_quantity), 0) AS total, COALESCE(SUM(total_quantity - remaining_quantity), 0) AS gone FROM ticket_types WHERE listing_id = ? AND is_active = 1', [$e['id']]); ?>
         <li><span class="cx-date"><b><?= date('j', strtotime($e['start_date'])) ?></b><?= date('M', strtotime($e['start_date'])) ?></span><div><a href="<?= BASE_URL ?>vendor/tickets.php?for=<?= rawurlencode($e['id']) ?>"><?= e($e['title']) ?></a><p><?= e($e['location']) ?></p></div><div class="ev-sold"><i><b style="width:<?= $c['total'] ? round($c['gone'] / $c['total'] * 100, 1) : 0 ?>%"></b></i><span><?= number_format((int) $c['gone']) ?> of <?= number_format((int) $c['total']) ?></span></div></li><?php endforeach; ?></ul><?php endif; ?></section>
       <div><?php vendor_todo_list($vendorId); ?><section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section></div></div>

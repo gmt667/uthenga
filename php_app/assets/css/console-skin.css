@@ -82,3 +82,12 @@ html[data-theme="light"] .acc-btn-sm.solid-purple { color: #5b21b6 !important; }
 }
 button.cs-menu { padding: 0 !important; } .acc-header .acc-header-left .cs-menu svg, .cs-menu svg { flex: none; width: 24px !important; height: 24px !important; } .boc-sidebar-footer { color: #d5e6f3 !important; }
 @media (max-width: 900px) { .ecc-workspace > .ecc-module-content { width: 100%; box-sizing: border-box; } .dsh-mid-row, .dsh-bottom-row { grid-template-columns: minmax(0, 1fr) !important; } .dsh-card { min-width: 0; box-sizing: border-box; } }
+
+/* Room around the work, and nothing cut off. */
+@media (min-width: 901px) { html body .ecc-workspace { padding: 1.5rem clamp(1.25rem, 2.2vw, 2rem) 3rem !important; box-sizing: border-box; } }
+.boc-pair { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1.25rem; }
+.boc-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .8rem; align-items: end; }
+.boc-filters .boc-search-input { min-width: 0; box-sizing: border-box; } .boc-filters label { text-transform: none !important; font-size: .82rem !important; font-weight: 600 !important; }
+html body :is(.boc-kpi-title, .boc-nav-label, .boc-sidebar [class*="group"], .boc-sidebar [class*="section"]) { text-transform: none !important; letter-spacing: 0 !important; }
+@media (max-width: 900px) { .boc-pair { grid-template-columns: minmax(0, 1fr); } .boc-pair > *, .boc-grid-mid > * { min-width: 0; } .boc-grid-mid { grid-template-columns: minmax(0, 1fr) !important; } .boc-card-header { flex-wrap: wrap; gap: .5rem; } .boc-kpi-card { padding: .9rem !important; } .boc-kpi-val { font-size: 1.15rem !important; } }
+html[data-theme="light"] .vc-view-btn.active { color: #06283d !important; }

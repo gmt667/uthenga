@@ -1427,6 +1427,8 @@ if ($activeProperty) {
         'email'          => '',
     ];
 }
+// With no place yet there is nothing to manage, so every menu item leads to adding the first one.
+if (!$realProperties && $_SERVER['REQUEST_METHOD'] === 'GET' && !in_array((string) ($_GET['tab'] ?? ''), ['properties', 'settings'], true)) redirect(BASE_URL . 'vendor/accommodation-control-center.php?tab=properties');
 $propId = $activeProperty['id'] ?? '';
 
 $realRooms = dbQuery("
@@ -1939,9 +1941,9 @@ $staffTaskAgg = dbQuery("
            SUM(CASE WHEN status IN ('OPEN','IN_PROGRESS') THEN 1 ELSE 0 END) as active_tasks,
            AVG(CASE WHEN completed_at IS NOT NULL THEN TIMESTAMPDIFF(MINUTE, created_at, completed_at) END) as avg_minutes
     FROM tie_accommodation_unit_tasks
-    WHERE assigned_user_id IS NOT NULL AND assigned_user_id <> ''
+    WHERE assigned_user_id IS NOT NULL AND assigned_user_id <> '' AND property_id = ?
     GROUP BY assigned_user_id
-") ?: [];
+", [$propId]) ?: [];
 $staffAggMap = [];
 foreach ($staffTaskAgg as $saRow) { $staffAggMap[$saRow['assigned_user_id']] = $saRow; }
 $staffRolesList = [
@@ -1966,16 +1968,18 @@ $realPaymentIntents = (bool)dbQueryOne("SHOW TABLES LIKE 'uthenga_payment_intent
     ? (dbQuery("
         SELECT pi.*, r.reservation_code, r.guest_name, r.property_id as linked_property_id
         FROM uthenga_payment_intents pi
-        LEFT JOIN tie_accommodation_reservations r ON r.id = pi.booking_id
-        WHERE pi.service_type = 'accommodation'
+        LEFT JOIN tie_accommodation_reservations r ON r.id = pi.booking_id OR r.booking_id = pi.booking_id
+        LEFT JOIN tie_accommodation_properties p ON p.id = r.property_id
+        LEFT JOIN bookings b ON b.id = pi.booking_id LEFT JOIN listings l ON l.id = b.listing_id
+        WHERE pi.service_type = 'accommodation' AND (p.vendor_id = ? OR l.vendor_id = ?)
         ORDER BY pi.created_at DESC LIMIT 60
-      ") ?: [])
+      ", [$vendorId, $vendorId]) ?: [])
     : [];
 $realLedgerRows = $payLedgerReady
-    ? (dbQuery("SELECT * FROM uthenga_vendor_payable_ledger ORDER BY created_at DESC LIMIT 40") ?: [])
+    ? (dbQuery("SELECT * FROM uthenga_vendor_payable_ledger WHERE vendor_id = ? ORDER BY created_at DESC LIMIT 40", [$vendorId]) ?: [])
     : [];
 $realTxnRows = (bool)dbQueryOne("SHOW TABLES LIKE 'transactions'")
-    ? (dbQuery("SELECT * FROM transactions ORDER BY transaction_date DESC LIMIT 50") ?: [])
+    ? (dbQuery("SELECT t.* FROM transactions t INNER JOIN bookings b ON b.id = t.booking_id INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ? AND l.listing_type = 'accommodation' ORDER BY t.transaction_date DESC LIMIT 50", [$vendorId]) ?: [])
     : [];
 $refundRequests = dbQuery("
     SELECT rr.*, r.reservation_code, r.guest_name, r.subtotal, r.amount_paid
@@ -6410,7 +6414,7 @@ $payStatusBadge = [
                 <?php $lSt = (string)($lr['payout_status'] ?? 'PENDING'); ?>
                 <tr class="payout-row" data-payout-status="<?= e($lSt) ?>">
                   <td><strong style="font-size:.74rem;"><?= e($lr['intent_ref'] ?? '—') ?></strong></td>
-                  <td><span class="acc-badge acc-badge-blue" style="font-size:.6rem;"><?= e($lr['service_category'] ?? 'accommodation') ?></span></td>
+                  <td><span class="acc-badge acc-badge-blue" style="font-size:.6rem;"><?= ($lr['service_category'] ?? '') === 'poster_boost' ? 'Boosted poster' : 'Stay' ?></span></td>
                   <td><small style="color:var(--acc-text-muted);font-weight:700;">MWK <?= number_format($lr['gross_amount'] ?? 0) ?></small></td>
                   <td><small style="color:var(--acc-text-muted);font-weight:700;">MWK <?= number_format($lr['commission_fee'] ?? 0) ?></small></td>
                   <td><strong style="color:var(--acc-green);">MWK <?= number_format($lr['net_payable'] ?? 0) ?></strong></td>
@@ -6418,7 +6422,7 @@ $payStatusBadge = [
                   <td><small style="color:var(--acc-text-muted);font-weight:700;"><?= $lr['settled_at'] ? date('d M Y H:i', strtotime($lr['settled_at'])) : '—' ?></small></td>
                   <td>
                     <?php if ($lSt === 'PENDING'): ?>
-                    <small>Uthenga sends this to you</small>
+                    <small><?= (float) ($lr['net_payable'] ?? 0) < 0 ? 'Taken from your next payout' : 'Uthenga sends this to you' ?></small>
                     <?php else: ?>
                     <span style="color:var(--acc-green);font-size:.66rem;font-weight:800;">✓ Sent</span>
                     <?php endif; ?>
@@ -7043,7 +7047,7 @@ $payStatusBadge = [
                <div><span>Room-nights</span><b>${sold} / ${cap}</b><small>${cap ? Math.round(sold / cap * 100) : 0}% taken</small></div>
              </div>
              <div style="margin-top:1rem">
-               <div class="acc-mini-legend" style="margin-bottom:.4rem"><span>${esc(fmtFull(heatDays[0] || ''))} → ${esc(fmtFull(heatDays[heatDays.length - 1] || ''))}</span><i style="background:#101a30"></i>0%<i style="background:rgba(245,158,11,.35)"></i>≤40%<i style="background:rgba(245,158,11,.6)"></i>≤70%<i style="background:rgba(230,57,70,.65)"></i>≤90%<i style="background:#e63946"></i>100%</div>
+               <div class="acc-mini-legend" style="margin-bottom:.4rem"><span>${heatDays.length ? esc(fmtFull(heatDays[0])) + ' to ' + esc(fmtFull(heatDays[heatDays.length - 1])) : 'Add rooms to see this'}</span><i style="background:#101a30"></i>0%<i style="background:rgba(245,158,11,.35)"></i>≤40%<i style="background:rgba(245,158,11,.6)"></i>≤70%<i style="background:rgba(230,57,70,.65)"></i>≤90%<i style="background:#e63946"></i>100%</div>
                <div class="acc-heat-grid">${weeks.map(w => `<div style="font-size:.6rem;font-weight:900;color:var(--acc-text-muted);text-align:center">${w}</div>`).join('')}${heat.map(h => `<div class="acc-heat-cell ${heatClass(h.o)}" title="${fmtFull(h.dt)} · ${h.n}/${h.cap} rooms · ${pct(h.o * 100)}">${new Date(h.dt + 'T00:00:00').getDate()}</div>`).join('')}</div>
              </div>
            </div>

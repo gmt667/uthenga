@@ -27,7 +27,7 @@ function uthenga_gate_screen(string $vendorId, array $doors, array $shell, array
     if (!in_array($chosen, $allowed, true)) $chosen = $allowed[0] ?? '';
     if (isset($_GET['count'])) { header('Content-Type: application/json'); echo json_encode($chosen !== '' ? UthengaGate::count($chosen) : ['sold' => 0, 'in' => 0]); exit; }
     $count = $doors ? UthengaGate::count($chosen) : ['sold' => 0, 'in' => 0];
-    renderDashboardChromeStart($shell + ['title' => 'Scan at the gate', 'scripts' => ['assets/js/vendor/jsQR.min.js', 'assets/js/gate.js']]);
+    renderDashboardChromeStart($shell + ['title' => in_array((string) ($_SESSION['user_role'] ?? ''), VENDOR_ROLES, true) ? dashboard_vendor_words(dashboard_vendor_kind((string) $_SESSION['user_id'], (string) $_SESSION['user_role']))[3] : 'Scan at the gate', 'scripts' => ['assets/js/vendor/jsQR.min.js', 'assets/js/gate.js']]);
     $website = !in_array((string) ($_SESSION['user_role'] ?? ''), VENDOR_ROLES, true);
     if ($website) echo '<div class="ut-wrap cx-page"><div class="cx-head"><h1>' . e((string) ($shell['title'] ?? 'Scan at the gate')) . '</h1>' . ($shell['actions'] ?? '') . '</div>';
     if (!$doors): ?><p class="cx-none">There is nothing to check in at the moment. Events, tours, stays and bus trips you sell tickets for will appear here.</p>

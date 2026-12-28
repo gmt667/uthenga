@@ -657,16 +657,16 @@ $userRoleLabel = 'Event Organizer';
                 <div class="acc-hd-pop-hd"><b>Export Data</b></div>
                 <div style="padding:0.4rem;">
                   <button type="button" class="acc-context-row-btn" onclick="TicketsControlCenter.exportData('inventory')">📦 Inventory CSV</button>
-                  <button type="button" class="acc-context-row-btn" onclick="TicketsControlCenter.exportData('sales')">📊 Sales Report</button>
-                  <button type="button" class="acc-context-row-btn" onclick="TicketsControlCenter.exportData('orders')">🧾 Orders Log</button>
-                  <button type="button" class="acc-context-row-btn" onclick="TicketsControlCenter.exportData('issued')">👥 Ticket Holders</button>
+                  <button type="button" class="acc-context-row-btn" onclick="TicketsControlCenter.exportData('sales')">Sales report</button>
+                  <button type="button" class="acc-context-row-btn" onclick="TicketsControlCenter.exportData('orders')">Orders</button>
+                  <button type="button" class="acc-context-row-btn" onclick="TicketsControlCenter.exportData('issued')">Ticket holders</button>
                 </div>
               </div>
             </div>
 
             <button type="button" class="ecc-btn ecc-btn-primary" onclick="TicketsControlCenter.newTicketType()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>+ Create Ticket Type</span>
+              <span>Add a ticket type</span>
             </button>
           </div>
         </div>
@@ -815,7 +815,7 @@ $userRoleLabel = 'Event Organizer';
               <div style="display:flex;gap:0.5rem;align-items:center;">
                 <button type="button" class="ecc-btn ecc-btn-primary" onclick="TicketsControlCenter.newTicketType()">
                   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                  <span>+ Create Ticket Type</span>
+                  <span>Add a ticket type</span>
                 </button>
               </div>
             </div>
@@ -844,7 +844,7 @@ $userRoleLabel = 'Event Organizer';
         <div id="ecc-tk-tab-types" class="ecc-tk-tab-content" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
             <input type="text" class="ecc-input" placeholder="Filter ticket types..." style="max-width:280px;" id="tk-types-filter" oninput="TicketsControlCenter.renderTypes()">
-            <button type="button" class="ecc-btn ecc-btn-primary" onclick="TicketsControlCenter.newTicketType()">+ Create Ticket Type</button>
+            <button type="button" class="ecc-btn ecc-btn-primary" onclick="TicketsControlCenter.newTicketType()">Add a ticket type</button>
           </div>
           <div id="tk-types-grid" style="display:grid;grid-template-columns:repeat(auto-fit, minmax(260px, 1fr));gap:1rem;"></div>
         </div>
@@ -968,7 +968,7 @@ $userRoleLabel = 'Event Organizer';
 
             <button type="button" class="ecc-btn ecc-btn-primary" onclick="AttendeesControlCenter.openAddModal()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-              <span>+ Add Attendee</span>
+              <span>Add an attendee</span>
             </button>
           </div>
         </div>
@@ -1297,13 +1297,13 @@ $userRoleLabel = 'Event Organizer';
       <div id="mod-check-in" class="ecc-module-content">
 
         <!-- Offline banner (JS-driven) -->
-        <div id="ci-offline-banner" style="display:none;background:#7c2d12;border:1px solid #ea580c;color:#fdba74;border-radius:10px;padding:0.7rem 1rem;margin-bottom:1rem;font-size:0.8rem;font-weight:700;display:flex;align-items:center;gap:0.5rem;">
+        <div id="ci-offline-banner" style="display:none;background:#7c2d12;border:1px solid #ea580c;color:#fdba74;border-radius:10px;padding:0.7rem 1rem;margin-bottom:1rem;font-size:0.8rem;font-weight:700;align-items:center;gap:0.5rem;">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><line x1="1" y1="1" x2="23" y2="23"/><path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/><path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/><path d="M10.71 5.05A16 16 0 0 1 22.58 9"/><path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
-          <span>OFFLINE MODE — internet connection unavailable. Scans are queued locally. <span id="ci-queue-count"></span></span>
+          <span>No internet. Scans are kept on this phone and sent when you are back online. <span id="ci-queue-count"></span></span>
         </div>
-        <div id="ci-sync-banner" style="display:none;background:var(--ecc-green-light);border:1px solid var(--ecc-green);color:var(--ecc-green);border-radius:10px;padding:0.7rem 1rem;margin-bottom:1rem;font-size:0.8rem;font-weight:700;display:flex;align-items:center;gap:0.5rem;">
+        <div id="ci-sync-banner" style="display:none;background:var(--ecc-green-light);border:1px solid var(--ecc-green);color:var(--ecc-green);border-radius:10px;padding:0.7rem 1rem;margin-bottom:1rem;font-size:0.8rem;font-weight:700;align-items:center;gap:0.5rem;">
           <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-          <span>SYNCING — <span id="ci-sync-progress">0 / 0</span> records synchronized. Back online.</span>
+          <span>Back online. Sent <span id="ci-sync-progress">0 / 0</span> saved scans.</span>
         </div>
 
         <!-- Header: operational context -->
@@ -1564,17 +1564,17 @@ $userRoleLabel = 'Event Organizer';
         <div id="vc-console" style="display:block;">
           <div style="display:flex;justify-content:space-between;align-items:flex-end;flex-wrap:wrap;gap:0.8rem;margin-bottom:1.1rem;">
             <div>
-              <h2 style="font-size:1.15rem;font-weight:900;margin:0 0 0.15rem;">Venue Control & Maps</h2>
-              <div style="font-size:0.75rem;color:var(--ecc-text-dim);">Manage spaces, availability and event assignments across your portfolio.</div>
+              <h2 style="font-size:1.15rem;font-weight:900;margin:0 0 0.15rem;">Venues</h2>
+              <div style="font-size:0.75rem;color:var(--ecc-text-dim);">The places where you hold events.</div>
             </div>
             <div style="display:flex;gap:0.5rem;align-items:center;flex-wrap:wrap;">
               <input type="search" id="vc-search" class="ecc-input" placeholder="Search venues…" style="width:210px;" value="">
               <div class="vc-view-switch">
-                <button type="button" class="vc-view-btn active" data-vc-view="grid" onclick="VenuesControlCenter.switchView('grid')">▦ Grid</button>
-                <button type="button" class="vc-view-btn" data-vc-view="list" onclick="VenuesControlCenter.switchView('list')">≡ List</button>
-                <button type="button" class="vc-view-btn" data-vc-view="cal" onclick="VenuesControlCenter.switchView('cal')">▤ Calendar</button>
+                <button type="button" class="vc-view-btn active" data-vc-view="grid" onclick="VenuesControlCenter.switchView('grid')">Grid</button>
+                <button type="button" class="vc-view-btn" data-vc-view="list" onclick="VenuesControlCenter.switchView('list')">List</button>
+                <button type="button" class="vc-view-btn" data-vc-view="cal" onclick="VenuesControlCenter.switchView('cal')">Calendar</button>
               </div>
-              <button type="button" class="ecc-btn ecc-btn-primary" onclick="VenuesControlCenter.wizardOpen()">+ Add Venue</button>
+              <button type="button" class="ecc-btn ecc-btn-primary" onclick="VenuesControlCenter.wizardOpen()">Add a venue</button>
             </div>
           </div>
           <div id="vc-kpis" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0.7rem;margin-bottom:1.1rem;"></div>
@@ -2334,6 +2334,15 @@ $userRoleLabel = 'Event Organizer';
     if (target) target.classList.add('active');
     if (window.onEccModuleShow) window.onEccModuleShow(modId);
   };
+
+  // A link such as events-control-center.php#messages opens that part. #new starts an event.
+  function eccFromAddress() {
+    var part = location.hash.slice(1);
+    if (part === 'new') { history.replaceState(null, '', location.pathname + '#events'); switchEccModule('events'); if (window.EventsWorkspace) EventsWorkspace.openWizard(); }
+    else if (/^[a-z-]+$/.test(part) && document.getElementById('mod-' + part)) switchEccModule(part);
+  }
+  window.addEventListener('load', eccFromAddress);
+  window.addEventListener('hashchange', eccFromAddress);
 
   window.openEccModal = function(id) {
     var modal = document.getElementById(id);
@@ -3422,7 +3431,7 @@ $userRoleLabel = 'Event Organizer';
       var body = document.getElementById('tk-types-table-body');
       if (!body) return;
       if (!types || !types.length) {
-        body.innerHTML = '<tr><td colspan="8"><div class="ecc-tk-empty">No ticket types yet — create one with “+ Create Ticket Type”.</div></td></tr>';
+        body.innerHTML = '<tr><td colspan="8"><div class="ecc-tk-empty">No ticket types yet — create one with “Add a ticket type”.</div></td></tr>';
         return;
       }
       var self = this;

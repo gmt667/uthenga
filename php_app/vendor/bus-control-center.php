@@ -88,11 +88,11 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       gap: 0.65rem;
     }
     .boc-brand-title { font-weight: 900; font-size: 1.05rem; letter-spacing: -0.01em; }
-    .boc-brand-sub { font-size: 0.68rem; color: var(--boc-primary); font-weight: 800; text-transform: uppercase; }
+    .boc-brand-sub { font-size: 0.68rem; color: var(--boc-primary); font-weight: 800;  }
 
     .boc-nav { flex: 1; padding: 1rem 0.65rem; overflow-y: auto; }
     .boc-nav-section { margin-bottom: 1.25rem; }
-    .boc-nav-label { font-size: 0.65rem; font-weight: 800; text-transform: uppercase; color: var(--boc-text-muted); padding: 0 0.65rem 0.4rem; letter-spacing: 0.05em; }
+    .boc-nav-label { font-size: 0.65rem; font-weight: 800;  color: var(--boc-text-muted); padding: 0 0.65rem 0.4rem; letter-spacing: 0.05em; }
     .boc-nav-item {
       display: flex;
       align-items: center;
@@ -232,7 +232,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .kpi-icon-pink { background: rgba(236, 72, 153, 0.15); color: #ec4899; }
     .kpi-icon-orange { background: rgba(245, 158, 11, 0.15); color: var(--boc-orange); }
 
-    .boc-kpi-title { font-size: 0.68rem; font-weight: 700; color: var(--boc-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .boc-kpi-title { font-size: 0.68rem; font-weight: 700; color: var(--boc-text-muted);  letter-spacing: 0.03em; }
     .boc-kpi-val { font-size: 1.45rem; font-weight: 900; color:var(--boc-text); margin: 2px 0; letter-spacing: -0.02em; }
     .boc-kpi-sub { font-size: 0.68rem; color: var(--boc-green); font-weight: 700; display: flex; align-items: center; gap: 0.2rem; }
 
@@ -261,7 +261,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-wizard-steps { display: flex; align-items: center; gap: 0.4rem; padding: 0 1.2rem 1rem; }
     .boc-wizard-dot { flex: 1; height: 4px; border-radius: 2px; background: var(--boc-border); }
     .boc-wizard-dot.done, .boc-wizard-dot.active { background: var(--boc-primary); }
-    .boc-wizard-step-label { display: flex; justify-content: space-between; padding: 0 1.2rem 0.6rem; font-size: 0.7rem; font-weight: 700; color: var(--boc-text-muted); text-transform: uppercase; letter-spacing: 0.03em; }
+    .boc-wizard-step-label { display: flex; justify-content: space-between; padding: 0 1.2rem 0.6rem; font-size: 0.7rem; font-weight: 700; color: var(--boc-text-muted);  letter-spacing: 0.03em; }
     .boc-wizard-step-label span.active { color: var(--boc-primary); }
     .boc-wizard-panel { display: none; }
     .boc-wizard-panel.active { display: flex; flex-direction: column; gap: 0.8rem; }
@@ -309,7 +309,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-progress { flex: 1; height: 6px; background: rgba(255,255,255,0.08); border-radius: 3px; overflow: hidden; }
     .boc-progress-fill { height: 100%; background: linear-gradient(90deg, var(--boc-primary), var(--boc-green)); border-radius: 3px; }
 
-    .boc-tag { display: inline-block; padding: 0.18rem 0.5rem; border-radius: 5px; font-size: 0.65rem; font-weight: 900; text-transform: uppercase; letter-spacing: 0.03em; }
+    .boc-tag { display: inline-block; padding: 0.18rem 0.5rem; border-radius: 5px; font-size: 0.65rem; font-weight: 900;  letter-spacing: 0.03em; }
     .tag-boarding { background: rgba(16, 185, 129, 0.15); color: var(--boc-green); }
     .tag-scheduled { background: rgba(59, 130, 246, 0.15); color: var(--boc-blue); }
     .tag-low { background: rgba(239, 68, 68, 0.15); color: var(--boc-red); }
@@ -335,7 +335,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     .boc-donut-wrap { display: flex; align-items: center; justify-content: center; margin: 1rem 0; position: relative; }
     .boc-donut-center { position: absolute; text-align: center; }
     .boc-donut-num { font-size: 1.4rem; font-weight: 900; color:var(--boc-text); }
-    .boc-donut-lbl { font-size: 0.65rem; color: var(--boc-text-muted); text-transform: uppercase; }
+    .boc-donut-lbl { font-size: 0.65rem; color: var(--boc-text-muted);  }
 
     .boc-legend-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem 0.75rem; font-size: 0.72rem; color: var(--boc-text-soft); }
     .boc-legend-item { display: flex; align-items: center; justify-content: space-between; }
@@ -354,7 +354,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     @media (max-width: 1100px) { .boc-grid-bottom { grid-template-columns: 1fr; } }
 
     .boc-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
-    .boc-table th { text-align: left; padding: 0.75rem 0.6rem; color: var(--boc-text-muted); font-size: 0.68rem; font-weight: 800; text-transform: uppercase; border-bottom: 1px solid var(--boc-border); }
+    .boc-table th { text-align: left; padding: 0.75rem 0.6rem; color: var(--boc-text-muted); font-size: 0.68rem; font-weight: 800;  border-bottom: 1px solid var(--boc-border); }
     .boc-table td { padding: 0.7rem 0.6rem; border-bottom: 1px solid var(--boc-border); color: var(--boc-text-soft); vertical-align: middle; }
 
     .boc-actions-grid { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 0.65rem; }
@@ -423,7 +423,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       font-size: 0.65rem;
       font-weight: 800;
       color: var(--boc-primary);
-      text-transform: uppercase;
+      
       letter-spacing: 0.08em;
       margin-bottom: 0.15rem;
     }
@@ -513,7 +513,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       font-size: 0.7rem;
       font-weight: 700;
       color: var(--boc-text-muted);
-      text-transform: uppercase;
+      
       letter-spacing: 0.04em;
       margin-bottom: 0.3rem;
     }
@@ -551,7 +551,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       font-size: 0.72rem;
       font-weight: 900;
       color: var(--boc-primary);
-      text-transform: uppercase;
+      
       letter-spacing: 0.07em;
       margin: 1rem 0 0.5rem;
       display: flex;
@@ -897,14 +897,14 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       </div>
 
       <!-- MAIN CONTROL ROOM GRID (LEFT: LIVE DEPARTURES | RIGHT: FLEET STATUS & AI ASSISTANT) -->
-      <div style="display:grid;grid-template-columns:1.5fr 1fr;gap:1.25rem;">
+      <div class="boc-pair">
         
         <!-- LEFT COLUMN: LIVE DEPARTURES DOMINANT WIDGET -->
         <div class="boc-card">
           <div class="boc-card-header">
             <div>
-              <h3 class="boc-card-title">Live Operating Departures</h3>
-              <div style="font-size:0.75rem;color:var(--boc-text-muted);">Real-time trip objects with seat inventory, boarding manifest, and status control.</div>
+              <h3 class="boc-card-title">Today’s departures</h3>
+              <div style="font-size:0.75rem;color:var(--boc-text-muted);">Seats sold and who is on board.</div>
             </div>
             <button class="boc-btn-solid" type="button" onclick="switchSubTab('trips')">View All Trips →</button>
           </div>
@@ -919,7 +919,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
           <!-- FLEET STATUS SUMMARY -->
           <div class="boc-card">
             <div class="boc-card-header">
-              <h3 class="boc-card-title">Fleet Asset Readiness</h3>
+              <h3 class="boc-card-title">Your buses</h3>
               <button class="boc-btn-solid" type="button" onclick="switchSubTab('buses')">Manage Fleet</button>
             </div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;">
@@ -940,7 +940,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
 
           <!-- BOOKING HEALTH -->
           <div class="boc-card">
-            <div class="boc-card-header"><h3 class="boc-card-title">Ticket Sales &amp; Capacity</h3></div>
+            <div class="boc-card-header"><h3 class="boc-card-title">Seats sold</h3></div>
             <div style="margin-bottom:0.75rem;">
               <div style="display:flex;justify-content:space-between;font-size:0.78rem;color:var(--boc-text-soft);margin-bottom:0.3rem;">
                 <span>Total Capacity: <strong id="ov-capacity-total">—</strong></span>
@@ -998,8 +998,8 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     <div id="boc-panel-trips" class="boc-panel" style="display:none;">
       <div class="boc-card-header">
         <div>
-          <h2 class="boc-card-title">Trips &amp; Departures Workspace</h2>
-          <div style="font-size:0.78rem;color:var(--boc-text-muted);margin-top:2px;">Central operational record tying route, bus, driver, seat inventory, manifest and boarding together.</div>
+          <h2 class="boc-card-title">Trips</h2>
+          <div style="font-size:0.78rem;color:var(--boc-text-muted);margin-top:2px;">Every departure with its bus, driver and seats.</div>
         </div>
         <button class="boc-btn-primary" type="button" onclick="BusOps.openDepartureModal()">Schedule trip</button>
       </div>
@@ -1056,7 +1056,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <div class="boc-card" style="margin-bottom:1.25rem;">
         <div style="display:grid;grid-template-columns:1fr auto;gap:1rem;align-items:end;">
           <div>
-            <label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.4rem;">Departure</label>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.4rem;">Departure</label>
             <select id="boc-boarding-departure" class="boc-search-input" style="padding-left:0.75rem;width:100%;"><option value="">Loading…</option></select>
           </div>
           <div style="display:flex;gap:0.5rem;">
@@ -1069,20 +1069,20 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <div id="boc-final-manifest" class="boc-card" style="display:none;margin-bottom:1.25rem;background:var(--boc-bg);">
         <div class="boc-card-header"><h3 class="boc-card-title">Final Manifest</h3></div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.6rem;">
-          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;" id="boc-final-booked">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">Booked</div></div>
-          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-green);" id="boc-final-boarded">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">Boarded</div></div>
-          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-orange);" id="boc-final-noshow">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">No-show</div></div>
-          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-red);" id="boc-final-cancelled">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">Cancelled</div></div>
+          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;" id="boc-final-booked">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">Booked</div></div>
+          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-green);" id="boc-final-boarded">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">Boarded</div></div>
+          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-orange);" id="boc-final-noshow">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">No-show</div></div>
+          <div style="background:var(--boc-card);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-red);" id="boc-final-cancelled">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">Cancelled</div></div>
         </div>
       </div>
 
       <div class="boc-grid-mid" style="grid-template-columns:1.05fr .95fr;">
         <div class="boc-card" id="boc-scan-panel" style="opacity:.45;pointer-events:none;">
           <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:0.6rem;margin-bottom:1rem;">
-            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;" id="boc-count-scanned">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">Scanned</div></div>
-            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-green);" id="boc-count-valid">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">Valid</div></div>
-            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-red);" id="boc-count-invalid">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">Invalid</div></div>
-            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-orange);" id="boc-count-duplicate">0</div><div style="font-size:0.62rem;text-transform:uppercase;color:var(--boc-text-muted);">Duplicate</div></div>
+            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;" id="boc-count-scanned">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">Scanned</div></div>
+            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-green);" id="boc-count-valid">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">Valid</div></div>
+            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-red);" id="boc-count-invalid">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">Invalid</div></div>
+            <div style="background:var(--boc-bg);border-radius:10px;padding:0.6rem;text-align:center;"><div style="font-size:1.2rem;font-weight:900;color:var(--boc-orange);" id="boc-count-duplicate">0</div><div style="font-size:0.62rem;color:var(--boc-text-muted);">Duplicate</div></div>
           </div>
           <div style="display:flex;gap:0.6rem;margin-bottom:0.8rem;">
             <input type="text" id="boc-code-input" class="boc-search-input" style="padding-left:0.75rem;flex:1;" placeholder="Enter ticket code, e.g. UTH-BUS-A1B2C3" autocomplete="off">
@@ -1212,15 +1212,15 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     <div id="boc-panel-reports" class="boc-panel" style="display:none;">
       <div class="boc-card-header">
         <div>
-          <h2 class="boc-card-title">Reports &amp; Operational Exports</h2>
+          <h2 class="boc-card-title">Reports</h2>
           <div style="font-size:0.78rem;color:var(--boc-text-muted);margin-top:2px;">Generate and export structured operational, ticketing, boarding, revenue and fleet reports.</div>
         </div>
       </div>
 
       <div class="boc-card" style="margin-bottom:1.25rem;">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(180px, 1fr));gap:0.8rem;align-items:end;">
+        <div class="boc-filters">
           <div>
-            <label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Report Category</label>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Report Category</label>
             <select id="rpt-type-select" class="boc-search-input" style="padding-left:0.75rem;width:100%;">
               <option value="trips">Trips</option>
               <option value="tickets">Tickets sold</option>
@@ -1230,17 +1230,17 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
             </select>
           </div>
           <div>
-            <label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">From Date</label>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">From Date</label>
             <input type="date" id="rpt-from-date" class="boc-search-input" style="padding-left:0.75rem;width:100%;">
           </div>
           <div>
-            <label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">To Date</label>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">To Date</label>
             <input type="date" id="rpt-to-date" class="boc-search-input" style="padding-left:0.75rem;width:100%;">
           </div>
-          <div style="display:flex;gap:0.4rem;">
+          <div style="display:flex;flex-wrap:wrap;gap:0.4rem;">
             <button class="boc-btn-primary" type="button" onclick="BusOps.generateReport()">Generate</button>
-            <button class="boc-btn-solid" type="button" onclick="BusOps.exportReport('csv')">CSV Export</button>
-            <button class="boc-btn-solid" type="button" onclick="BusOps.exportReport('pdf')">PDF Export</button>
+            <button class="boc-btn-solid" type="button" onclick="BusOps.exportReport('csv')">CSV</button>
+            <button class="boc-btn-solid" type="button" onclick="BusOps.exportReport('pdf')">PDF</button>
           </div>
         </div>
       </div>
@@ -1262,7 +1262,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
       <div class="boc-card" style="margin-bottom:1.25rem;">
         <div style="display:flex;gap:0.6rem;align-items:end;">
           <div style="flex:1;">
-            <label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Search</label>
+            <label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Search</label>
             <input type="text" id="pax-search" class="boc-search-input" style="padding-left:0.75rem;width:100%;" placeholder="Name or phone">
           </div>
           <button class="boc-btn-primary" id="pax-search-btn" type="button">Search</button>
@@ -1339,13 +1339,13 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
         <div class="boc-kpi-card"><div><div class="boc-kpi-title">Revenue</div><div class="boc-kpi-val" style="color:var(--boc-green);" id="tix-kpi-revenue">—</div></div></div>
       </div>
       <div class="boc-card" style="margin-bottom:1.25rem;">
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr auto auto auto;gap:0.6rem;align-items:end;">
-          <div><label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Ticket code</label><input type="text" id="tix-filter-code" class="boc-search-input" style="padding-left:0.75rem;width:100%;" placeholder="UTH-BUS-…"></div>
-          <div><label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Passenger</label><input type="text" id="tix-filter-passenger" class="boc-search-input" style="padding-left:0.75rem;width:100%;" placeholder="Name or phone"></div>
-          <div><label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Route</label><input type="text" id="tix-filter-route" class="boc-search-input" style="padding-left:0.75rem;width:100%;" placeholder="e.g. Blantyre"></div>
-          <div><label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Status</label><select id="tix-filter-status" class="boc-search-input" style="padding-left:0.75rem;width:100%;"><option value="">Any</option><option value="issued">Issued</option><option value="boarded">Boarded</option><option value="no_show">No-show</option><option value="cancelled">Cancelled</option></select></div>
-          <div><label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">From</label><input type="date" id="tix-filter-date-from" class="boc-search-input" style="padding-left:0.75rem;width:100%;"></div>
-          <div><label style="font-size:0.68rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">To</label><input type="date" id="tix-filter-date-to" class="boc-search-input" style="padding-left:0.75rem;width:100%;"></div>
+        <div class="boc-filters">
+          <div><label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Ticket code</label><input type="text" id="tix-filter-code" class="boc-search-input" style="padding-left:0.75rem;width:100%;" placeholder="UTH-BUS-…"></div>
+          <div><label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Passenger</label><input type="text" id="tix-filter-passenger" class="boc-search-input" style="padding-left:0.75rem;width:100%;" placeholder="Name or phone"></div>
+          <div><label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Route</label><input type="text" id="tix-filter-route" class="boc-search-input" style="padding-left:0.75rem;width:100%;" placeholder="e.g. Blantyre"></div>
+          <div><label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">Status</label><select id="tix-filter-status" class="boc-search-input" style="padding-left:0.75rem;width:100%;"><option value="">Any</option><option value="issued">Issued</option><option value="boarded">Boarded</option><option value="no_show">No-show</option><option value="cancelled">Cancelled</option></select></div>
+          <div><label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">From</label><input type="date" id="tix-filter-date-from" class="boc-search-input" style="padding-left:0.75rem;width:100%;"></div>
+          <div><label style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);display:block;margin-bottom:0.3rem;">To</label><input type="date" id="tix-filter-date-to" class="boc-search-input" style="padding-left:0.75rem;width:100%;"></div>
           <button class="boc-btn-primary" id="tix-search-btn" type="button">Search</button>
         </div>
       </div>
@@ -1402,7 +1402,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
             <button type="submit" class="boc-btn-primary" style="justify-content:center;">Save Ticket Template</button>
           </form>
           <div>
-            <div style="font-size:0.68rem;font-weight:700;color:var(--boc-text-muted);text-transform:uppercase;letter-spacing:0.03em;margin-bottom:0.6rem;">Live preview</div>
+            <div style="font-size:0.68rem;font-weight:700;color:var(--boc-text-muted);letter-spacing:0.03em;margin-bottom:0.6rem;">Live preview</div>
             <div id="tt-preview"></div>
           </div>
         </div>
@@ -1533,7 +1533,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
             </div>
 
             <div style="background:var(--boc-sidebar);border:1px solid var(--boc-border);border-radius:12px;padding:1.2rem;display:flex;flex-direction:column;align-items:center;">
-              <div style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);text-transform:uppercase;margin-bottom:0.8rem;">FRONT ↓ [ DRIVER ]</div>
+              <div style="font-size:0.68rem;font-weight:800;color:var(--boc-text-muted);margin-bottom:0.8rem;">FRONT ↓ [ DRIVER ]</div>
               <div id="veh-wiz-seat-grid" style="display:grid;grid-template-columns:repeat(4, 44px);gap:8px;justify-content:center;"></div>
             </div>
           </div>
@@ -2001,7 +2001,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
             </div>
           </div>
           <div style="margin-top:0.6rem;">
-            <div style="font-size:0.68rem;font-weight:700;color:var(--boc-text-muted);text-transform:uppercase;letter-spacing:0.03em;margin-bottom:0.4rem;">Live preview — what customers will see</div>
+            <div style="font-size:0.68rem;font-weight:700;color:var(--boc-text-muted);letter-spacing:0.03em;margin-bottom:0.4rem;">Live preview — what customers will see</div>
             <div id="boc-listing-preview"></div>
           </div>
         </div>
@@ -2026,6 +2026,11 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
 </div>
 
 <script>
+// bus-control-center.php#buses opens that part.
+window.addEventListener('load', function() {
+  var part = location.hash.slice(1), item = /^[a-z]+$/.test(part) && document.querySelector('[onclick*="switchSubTab(\'' + part + '\'"]');
+  if (item) item.click();
+});
 function switchSubTab(tabId, el) {
   var panels = document.querySelectorAll('.boc-panel');
   panels.forEach(function (p) { p.style.display = 'none'; });
@@ -3076,7 +3081,7 @@ var BusOps = (function () {
         var select = '<select name="perm_' + esc(mod) + '" class="boc-search-input" style="padding:0.2rem 0.5rem;font-size:0.72rem;width:auto;">' + levelOptions.replace('value="' + current + '"', 'value="' + current + '" selected') + '</select>';
         return '<div style="display:flex;justify-content:space-between;align-items:center;padding:0.25rem 0;"><span style="font-size:0.78rem;color:var(--boc-text-soft);">' + esc(enums.modules[mod] || mod) + '</span>' + select + '</div>';
       }).join('');
-      return '<div><div style="font-size:0.66rem;font-weight:800;text-transform:uppercase;color:var(--boc-text-muted);margin-bottom:0.2rem;">' + esc(groupName) + '</div>' + rows + '</div>';
+      return '<div><div style="font-size:0.66rem;font-weight:800;color:var(--boc-text-muted);margin-bottom:0.2rem;">' + esc(groupName) + '</div>' + rows + '</div>';
     }).join('');
     document.getElementById('um-role-permissions-body').innerHTML = groupsHtml;
   }
@@ -3198,7 +3203,7 @@ var BusOps = (function () {
         '<td><span class="boc-tag ' + statusCls + '">' + esc((dep.status || 'Scheduled').toUpperCase()) + '</span></td>' +
         '<td>' +
         '<button class="boc-btn-solid" style="padding:0.25rem 0.6rem;font-size:0.72rem;margin-right:0.3rem;" type="button" data-dep-assign="' + esc(dep.departure_id) + '">Assign</button>' +
-        (dep.status === 'scheduled' || dep.status === 'boarding' ? '<button class="boc-btn-solid" style="padding:0.25rem 0.6rem;font-size:0.72rem;background:var(--boc-red);" type="button" data-dep-cancel="' + esc(dep.departure_id) + '">Cancel</button>' : '') +
+        (dep.status === 'scheduled' || dep.status === 'boarding' ? '<button class="boc-btn-solid" style="padding:0.25rem 0.6rem;font-size:0.72rem;color:var(--boc-red);" type="button" data-dep-cancel="' + esc(dep.departure_id) + '">Cancel</button>' : '') +
         '</td>' +
         '</tr>';
     }).join('');

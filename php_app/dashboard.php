@@ -49,7 +49,8 @@ function cx_trip(array $trip, array $kindLabels): void
 }
 
 $titles = ['overview' => 'My tickets', 'payments' => 'Payments', 'saved' => 'Saved', 'support' => 'Help'];
-renderDashboardChromeStart(['title' => $titles[$tab], 'active' => 'dashboard.php' . ($tab === 'overview' ? '' : '?tab=' . $tab), 'scripts' => $tab === 'overview' ? ['assets/js/home.js'] : []]);
+$asBusiness = $tab === 'support' && in_array((string) ($_SESSION['user_role'] ?? ''), VENDOR_ROLES, true);
+renderDashboardChromeStart(['title' => $asBusiness ? 'Ask the office' : $titles[$tab], 'active' => $asBusiness ? 'support.php' : 'dashboard.php' . ($tab === 'overview' ? '' : '?tab=' . $tab), 'scripts' => $tab === 'overview' ? ['assets/js/home.js'] : []]);
 
 if ($tab === 'overview'):
     $trips = uthenga_customer_trips($userId);
@@ -144,7 +145,7 @@ if ($tab === 'overview'):
 ?>
 <div class="ut-wrap cx-page cx-help">
   <section>
-    <h1>Help</h1>
+    <?php $isBusiness = in_array((string) ($_SESSION['user_role'] ?? ''), VENDOR_ROLES, true); echo $isBusiness ? '<h2>Your questions</h2>' : '<h1>Help</h1>'; ?>
     <?php if (!$requests): ?><p class="cx-none">You have not asked us anything yet. Your questions and our answers are kept here.</p><?php endif; ?>
     <?php foreach ($requests as $r): $open = !in_array(strtolower((string) $r['status']), ['resolved', 'closed'], true); ?>
       <details class="cx-thread" id="<?= e($r['id']) ?>" <?= $open ? 'open' : '' ?>>
@@ -161,7 +162,7 @@ if ($tab === 'overview'):
     <h2>Ask us something</h2>
     <form class="ws-form" data-api="create_support_ticket">
       <label class="form-label" for="h-cat">What is it about?</label>
-      <select class="form-control" id="h-cat" name="category"><option>Booking issue</option><option value="Billing">A payment or refund</option><option value="Vendor help">A bus company, host or organiser</option><option value="Technical">The website is not working</option></select>
+      <select class="form-control" id="h-cat" name="category"><?php if ($isBusiness): ?><option value="Vendor help">Running my business on Uthenga</option><?php endif; ?><option>Booking issue</option><option value="Billing">A payment or refund</option><option value="Vendor help">A bus company, host or organiser</option><option value="Technical">The website is not working</option></select>
       <label class="form-label" for="h-sub">Subject</label><input class="form-control" id="h-sub" name="subject" maxlength="200" required value="<?= $about !== '' ? 'Booking ' . e($about) : '' ?>">
       <label class="form-label" for="h-msg">Message</label><textarea class="form-control" id="h-msg" name="message" rows="6" maxlength="5000" required></textarea>
       <button class="btn btn-primary" type="submit">Send to support</button>

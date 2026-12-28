@@ -13,7 +13,8 @@ $tab = ['revenue' => 'money', 'analytics' => 'money', 'activity' => 'overview', 
 if ($tab === 'settings') redirect(BASE_URL . 'profile.php');
 if ($tab === 'listings') redirect(BASE_URL . 'vendor/tickets.php');
 $kind = dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']);
-$titles = ['overview' => ['event' => 'Your events', 'transport' => 'Departures', 'accommodation' => 'Front desk', 'tour' => 'Your tours'][$kind], 'bookings' => 'Bookings', 'customers' => 'Customers', 'money' => 'Money', 'reviews' => 'Reviews'];
+$words = dashboard_vendor_words($kind);
+$titles = ['overview' => $words[0], 'bookings' => $words[4], 'customers' => $words[5], 'money' => 'Money', 'reviews' => 'Reviews'];
 if (!isset($titles[$tab])) $tab = 'overview';
 
 $text = static fn(string $key): string => trim((string) ($_GET[$key] ?? ''));
@@ -62,7 +63,7 @@ $tag = static fn(array $b): string => '<span class="tag tag-' . e($b['state']) .
 
 if ($tab === 'overview'):
     vendor_news($vendorId);
-    ('vendor_home_' . $kind)($vendorId);
+    if (!vendor_start_here($vendorId, $kind)) ('vendor_home_' . $kind)($vendorId);
 ?>
 <?php elseif ($tab === 'bookings' && $filters['id'] !== ''):
     $b = vendor_bookings($vendorId, ['id' => $filters['id']], 1)[0] ?? null; ?>

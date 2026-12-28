@@ -37,6 +37,16 @@ function dashboard_vendor_services(string $vendorId, string $role): array
     $active = match ($role) {
         ROLE_EVENT_ORG => ['event'], ROLE_HOTEL_MGR => ['accommodation'], ROLE_TOUR_OP => ['tour'], ROLE_TRANSPORT => ['bus', 'transport'], default => [],
     };
+    // Someone who signed up by themselves told us their trade on the form.
+    if (!$active) $active = match (true) {
+        !($trade = strtolower((string) (dbQueryOne('SELECT category FROM vendor_profiles WHERE vendor_id = ?', [$vendorId])['category'] ?? ''))) => [],
+        str_contains($trade, 'taxi') => ['transport'],
+        (bool) preg_match('/hotel|lodge|accom|guest|hostel/', $trade) => ['accommodation'],
+        str_contains($trade, 'tour') => ['tour'],
+        (bool) preg_match('/transport|bus|coach/', $trade) => ['bus', 'transport'],
+        str_contains($trade, 'event') => ['event'],
+        default => [],
+    };
     foreach (dbQuery('SELECT DISTINCT listing_type FROM listings WHERE vendor_id = ?', [$vendorId]) as $row) $active[] = $row['listing_type'] === 'transport' ? 'bus' : $row['listing_type'];
     if (uthenga_table_exists('tie_vendor_service_profiles')) {
         foreach (dbQuery('SELECT DISTINCT profile_type FROM tie_vendor_service_profiles WHERE vendor_id = ?', [$vendorId]) as $row) $active[] = $row['profile_type'];
@@ -48,10 +58,21 @@ function dashboard_vendor_services(string $vendorId, string $role): array
 /** The kind of business this console is laid out for. Owners of several can switch. */
 function dashboard_vendor_kind(string $vendorId, string $role): string
 {
-    $kinds = array_values(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys(dashboard_vendor_services($vendorId, $role)['mine'])))) ?: ['event'];
+    $kinds = array_values(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys(dashboard_vendor_services($vendorId, $role)['mine'])))) ?: ['other'];
     $asked = (string) ($_GET['as'] ?? $_SESSION['vendor_kind'] ?? '');
     $home = [ROLE_EVENT_ORG => 'event', ROLE_HOTEL_MGR => 'accommodation', ROLE_TOUR_OP => 'tour', ROLE_TRANSPORT => 'transport'][$role] ?? $kinds[0];
     return $_SESSION['vendor_kind'] = in_array($asked, $kinds, true) ? $asked : $home;
+}
+
+/** The same places in the words each trade uses: home, its icon, listings, checking in, bookings, customers. */
+function dashboard_vendor_words(string $kind): array
+{
+    return [
+        'event' => ['Your events', 'calendar', 'Tickets', 'Scan at the gate', 'Orders', 'Ticket buyers'],
+        'transport' => ['Departures', 'vehicle', 'Routes and fares', 'Board passengers', 'Bookings', 'Passengers'],
+        'accommodation' => ['Front desk', 'bed', 'Rooms and prices', 'Check guests in', 'Reservations', 'Guests'],
+        'tour' => ['Your tours', 'map', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
+    ][$kind] ?? ['Home', 'grid', 'What you sell', 'Check people in', 'Bookings', 'Customers'];
 }
 
 function dashboard_customer_tabs(): array
@@ -86,13 +107,7 @@ function renderDashboardChromeStart(array $options = []): void
     $services = dashboard_vendor_services($vendorId, $role);
     $theme = uthenga_theme_preference();
     $kind = dashboard_vendor_kind($vendorId, $role);
-    // Same places, in the words and order each trade uses.
-    $words = [
-        'event' => ['Your events', 'calendar', 'Tickets', 'Scan at the gate', 'Orders', 'Ticket buyers'],
-        'transport' => ['Departures', 'vehicle', 'Routes and fares', 'Board passengers', 'Bookings', 'Passengers'],
-        'accommodation' => ['Front desk', 'bed', 'Rooms and prices', 'Check guests in', 'Reservations', 'Guests'],
-        'tour' => ['Your tours', 'map', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
-    ][$kind];
+    $words = dashboard_vendor_words($kind);
     $links = [
         'vendor/portal.php' => [$words[0], $words[1]], 'vendor/scan-tickets.php' => [$words[3], 'shield'], 'vendor/tickets.php' => [$words[2], 'ticket'],
         'vendor/portal.php?tab=bookings' => [$words[4], 'list'], 'vendor/portal.php?tab=customers' => [$words[5], 'users'],
