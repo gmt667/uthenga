@@ -28,3 +28,10 @@ ErrorDocument 403 "Forbidden"
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
+
+# The nginx in front of Apache drops the browser's Accept-Encoding, so nothing was ever
+# compressed and pages crawled on slow lines. Every real browser reads gzip. This lives here
+# because cPanel keeps its own PHP setting in the root .htaccess.
+<IfModule mod_setenvif.c>
+    SetEnvIfExpr "-z req('Accept-Encoding') && req('User-Agent') =~ m#^Mozilla/#" force-gzip
+</IfModule>
