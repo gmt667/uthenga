@@ -715,7 +715,7 @@ try {
             $value     = trim((string)($_POST['value'] ?? ''));
             $allowed   = [
                 'booking_status' => ['pending', 'confirmed', 'completed', 'cancelled'],
-                'payment_status' => ['Pending', 'Paid', 'Failed', 'Refunded'],
+                'payment_status' => ['Pending', 'Paid', 'Failed'], // money given back has its own button, which also corrects the books
             ];
             // Declaring money received or returned is a finance decision.
             requireAdminPermission($field === 'payment_status' ? 'finance.manage' : 'bookings.view');
@@ -752,20 +752,21 @@ try {
         case 'refund_booking':
             requireAdminPermission('refunds.manage');
             $bookingId = trim($_POST['booking_id'] ?? '');
-            $booking   = dbQueryOne('SELECT * FROM bookings WHERE id=?', [$bookingId]);
-            if (!$booking) { echo json_encode(['success' => false, 'message' => 'Booking not found.']); break; }
-            $currentStatus = strtolower(trim((string)($booking['booking_status'] ?? '')));
-            $paymentStatus = strtolower(trim((string)($booking['payment_status'] ?? '')));
-            if ($currentStatus === 'cancelled' || $paymentStatus === 'refunded') {
-                echo json_encode(['success' => true, 'message' => 'Booking is already refunded.']);
-                break;
-            }
+            require_once __DIR__ . '/includes/payouts.php';
             $pdo->beginTransaction();
-            dbExecute("UPDATE bookings SET payment_status='refunded', booking_status='cancelled' WHERE id=?", [$bookingId]);
-            uthenga_restore_booking_inventory($booking);
+            $booking = dbQueryOne('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [$bookingId]);
+            $open = $booking && strtolower((string) $booking['booking_status']) !== 'cancelled';
+            $pay = strtolower(trim((string) ($booking['payment_status'] ?? '')));
+            $no = !$booking ? 'That booking does not exist.' : ($pay === 'refunded' ? 'This refund is already written down.' : ($pay !== 'paid' ? 'Nobody has paid for this booking, so there is nothing to give back.'
+                : ($open && $booking['listing_type'] === 'transport' ? 'The bus company has to release the seat first. Ask them to cancel it, then come back here.' : '')));
+            if ($no !== '') { $pdo->rollBack(); echo json_encode(['success' => false, 'message' => $no]); break; }
+            // A customer who cancels a paid booking stays Paid until this. Their places went back on sale when they cancelled.
+            dbExecute("UPDATE bookings SET payment_status = 'refunded', booking_status = 'cancelled', cancelled_at = COALESCE(cancelled_at, NOW()) WHERE id = ?", [$bookingId]);
+            if ($open) uthenga_restore_booking_inventory($booking);
             uthenga_finance_reverse_sale($booking);
+            payout_refund($bookingId, (string) $_SESSION['user_id']);
             dbExecute("UPDATE event_tickets SET status = 'REFUNDED' WHERE booking_id = ?", [$bookingId]);
-            logAction('Refund Authorization', "Refunded " . formatMWK($booking['total_price']) . " for booking $bookingId to {$booking['customer_name']}.");
+            logAction('Money given back', formatMWK((float) $booking['total_price']) . " to {$booking['customer_name']} for booking $bookingId");
             $pdo->commit();
             uthenga_cache_invalidate();
             require_once __DIR__ . '/includes/connect.php';

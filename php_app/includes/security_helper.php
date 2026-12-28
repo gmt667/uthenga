@@ -6,54 +6,18 @@
 
 require_once __DIR__ . '/../db.php';
 
-/**
- * Gets the device OS, Browser, and IP for fingerprinting.
- */
+/** What someone is using, in words. Every browser also claims to be the ones before it, so the order matters. */
+function uthenga_device_name(string $ua): array
+{
+    $first = static function (array $names, string $else) use ($ua): string { foreach ($names as $pattern => $name) if (preg_match($pattern, $ua)) return $name; return $else; };
+    $os = $first(['/iphone|ipod/i' => 'iPhone', '/ipad/i' => 'iPad', '/android/i' => 'Android', '/windows|win32/i' => 'Windows', '/macintosh|mac os x/i' => 'Mac', '/cros/i' => 'Chromebook', '/linux/i' => 'Linux'], 'a device we do not know');
+    $browser = $first(['/opera mini/i' => 'Opera Mini', '/opr\/|opera/i' => 'Opera', '/edg(e|a|ios)?\//i' => 'Edge', '/samsungbrowser/i' => 'Samsung Internet', '/firefox|fxios/i' => 'Firefox', '/chrome|crios/i' => 'Chrome', '/safari/i' => 'Safari', '/msie|trident/i' => 'Internet Explorer'], 'A browser');
+    return ['device_name' => "$browser on $os", 'device_type' => $os === 'iPad' ? 'tablet' : (in_array($os, ['iPhone', 'Android'], true) ? 'mobile' : 'desktop'), 'browser' => $browser, 'os' => $os];
+}
+
 function getDeviceFingerprint(): array {
-    $ua = $_SERVER['HTTP_USER_AGENT'] ?? 'Unknown';
-    $os = 'Unknown OS';
-    $browser = 'Unknown Browser';
-    $deviceType = 'desktop';
-
-    // Basic OS parsing
-    if (preg_match('/windows|win32/i', $ua)) {
-        $os = 'Windows';
-    } elseif (preg_match('/macintosh|mac os x/i', $ua)) {
-        $os = 'macOS';
-    } elseif (preg_match('/android/i', $ua)) {
-        $os = 'Android';
-        $deviceType = 'mobile';
-    } elseif (preg_match('/iphone|ipad|ipod/i', $ua)) {
-        $os = 'iOS';
-        $deviceType = 'mobile';
-        if (preg_match('/ipad/i', $ua)) {
-            $deviceType = 'tablet';
-        }
-    } elseif (preg_match('/linux/i', $ua)) {
-        $os = 'Linux';
-    }
-
-    // Basic Browser parsing
-    if (preg_match('/firefox/i', $ua)) {
-        $browser = 'Firefox';
-    } elseif (preg_match('/chrome|crios/i', $ua)) {
-        $browser = 'Chrome';
-    } elseif (preg_match('/safari/i', $ua) && !preg_match('/chrome/i', $ua)) {
-        $browser = 'Safari';
-    } elseif (preg_match('/msie|trident/i', $ua)) {
-        $browser = 'Internet Explorer';
-    } elseif (preg_match('/edge/i', $ua)) {
-        $browser = 'Edge';
-    }
-
-    return [
-        'device_name' => "$browser on $os",
-        'device_type' => $deviceType,
-        'browser' => $browser,
-        'os' => $os,
-        'ip_address' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
-        'user_agent' => $ua
-    ];
+    $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? 'Unknown');
+    return uthenga_device_name($ua) + ['ip_address' => $_SERVER['REMOTE_ADDR'] ?? 'unknown', 'user_agent' => mb_substr($ua, 0, 500)];
 }
 
 /**
@@ -87,18 +51,10 @@ function registerDeviceSession(string $userId): void {
 
     $_SESSION['device_session_token'] = $sessionToken;
 
-    // Check if this is a new device or location
-    $exists = dbQueryOne("
-        SELECT id FROM device_sessions 
-        WHERE user_id = ? AND browser = ? AND os = ? AND ip_address = ? AND session_token != ?
-        LIMIT 1
-    ", [
-        $userId,
-        $fingerprint['browser'],
-        $fingerprint['os'],
-        $fingerprint['ip_address'],
-        $sessionToken
-    ]);
+    // Phones here change address many times a day, so for most people only the device counts. For staff the network counts too.
+    $ip = (string) $fingerprint['ip_address'];
+    $near = !in_array($_SESSION['user_role'] ?? '', ADMIN_ROLES, true) ? '' : (str_contains($ip, ':') ? implode(':', array_slice(explode(':', $ip), 0, 2)) . ':' : implode('.', array_slice(explode('.', $ip), 0, 2)) . '.');
+    $exists = dbQueryOne('SELECT id FROM device_sessions WHERE user_id = ? AND browser = ? AND os = ? AND ip_address LIKE ? AND session_token <> ? LIMIT 1', [$userId, $fingerprint['browser'], $fingerprint['os'], $near . '%', $sessionToken]);
 
     if (!$exists) {
         if (!uthenga_table_exists('login_alerts')) {
@@ -120,10 +76,10 @@ function registerDeviceSession(string $userId): void {
         try {
             dbExecute("
                 INSERT INTO notifications (user_id, type, title, message, is_read, created_at)
-                VALUES (?, 'security', 'New Device Login Alert', ?, 0, NOW())
+                VALUES (?, 'security', 'Signed in on a new device', ?, 0, NOW())
             ", [
                 $userId,
-                "A new login was detected on device: " . $fingerprint['device_name'] . " from IP: " . $fingerprint['ip_address']
+                "Your account was used on " . $fingerprint['device_name'] . ". If that was not you, change your password now."
             ]);
         } catch (Throwable $e) {
             // Try inserting without type or title in case schema differs, but catch errors to prevent login blocking

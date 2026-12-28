@@ -44,18 +44,6 @@ function requireLogin(array $allowedRoles = []): void {
             [$_SESSION['user_id'], $_SESSION['device_session_token']]
         );
         if (!$validSession) {
-            if (($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN) {
-                try {
-                    require_once __DIR__ . '/security_helper.php';
-                    registerDeviceSession((string) $_SESSION['user_id']);
-                    $validSession = true;
-                } catch (Throwable $e) {
-                    $validSession = false;
-                }
-            }
-        }
-
-        if (!$validSession) {
             unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_role'], $_SESSION['user_email'], $_SESSION['device_session_token']);
             $loginUrl = uthenga_login_url_for_request($allowedRoles);
             redirect($loginUrl . '?session_revoked=1');
@@ -277,6 +265,9 @@ function requireRecentAdminReauthentication(string $category): void {
     if (adminRecentReauthenticationIsValid($category)) return;
     if (isApiRequest()) adminDenyPermission('security.manage');
     $returnTo = uthenga_safe_redirect_url((string) ($_SERVER['HTTP_REFERER'] ?? $_SERVER['REQUEST_URI'] ?? ''), BASE_URL . 'admin/dashboard.php');
+    // What they were doing waits in their session, so nobody has to fill in the form twice.
+    unset($_SESSION['admin_redo']);
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_FILES) $_SESSION['admin_redo'] = ['category' => $category, 'to' => (string) $_SERVER['REQUEST_URI'], 'post' => $_POST, 'at' => time()];
     redirect(BASE_URL . 'admin/reauthenticate.php?category=' . rawurlencode($category) . '&return=' . rawurlencode($returnTo));
 }
 

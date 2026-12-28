@@ -268,7 +268,7 @@ require_once __DIR__ . '/includes/admin_header.php';
 <div class="page-header">
   <div>
     <h1 class="page-title">Bookings Ledger</h1>
-    <p class="text-muted">Every booking customers have made. A refund button shows once a booking is paid.</p>
+    <p class="text-muted">Every booking customers have made. When you have sent someone their money back, write it down on their booking.</p>
   </div>
   <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
   </div>
@@ -371,7 +371,7 @@ require_once __DIR__ . '/includes/admin_header.php';
                 <span class="badge <?= pyStatusBadge($bk['payment_status']) ?>"><?= e(pyStatusLabel((string) $bk['payment_status'])) ?></span>
                 <div style="margin-top:.4rem">
                   <?php if (adminHasPermission('refunds.manage') && strtolower((string) $bk['payment_status']) === 'paid' && (float) $bk['grand_total'] > 0): ?>
-                    <button class="btn btn-sm btn-danger btn-refund" data-booking-id="<?= e($bk['id']) ?>" id="refund-<?= e($bk['id']) ?>">Refund</button>
+                    <button class="btn btn-sm btn-danger btn-refund" data-booking-id="<?= e($bk['id']) ?>" data-says="Have you sent <?= formatMWK((float) $bk['grand_total']) ?> back to <?= e($bk['customer_name']) ?>? This writes it down, cancels the booking and tells them. It does not send the money." id="refund-<?= e($bk['id']) ?>">Money given back</button>
                   <?php endif; ?>
                 </div>
               </td>

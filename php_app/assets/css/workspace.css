@@ -58,11 +58,13 @@ html[data-theme="dark"] .tag-upcoming { background: #0d4a30; color: #c9f3dc; } h
 
 /* Vendor console */
 .vw { display: grid; grid-template-columns: 248px minmax(0, 1fr); min-height: 100vh; padding: 0; background: var(--clr-page-bg); }
-.vw-side { position: sticky; top: 0; align-self: start; height: 100vh; overflow-y: auto; display: flex; flex-direction: column; padding: 1.1rem .8rem; background: var(--ut-ink); color: #cfe3f0; scrollbar-width: thin; scrollbar-color: #2a6080 transparent; }
+.vw-side { position: sticky; top: 0; align-self: start; height: 100vh; height: 100dvh; overflow: hidden; display: flex; flex-direction: column; padding: 1.1rem .8rem; background: var(--ut-ink); color: #cfe3f0; }
+/* Only the links scroll. The name and Sign out stay put, and reaching the end does not move the page behind. */
+.vw-side nav { flex: 1 1 auto; min-height: 0; margin: 0 -.8rem; padding: 0 .8rem .6rem; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: auto; scrollbar-width: thin; scrollbar-color: #2a6080 transparent; } .vw-side > :not(nav) { flex: none; }
 .vw-brand { display: flex; align-items: center; gap: .7rem; padding: .2rem .5rem 1.1rem; color: #fff; font: 650 1.05rem/1.2 var(--font-display); } .vw-brand:hover { color: #fff; } .vw-brand img { border-radius: 8px; background: #fff; }
 .vw-side nav a { display: flex; align-items: center; gap: .7rem; min-height: 42px; padding: .3rem .6rem; border-radius: 7px; color: #dcebf5; font-weight: 550; } .vw-side nav a:hover { background: #0d3a55; color: #fff; } .vw-side nav a[aria-current] { background: #fff; color: var(--ut-ink); } .vw-side nav a[aria-current] .dash-icon { color: var(--ut-red); }
 .vw-side h2, .vw-side summary { margin: 1.1rem 0 .25rem; padding: 0 .6rem; font: 600 .92rem var(--font-main); letter-spacing: 0; color: #8fb3ca; } .vw-side summary { cursor: pointer; }
-.vw-side__end { margin-top: auto; padding: 1.2rem .6rem 0; display: flex; justify-content: space-between; font-size: .95rem; } .vw-side__end a { color: #b7d2e3; } .vw-side__end a:hover { color: #fff; text-decoration: underline; }
+.vw-side__end { padding: .9rem .6rem 0; border-top: 1px solid #1d4b67; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem .9rem; font-size: .95rem; } .vw-side__end a { white-space: nowrap; color: #b7d2e3; } .vw-side__end a:hover { color: #fff; text-decoration: underline; }
 .vw-side :focus-visible { outline-color: var(--ut-sky); }
 .vw-page { min-width: 0; padding: 0 clamp(1rem, 3vw, 2.75rem) 4rem; } .vw-top { display: flex; align-items: center; gap: .9rem; padding: 1.35rem 0 1.2rem; } .vw-top h1 { margin: 0; font-size: clamp(1.6rem, 3.4vw, 2.3rem); overflow-wrap: anywhere; } .vw-top__end { display: flex; align-items: center; gap: .9rem; margin-left: auto; }
 .vw-theme { border: 0; background: none; color: var(--clr-text-muted); font: inherit; font-size: .95rem; white-space: nowrap; cursor: pointer; } .vw-theme:hover { color: var(--clr-text); } .vw-burger { display: none; border: 0; background: none; color: var(--clr-text); padding: .5rem; margin-left: -.5rem; cursor: pointer; }
@@ -81,7 +83,7 @@ html[data-theme="dark"] .tag-upcoming { background: #0d4a30; color: #c9f3dc; } h
 @media (max-width: 1080px) { .vw-split { grid-template-columns: 1fr; } .vw-tour { grid-template-columns: 110px minmax(0, 1fr); } .vw-tour img { width: 110px; height: 84px; } .vw-tour > :last-child { grid-column: 1 / -1; } }
 @media (max-width: 860px) {
   .vw { display: block; } .vw-burger { display: block; }
-  .vw-side { position: fixed; z-index: 1000; inset: 0 auto 0 0; width: min(290px, 84vw); height: auto; transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s; } .is-side-open .vw-side { transform: none; visibility: visible; box-shadow: 0 0 0 100vmax rgba(6, 40, 61, .55); }
+  .vw-side { position: fixed; z-index: 1000; inset: 0 auto 0 0; width: min(290px, 84vw); transform: translateX(-100%); visibility: hidden; transition: transform .2s, visibility .2s; } .is-side-open .vw-side { transform: none; visibility: visible; box-shadow: 0 0 0 100vmax rgba(6, 40, 61, .55); }
   .vw-figures { grid-template-columns: 1fr 1fr; } .vw-figures > div, .vw-figures > div + div { padding: .9rem .9rem .9rem 0; border-left: 0; } .vw-figures > div:nth-child(even) { padding-left: .9rem; border-left: 1px solid var(--clr-border); } .vw-figures > div:nth-child(n+3) { border-top: 1px solid var(--clr-border); }
   .vw-rating { grid-template-columns: 1fr; }
 }

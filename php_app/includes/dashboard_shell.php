@@ -148,6 +148,7 @@ function renderDashboardChromeStart(array $options = []): void
     </nav>
     <div class="vw-side__end"><a href="<?= BASE_URL ?>dashboard.php">My own tickets</a><a href="<?= BASE_URL ?>index.php">Uthenga website</a><a href="<?= BASE_URL ?>logout.php">Sign out</a></div>
   </aside>
+  <?php require __DIR__ . '/side_keep.php'; ?>
   <div class="vw-page">
     <header class="vw-top">
       <button type="button" class="vw-burger" data-side-toggle aria-controls="vw-side" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>

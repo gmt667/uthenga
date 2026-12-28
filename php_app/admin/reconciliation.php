@@ -1,405 +1,115 @@
 <?php
-/**
- * Uthenga — Payment Engine Reconciliation & Audit Trail
- * Internal reconciliation: do Uthenga's own ledgers agree with each other,
- * and is any payment intent stuck in a state it should have moved out of.
- * (A true 3-way reconciliation against the provider's own records is out of
- * scope until a real settlement-report API is available — see the payment
- * engine's REFUNDED/refund docs for the same "no fabricated provider data"
- * discipline.)
- */
-$pageTitle = 'Payment Reconciliation';
-$activeNav = 'admin-reconciliation';
-
-require_once __DIR__ . '/includes/admin_header.php';
-require_once __DIR__ . '/../includes/payment_engine.php';
+/** Reconciliation: do our own records of online money agree, and has Uthenga's share reached its bank. Records only; nothing here moves money. */
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/financial_controls.php';
+require_once __DIR__ . '/../includes/money.php';
+requireAdminPermission('payments.view');
+$pageTitle = 'Reconciliation';
+$activeNav = 'admin-reconciliation';
+$error = '';
+$me = (string) $_SESSION['user_id'];
 
-// ─── Platform settlement account + settlement records ──────────────────────
-// Uthenga's own bank/mobile-money destination for its commission revenue —
-// distinct from uthenga_vendor_payment_profiles (each vendor's own payout
-// destination). No real payout API exists anywhere in this codebase to
-// automate a transfer, so this is an honest manual-settlement record: an
-// admin transfers the money outside the app, then records that it happened.
-$settleMessage = '';
-$settleErr = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
-    requireAdminPermission('finance.manage');
-    requireRecentAdminReauthentication('finance');
-    if (isset($_POST['save_settlement_account'])) {
-        $accountType = trim((string) ($_POST['account_type'] ?? 'bank'));
-        if (!in_array($accountType, ['bank', 'mobile_money'], true)) {
-            $settleErr = 'Choose a valid account type.';
-        } else {
-            $existing = dbQueryOne('SELECT id FROM uthenga_platform_settlement_accounts ORDER BY id DESC LIMIT 1');
-            $params = [
-                $accountType,
-                $accountType === 'bank' ? trim((string) $_POST['bank_name']) : null,
-                $accountType === 'bank' ? trim((string) $_POST['account_name']) : null,
-                $accountType === 'bank' ? trim((string) $_POST['account_number']) : null,
-                $accountType === 'mobile_money' ? trim((string) $_POST['mobile_money_provider']) : null,
-                $accountType === 'mobile_money' ? trim((string) $_POST['mobile_money_number']) : null,
-                $_SESSION['user_id'] ?? null,
-            ];
-            if ($existing) {
-                dbExecute("UPDATE uthenga_platform_settlement_accounts SET account_type=?, bank_name=?, account_name=?, account_number=?, mobile_money_provider=?, mobile_money_number=?, updated_by=? WHERE id=?", [...$params, $existing['id']]);
-            } else {
-                dbExecute("INSERT INTO uthenga_platform_settlement_accounts (account_type, bank_name, account_name, account_number, mobile_money_provider, mobile_money_number, updated_by) VALUES (?,?,?,?,?,?,?)", $params);
-            }
-            logAction('Updated Platform Settlement Account', 'Admin updated Uthenga\'s own settlement destination.');
-            $settleMessage = 'Settlement account saved.';
-        }
-    } elseif (isset($_POST['record_settlement'])) {
-        $periodStart = trim((string) ($_POST['period_start'] ?? ''));
-        $periodEnd = trim((string) ($_POST['period_end'] ?? ''));
-        $amount = trim((string) ($_POST['amount'] ?? ''));
-        $note = trim((string) ($_POST['reference_note'] ?? ''));
-        $account = dbQueryOne('SELECT * FROM uthenga_platform_settlement_accounts ORDER BY id DESC LIMIT 1');
-
-        if ($periodStart === '' || $periodEnd === '' || strtotime($periodStart) === false || strtotime($periodEnd) === false) {
-            $settleErr = 'Enter a valid settlement period.';
-        } elseif (!$account) {
-            $settleErr = 'Configure a settlement account before recording a settlement.';
-        } else {
-            try {
-                $review = UthengaFinancialReview::submitManualSettlement([
-                    'period_start' => $periodStart, 'period_end' => $periodEnd, 'amount_mwk' => $amount,
-                    'supporting_note' => $note, 'provider_or_channel' => $_POST['provider_or_channel'] ?? '',
-                    'external_reference' => $_POST['external_reference'] ?? '', 'idempotency_key' => $_POST['idempotency_key'] ?? '',
-                    'evidence_reference' => $_POST['evidence_reference'] ?? '',
-                ], (string) ($_SESSION['user_id'] ?? ''));
-                logAction('Submitted Platform Settlement Review', 'Manual settlement submitted for independent approval: ' . $review['id']);
-                $settleMessage = $review['idempotent'] ? 'Existing settlement review returned.' : 'Settlement submitted for independent approval. It has not been executed.';
-            } catch (Throwable $error) {
-                $settleErr = $error instanceof InvalidArgumentException ? $error->getMessage() : 'Settlement review could not be submitted safely.';
-            }
-        }
-    }
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $do = (string) ($_POST['do'] ?? '');
+    requireAdminPermission($do === 'agree' || $do === 'refuse' ? 'settlements.review' : 'finance.manage');
+    try {
+        if (!validateCsrf()) throw new RuntimeException('Your session has expired. Please try again.');
+        requireRecentAdminReauthentication('finance');
+        if ($do === 'account') {
+            $bank = ($_POST['account_type'] ?? '') !== 'mobile_money';
+            $in = static fn(string $k): string => mb_substr(trim((string) ($_POST[$k] ?? '')), 0, 120);
+            if ($bank && ($in('bank_name') === '' || $in('account_name') === '' || $in('account_number') === '')) throw new RuntimeException('Fill in the bank, the account name and the account number.');
+            if (!$bank && (!in_array($_POST['mobile_money_provider'] ?? '', ['airtel', 'tnm'], true) || !preg_match('/^[0-9+ ]{9,16}$/', $in('mobile_money_number')))) throw new RuntimeException('Choose Airtel Money or TNM Mpamba and enter the number.');
+            $row = $bank ? ['bank', $in('bank_name'), $in('account_name'), $in('account_number'), null, null] : ['mobile_money', null, null, null, $_POST['mobile_money_provider'], $in('mobile_money_number')];
+            $old = dbQueryOne('SELECT id FROM uthenga_platform_settlement_accounts ORDER BY id DESC LIMIT 1');
+            if ($old) dbExecute('UPDATE uthenga_platform_settlement_accounts SET account_type = ?, bank_name = ?, account_name = ?, account_number = ?, mobile_money_provider = ?, mobile_money_number = ?, updated_by = ? WHERE id = ?', [...$row, $me, $old['id']]);
+            else dbExecute('INSERT INTO uthenga_platform_settlement_accounts (account_type, bank_name, account_name, account_number, mobile_money_provider, mobile_money_number, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?)', [...$row, $me]);
+            logAction('Uthenga bank account changed', $bank ? $in('bank_name') . ', ending ' . substr($in('account_number'), -3) : 'Mobile money, ending ' . substr($in('mobile_money_number'), -3));
+            $said = 'Saved.';
+        } elseif ($do === 'banked') {
+            $day = static fn(string $k): string => ($d = DateTime::createFromFormat('!Y-m-d', (string) ($_POST[$k] ?? ''))) ? $d->format('Y-m-d') : throw new RuntimeException('Choose both dates.');
+            if (!dbQueryOne('SELECT id FROM uthenga_platform_settlement_accounts LIMIT 1')) throw new RuntimeException('Write down which account it goes into first.');
+            $note = trim((string) ($_POST['note'] ?? ''));
+            UthengaFinancialReview::submitManualSettlement(['period_start' => $day('from'), 'period_end' => $day('to'), 'amount_mwk' => str_replace([',', ' '], '', (string) ($_POST['amount'] ?? '')), 'provider_or_channel' => mb_substr(trim((string) ($_POST['by'] ?? '')), 0, 80),
+                'external_reference' => mb_substr(trim((string) ($_POST['reference'] ?? '')), 0, 160), 'idempotency_key' => (string) ($_POST['once'] ?? ''), 'evidence_reference' => '', 'supporting_note' => $note !== '' ? mb_substr($note, 0, 500) : 'Banked'], $me);
+            logAction('Money banked, to be checked', 'MK ' . trim((string) $_POST['amount']) . ', ' . trim((string) $_POST['reference']));
+            $said = 'Written down. It counts once a second person has checked it.';
+        } elseif ($do === 'agree') {
+            UthengaFinancialReview::approveSettlement((string) ($_POST['id'] ?? ''), $me, 'Checked against the bank');
+            logAction('Banked money checked', (string) $_POST['id']);
+            $said = 'Checked. It now counts as banked.';
+        } elseif ($do === 'refuse') {
+            UthengaFinancialReview::rejectSettlement((string) ($_POST['id'] ?? ''), $me, mb_substr(trim((string) ($_POST['why'] ?? '')), 0, 500));
+            logAction('Banked money refused', trim((string) ($_POST['why'] ?? '')));
+            $said = 'Refused. It does not count as banked.';
+        } else throw new RuntimeException('That did not work. Please try again.');
+        $_SESSION['admin_notice'] = $said;
+        redirect(BASE_URL . 'admin/reconciliation.php');
+    } catch (PDOException $fault) { throw $fault;
+    } catch (RuntimeException | InvalidArgumentException $problem) { $error = $problem->getMessage(); }
 }
-
-$settlementAccount = dbQueryOne('SELECT * FROM uthenga_platform_settlement_accounts ORDER BY id DESC LIMIT 1');
-$settlementHistory = dbQuery('SELECT * FROM uthenga_platform_settlements ORDER BY created_at DESC LIMIT 20');
-$totalNetRevenue = (float) (dbQueryOne('SELECT COALESCE(SUM(net_revenue),0) AS t FROM uthenga_revenue_ledger')['t'] ?? 0);
-$totalSettled = (float) (dbQueryOne('SELECT COALESCE(SUM(amount),0) AS t FROM uthenga_platform_settlements')['t'] ?? 0);
-$totalUnsettled = max(0, $totalNetRevenue - $totalSettled);
-
-// ─── Ledger totals by service category ─────────────────────────────────────
-$revenueByCategory = dbQuery("
-    SELECT service_category,
-           SUM(gross_amount) AS gross,
-           SUM(platform_fee) AS platform_fee,
-           SUM(net_revenue) AS net_revenue,
-           COUNT(*) AS row_count
-    FROM uthenga_revenue_ledger
-    GROUP BY service_category
-");
-
-$payableByCategory = dbQuery("
-    SELECT service_category,
-           SUM(CASE WHEN payout_status = 'PENDING' THEN net_payable ELSE 0 END) AS pending_payable,
-           SUM(CASE WHEN payout_status = 'PROCESSED' THEN net_payable ELSE 0 END) AS processed_payable
-    FROM uthenga_vendor_payable_ledger
-    GROUP BY service_category
-");
-$payableIndex = [];
-foreach ($payableByCategory as $row) { $payableIndex[$row['service_category']] = $row; }
-
-$intentStatusCounts = dbQuery("SELECT status, COUNT(*) AS c FROM uthenga_payment_intents GROUP BY status ORDER BY c DESC");
-
-$totalRefunded = dbQueryOne("SELECT COALESCE(SUM(amount),0) AS total FROM uthenga_refund_ledger");
-$totalCustomerPaid = dbQueryOne("SELECT COALESCE(SUM(amount),0) AS total FROM uthenga_customer_ledger");
-
-// ─── Data-integrity checks ──────────────────────────────────────────────────
-// Every intent that ever reached SETTLED must have posted exactly one
-// positive row into each of the 3 ledgers. A settled intent with zero
-// revenue/vendor rows means postings silently failed somewhere.
-$settledWithoutRevenue = dbQuery("
-    SELECT pi.intent_ref, pi.service_type, pi.gross_amount, pi.updated_at
-    FROM uthenga_payment_intents pi
-    WHERE pi.status IN ('SETTLED', 'PARTIALLY_REFUNDED', 'REFUNDED')
-      AND NOT EXISTS (SELECT 1 FROM uthenga_revenue_ledger rl WHERE rl.intent_ref = pi.intent_ref AND rl.gross_amount > 0)
-    ORDER BY pi.updated_at DESC LIMIT 50
-");
-$settledWithoutPayable = dbQuery("
-    SELECT pi.intent_ref, pi.service_type, pi.gross_amount, pi.updated_at
-    FROM uthenga_payment_intents pi
-    WHERE pi.status IN ('SETTLED', 'PARTIALLY_REFUNDED', 'REFUNDED')
-      AND NOT EXISTS (SELECT 1 FROM uthenga_vendor_payable_ledger vl WHERE vl.intent_ref = pi.intent_ref AND vl.gross_amount > 0)
-    ORDER BY pi.updated_at DESC LIMIT 50
-");
-
-// Intents stuck pre-confirmation past their own expiry — should have been
-// lazily swept on the next check_status/checkout poll, but nobody has polled
-// since (e.g. the customer just closed the browser tab entirely).
-$stuckIntents = dbQuery("
-    SELECT intent_ref, service_type, status, gross_amount, expires_at, created_at
-    FROM uthenga_payment_intents
-    WHERE status IN ('CREATED', 'PAYMENT_PENDING', 'PROCESSING')
-      AND expires_at < NOW()
-    ORDER BY expires_at ASC LIMIT 50
-");
-
-// Refund totals that don't reconcile against their own intent's gross amount
-// (would indicate an over-refund slipped past refundIntent()'s own guard).
-$overRefunded = dbQuery("
-    SELECT pi.intent_ref, pi.gross_amount, SUM(rl.amount) AS total_refunded
-    FROM uthenga_payment_intents pi
-    INNER JOIN uthenga_refund_ledger rl ON rl.intent_ref = pi.intent_ref
-    GROUP BY pi.intent_ref, pi.gross_amount
-    HAVING total_refunded > pi.gross_amount + 0.01
-");
-
-// ─── Audit trail search ─────────────────────────────────────────────────────
-$searchRef = trim($_GET['intent_ref'] ?? '');
-$auditRows = [];
-if ($searchRef !== '') {
-    $auditRows = dbQuery("SELECT * FROM uthenga_payment_audit_log WHERE intent_ref = ? ORDER BY created_at ASC, id ASC", [$searchRef]);
-}
-$recentAudit = dbQuery("SELECT * FROM uthenga_payment_audit_log ORDER BY created_at DESC, id DESC LIMIT 60");
-
-function reconMoney($v): string { return 'MK ' . number_format((float) $v, 2); }
-function reconBadge(string $status): string {
-    $ok = in_array($status, ['SETTLED', 'CONFIRMED'], true);
-    $bad = in_array($status, ['FAILED', 'EXPIRED', 'CANCELLED'], true);
-    $refund = in_array($status, ['REFUNDED', 'PARTIALLY_REFUNDED'], true);
-    $cls = $ok ? 'badge-approved' : ($bad ? 'badge-rejected' : ($refund ? 'badge-pending' : 'badge-pending'));
-    return '<span class="badge ' . $cls . '">' . e($status) . '</span>';
-}
+$notice = $_SESSION['admin_notice'] ?? ''; unset($_SESSION['admin_notice']);
+$mk = static fn(mixed $v): string => 'MK ' . number_format((float) $v);
+$sum = static fn(string $sql): float => (float) (dbQueryOne($sql)['v'] ?? 0);
+$account = dbQueryOne('SELECT * FROM uthenga_platform_settlement_accounts ORDER BY id DESC LIMIT 1');
+$toCheck = dbQuery("SELECT r.*, u.name FROM uthenga_financial_review_requests r LEFT JOIN users u ON u.id = r.maker_id WHERE r.domain = 'platform_settlement' AND r.status = 'SUBMITTED' ORDER BY r.created_at");
+$refused = dbQuery("SELECT r.*, u.name FROM uthenga_financial_review_requests r LEFT JOIN users u ON u.id = r.maker_id WHERE r.domain = 'platform_settlement' AND r.status = 'REJECTED' AND r.updated_at > DATE_SUB(NOW(), INTERVAL 30 DAY) ORDER BY r.updated_at DESC LIMIT 5");
+$banked = dbQuery('SELECT s.*, u.name FROM uthenga_platform_settlements s LEFT JOIN users u ON u.id = s.actor_id ORDER BY s.created_at DESC LIMIT 20');
+$earned = $sum('SELECT COALESCE(SUM(net_revenue), 0) AS v FROM uthenga_revenue_ledger');
+$inBank = $sum('SELECT COALESCE(SUM(amount), 0) AS v FROM uthenga_platform_settlements');
+$left = max(0, UthengaFinancialReview::toBankMinor() / 100);
+$kind = static fn(string $s): string => ['event' => 'Event tickets', 'tour' => 'Tours', 'stay' => 'Accommodation', 'accommodation' => 'Accommodation', 'bus' => 'Bus seats', 'transport' => 'Transport', 'taxi' => 'Taxis', 'shop' => 'Drinks shop', 'request' => 'Scan to pay', 'boost' => 'Poster boosts', 'poster_boost' => 'Poster boosts'][$s] ?? ucfirst(str_replace('_', ' ', $s));
+$stage = static fn(?string $s): string => ['CREATED' => 'Started', 'PAYMENT_PENDING' => 'Waiting for the customer', 'PENDING' => 'Waiting for the customer', 'PROCESSING' => 'Being checked', 'CONFIRMED' => 'Paid', 'SETTLED' => 'Paid and written down', 'FAILED' => 'Failed', 'EXPIRED' => 'Ran out of time', 'CANCELLED' => 'Cancelled', 'REFUNDED' => 'Given back', 'PARTIALLY_REFUNDED' => 'Partly given back', '' => ''][(string) $s] ?? ucfirst(strtolower(str_replace('_', ' ', (string) $s)));
+$byKind = dbQuery("SELECT r.service_category, SUM(r.gross_amount) AS gross, SUM(r.net_revenue) AS kept, COUNT(*) AS n, (SELECT COALESCE(SUM(p.net_payable), 0) FROM uthenga_vendor_payable_ledger p WHERE p.service_category = r.service_category AND p.payout_status = 'PENDING') AS owed, (SELECT COALESCE(SUM(p.net_payable), 0) FROM uthenga_vendor_payable_ledger p WHERE p.service_category = r.service_category AND p.payout_status = 'PROCESSED') AS sent FROM uthenga_revenue_ledger r GROUP BY r.service_category ORDER BY gross DESC");
+$stages = dbQuery('SELECT status, COUNT(*) AS c FROM uthenga_payment_intents GROUP BY status ORDER BY c DESC');
+// Every payment that went through must be in both books, and nobody can be given back more than they paid.
+$paid = "i.status IN ('SETTLED', 'PARTIALLY_REFUNDED', 'REFUNDED')";
+$wrong = [
+    ['Paid, but Uthenga’s share is missing', dbQuery("SELECT i.intent_ref, i.service_type, i.gross_amount, i.updated_at AS at FROM uthenga_payment_intents i WHERE $paid AND NOT EXISTS (SELECT 1 FROM uthenga_revenue_ledger r WHERE r.intent_ref = i.intent_ref AND r.gross_amount > 0) ORDER BY i.updated_at DESC LIMIT 50")],
+    ['Paid, but the business is not owed for it', dbQuery("SELECT i.intent_ref, i.service_type, i.gross_amount, i.updated_at AS at FROM uthenga_payment_intents i WHERE $paid AND NOT EXISTS (SELECT 1 FROM uthenga_vendor_payable_ledger v WHERE v.intent_ref = i.intent_ref AND v.gross_amount > 0) ORDER BY i.updated_at DESC LIMIT 50")],
+    ['Given back more than was paid', dbQuery('SELECT i.intent_ref, i.service_type, i.gross_amount, MAX(r.created_at) AS at FROM uthenga_payment_intents i INNER JOIN uthenga_refund_ledger r ON r.intent_ref = i.intent_ref GROUP BY i.intent_ref, i.service_type, i.gross_amount HAVING SUM(r.amount) > i.gross_amount + 0.01')],
+];
+$wrongs = array_sum(array_map(static fn(array $w): int => count($w[1]), $wrong));
+$never = dbCount("SELECT COUNT(*) FROM uthenga_payment_intents WHERE status IN ('CREATED', 'PAYMENT_PENDING', 'PROCESSING') AND expires_at < NOW()");
+$ref = mb_substr(trim((string) ($_GET['payment'] ?? $_GET['intent_ref'] ?? '')), 0, 40);
+$steps = $ref !== '' ? dbQuery('SELECT a.*, u.name FROM uthenga_payment_audit_log a LEFT JOIN users u ON u.id = a.actor_id WHERE a.intent_ref = ? ORDER BY a.id', [$ref]) : dbQuery('SELECT a.*, u.name FROM uthenga_payment_audit_log a LEFT JOIN users u ON u.id = a.actor_id ORDER BY a.id DESC LIMIT 25');
+$first = dbQueryOne('SELECT MIN(created_at) AS a FROM uthenga_revenue_ledger')['a'] ?? null;
+$last = dbQueryOne("SELECT MAX(period_end) AS a FROM uthenga_financial_review_requests WHERE domain = 'platform_settlement' AND status IN ('SUBMITTED', 'APPROVED', 'EXECUTED')")['a'] ?? null;
+$from = $last ? date('Y-m-d', strtotime($last . ' +1 day')) : ($first ? substr((string) $first, 0, 10) : date('Y-m-d'));
+$v = static fn(string $k, string $else = ''): string => e((string) ($error !== '' && isset($_POST[$k]) ? $_POST[$k] : $else));
+$may = adminHasPermission('finance.manage'); $check = adminHasPermission('settlements.review');
+$csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
+$mobile = ($error !== '' && isset($_POST['account_type']) ? $_POST['account_type'] : ($account['account_type'] ?? 'bank')) === 'mobile_money';
+$dates = static fn(array $r): string => date('j M Y', strtotime((string) $r['period_start'])) . ' to ' . date('j M Y', strtotime((string) $r['period_end']));
+require_once __DIR__ . '/includes/admin_header.php';
 ?>
-
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Payment Reconciliation</h1>
-    <p class="text-muted">Checks that online payments, fees and what businesses are owed all agree. Anything that does not add up is listed below.</p>
-  </div>
-</div>
-
-<?php if ($settleMessage): ?><div class="alert alert-success" style="margin-bottom:1rem;"><?= e($settleMessage) ?></div><?php endif; ?>
-<?php if ($settleErr): ?><div class="alert alert-error" style="margin-bottom:1rem;"><?= e($settleErr) ?></div><?php endif; ?>
-
-<!-- Platform Settlement -->
-<div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Banking Uthenga's own money</h3>
-  <p class="text-muted text-sm">The account Uthenga's own fees go into. Moving the money is done at the bank; write it down here afterwards.</p>
-
-  <div style="display:flex;gap:1.5rem;margin-bottom:1.25rem;flex-wrap:wrap;">
-    <div><span class="text-muted text-xs">Uthenga has earned</span><br><strong>MK <?= number_format($totalNetRevenue, 2) ?></strong></div>
-    <div><span class="text-muted text-xs">Already banked</span><br><strong style="color:#10b981;">MK <?= number_format($totalSettled, 2) ?></strong></div>
-    <div><span class="text-muted text-xs">Still to bank</span><br><strong style="color:#f59e0b;">MK <?= number_format($totalUnsettled, 2) ?></strong></div>
-  </div>
-
-  <?php if (adminHasPermission('finance.manage')): ?>
-  <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
-    <div>
-      <h4 style="font-size:0.9rem;margin-bottom:0.75rem;">Where it is banked</h4>
-      <form method="POST">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-        <input type="hidden" name="save_settlement_account" value="1">
-        <div class="form-group">
-          <label class="form-label">Account Type</label>
-          <select name="account_type" class="form-control" id="settlement-account-type" onchange="uthengaToggleSettlementAccount(this.value)">
-            <option value="bank" <?= ($settlementAccount['account_type'] ?? 'bank') === 'bank' ? 'selected' : '' ?>>Bank Account</option>
-            <option value="mobile_money" <?= ($settlementAccount['account_type'] ?? '') === 'mobile_money' ? 'selected' : '' ?>>Mobile Money</option>
-          </select>
-        </div>
-        <div id="settlement-bank-fields">
-          <div class="form-group"><label class="form-label">Bank Name</label><input type="text" name="bank_name" class="form-control" value="<?= e($settlementAccount['bank_name'] ?? '') ?>"></div>
-          <div class="form-group"><label class="form-label">Account Name</label><input type="text" name="account_name" class="form-control" value="<?= e($settlementAccount['account_name'] ?? '') ?>"></div>
-          <div class="form-group"><label class="form-label">Account Number</label><input type="text" name="account_number" class="form-control" value="<?= e($settlementAccount['account_number'] ?? '') ?>"></div>
-        </div>
-        <div id="settlement-mobile-fields" style="display:none;">
-          <div class="form-group"><label class="form-label">Provider</label><select name="mobile_money_provider" class="form-control"><option value="airtel" <?= ($settlementAccount['mobile_money_provider'] ?? '') === 'airtel' ? 'selected' : '' ?>>Airtel Money</option><option value="mpamba" <?= ($settlementAccount['mobile_money_provider'] ?? '') === 'mpamba' ? 'selected' : '' ?>>TNM Mpamba</option></select></div>
-          <div class="form-group"><label class="form-label">Mobile Number</label><input type="text" name="mobile_money_number" class="form-control" value="<?= e($settlementAccount['mobile_money_number'] ?? '') ?>"></div>
-        </div>
-        <button type="submit" class="btn btn-secondary">Save account</button>
-      </form>
-    </div>
-    <div>
-      <h4 style="font-size:0.9rem;margin-bottom:0.75rem;">Record money you have banked</h4>
-      <form method="POST">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-        <input type="hidden" name="record_settlement" value="1">
-        <div class="form-group"><label class="form-label">Period Start</label><input type="date" name="period_start" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Period End</label><input type="date" name="period_end" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Amount (MWK)</label><input type="text" inputmode="decimal" name="amount" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Bank or mobile money used</label><input type="text" name="provider_or_channel" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Bank reference number</label><input type="text" name="external_reference" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Receipt or slip number</label><input type="text" name="evidence_reference" class="form-control"></div>
-        <div class="form-group"><label class="form-label">Note</label><input type="text" name="reference_note" class="form-control" required></div>
-        <input type="hidden" name="idempotency_key" value="settle-<?= bin2hex(random_bytes(12)) ?>">
-        <p class="text-muted text-sm">This only writes down money you have already moved. It does not move any, and a second person approves it.</p>
-        <button type="submit" class="btn btn-primary">Submit for approval</button>
-      </form>
-    </div>
-  </div>
-
-  <?php endif; ?>
-  <h4 style="font-size:0.9rem;margin:1.5rem 0 0.75rem;">Money banked before</h4>
-  <?php if (empty($settlementHistory)): ?>
-    <p class="text-muted text-sm">Nothing recorded yet.</p>
-  <?php else: ?>
-  <div class="table-responsive">
-    <table class="admin-table">
-      <thead><tr><th>Period</th><th>Amount</th><th>Note</th><th>Recorded By</th><th>Date</th></tr></thead>
-      <tbody>
-        <?php foreach ($settlementHistory as $s): ?>
-          <tr>
-            <td><?= e($s['period_start']) ?> – <?= e($s['period_end']) ?></td>
-            <td>MK <?= number_format((float) $s['amount'], 2) ?></td>
-            <td class="text-sm"><?= e($s['reference_note'] ?? '') ?></td>
-            <td class="text-xs"><?= e($s['actor_id']) ?></td>
-            <td class="text-xs text-muted"><?= e(office_when($s['created_at'] ?? null)) ?></td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-  <?php endif; ?>
-</div>
-
-<script>
-function uthengaToggleSettlementAccount(type) {
-  document.getElementById('settlement-bank-fields').style.display = type === 'bank' ? 'block' : 'none';
-  document.getElementById('settlement-mobile-fields').style.display = type === 'mobile_money' ? 'block' : 'none';
-}
-if (document.getElementById('settlement-account-type')) uthengaToggleSettlementAccount(document.getElementById('settlement-account-type').value);
-</script>
-
-<!-- Revenue by category -->
-<div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Fees by kind of sale</h3>
-  <div class="table-responsive">
-    <table class="admin-table">
-      <thead>
-        <tr><th>Category</th><th>Sold for</th><th>Uthenga fee</th><th>Uthenga keeps</th><th>Owed to businesses</th><th>Sent to businesses</th><th>Entries</th></tr>
-      </thead>
-      <tbody>
-        <?php if (empty($revenueByCategory)): ?>
-          <tr><td colspan="7" class="text-muted" style="text-align:center;">No online payments yet.</td></tr>
-        <?php endif; ?>
-        <?php foreach ($revenueByCategory as $row): $pay = $payableIndex[$row['service_category']] ?? ['pending_payable' => 0, 'processed_payable' => 0]; ?>
-          <tr>
-            <td><strong><?= e(ucfirst($row['service_category'])) ?></strong></td>
-            <td><?= reconMoney($row['gross']) ?></td>
-            <td><?= reconMoney($row['platform_fee']) ?></td>
-            <td><?= reconMoney($row['net_revenue']) ?></td>
-            <td><?= reconMoney($pay['pending_payable']) ?></td>
-            <td><?= reconMoney($pay['processed_payable']) ?></td>
-            <td class="text-muted"><?= (int) $row['row_count'] ?></td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-  <div style="display:flex;gap:2rem;margin-top:1rem;flex-wrap:wrap;">
-    <div><span class="text-muted text-xs">Paid by customers, less refunds</span><br><strong><?= reconMoney($totalCustomerPaid['total']) ?></strong></div>
-    <div><span class="text-muted text-xs">Given back to customers</span><br><strong><?= reconMoney($totalRefunded['total']) ?></strong></div>
-  </div>
-</div>
-
-<!-- Intent status breakdown -->
-<div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Online payments by stage</h3>
-  <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
-    <?php foreach ($intentStatusCounts as $row): ?>
-      <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:0.6rem 1rem;">
-        <?= reconBadge($row['status']) ?>
-        <div style="font-size:1.25rem;font-weight:800;margin-top:0.25rem;"><?= (int) $row['c'] ?></div>
-      </div>
-    <?php endforeach; ?>
-    <?php if (empty($intentStatusCounts)): ?><div class="text-muted">No online payments yet.</div><?php endif; ?>
-  </div>
-</div>
-
-<!-- Integrity exceptions -->
-<div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Things that do not add up</h3>
-
-  <h4 style="font-size:0.85rem;margin-bottom:0.5rem;">Paid, but no fee written down (<?= count($settledWithoutRevenue) ?>)</h4>
-  <?php if (empty($settledWithoutRevenue)): ?>
-    <p class="text-muted text-sm">None.</p>
-  <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Service</th><th>Amount</th><th>Updated</th></tr></thead><tbody>
-      <?php foreach ($settledWithoutRevenue as $row): ?>
-        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e(office_when($row['updated_at'] ?? null)) ?></td></tr>
-      <?php endforeach; ?>
-    </tbody></table></div>
-  <?php endif; ?>
-
-  <h4 style="font-size:0.85rem;margin:1.25rem 0 0.5rem;">Paid, but nothing owed to the business (<?= count($settledWithoutPayable) ?>)</h4>
-  <?php if (empty($settledWithoutPayable)): ?>
-    <p class="text-muted text-sm">None.</p>
-  <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Service</th><th>Amount</th><th>Updated</th></tr></thead><tbody>
-      <?php foreach ($settledWithoutPayable as $row): ?>
-        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e(office_when($row['updated_at'] ?? null)) ?></td></tr>
-      <?php endforeach; ?>
-    </tbody></table></div>
-  <?php endif; ?>
-
-  <h4 style="font-size:0.85rem;margin:1.25rem 0 0.5rem;">Started, never finished, and past their time (<?= count($stuckIntents) ?>)</h4>
-  <?php if (empty($stuckIntents)): ?>
-    <p class="text-muted text-sm">None.</p>
-  <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Service</th><th>Status</th><th>Amount</th><th>Ran out</th></tr></thead><tbody>
-      <?php foreach ($stuckIntents as $row): ?>
-        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconBadge($row['status']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e(office_when($row['expires_at'] ?? null)) ?></td></tr>
-      <?php endforeach; ?>
-    </tbody></table></div>
-  <?php endif; ?>
-
-  <h4 style="font-size:0.85rem;margin:1.25rem 0 0.5rem;">Refunded more than was paid (<?= count($overRefunded) ?>)</h4>
-  <?php if (empty($overRefunded)): ?>
-    <p class="text-muted text-sm">None.</p>
-  <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Paid</th><th>Refunded</th></tr></thead><tbody>
-      <?php foreach ($overRefunded as $row): ?>
-        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= reconMoney($row['gross_amount']) ?></td><td style="color:var(--clr-danger, #e63946);"><?= reconMoney($row['total_refunded']) ?></td></tr>
-      <?php endforeach; ?>
-    </tbody></table></div>
-  <?php endif; ?>
-</div>
-
-<!-- Audit trail -->
-<div class="glass-panel" style="padding:1.5rem;">
-  <h3 style="margin-top:0;">What happened to each payment</h3>
-  <form method="GET" style="display:flex;gap:0.5rem;margin-bottom:1rem;">
-    <input type="text" name="intent_ref" class="form-control" placeholder="Search by intent reference (e.g. UTH-XXXXXXXX)" value="<?= e($searchRef) ?>" style="max-width:340px;">
-    <button type="submit" class="btn btn-primary">Search</button>
-    <?php if ($searchRef !== ''): ?><a href="reconciliation.php" class="btn btn-secondary">Clear</a><?php endif; ?>
-  </form>
-
-  <?php $rowsToShow = $searchRef !== '' ? $auditRows : $recentAudit; ?>
-  <?php if ($searchRef !== ''): ?>
-    <p class="text-muted text-sm">Showing <?= count($auditRows) ?> event(s) for <strong><?= e($searchRef) ?></strong>, oldest first.</p>
-  <?php else: ?>
-    <p class="text-muted text-sm">The last 60 steps, all payments.</p>
-  <?php endif; ?>
-
-  <div class="table-responsive">
-    <table class="admin-table">
-      <thead><tr><th style="width:150px;">When</th><th>Payment</th><th>Action</th><th>Source</th><th>Who</th><th>From → To</th><th>Note</th></tr></thead>
-      <tbody>
-        <?php if (empty($rowsToShow)): ?>
-          <tr><td colspan="7" class="text-muted" style="text-align:center;">Nothing yet.</td></tr>
-        <?php endif; ?>
-        <?php foreach ($rowsToShow as $row): ?>
-          <tr>
-            <td class="text-xs text-muted"><?= e(office_when($row['created_at'] ?? null)) ?></td>
-            <td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td>
-            <td><span class="badge badge-pending"><?= e($row['action']) ?></span></td>
-            <td class="text-xs"><?= e($row['source']) ?></td>
-            <td class="text-xs"><?= e($row['actor_id']) ?></td>
-            <td class="text-xs"><?= e($row['from_status'] ?? '—') ?> → <?= e($row['to_status'] ?? '—') ?></td>
-            <td class="text-xs text-muted"><?= e($row['note'] ?? '') ?></td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<?php
-require_once __DIR__ . '/includes/admin_footer.php';
-?>
+<div class="page-header"><div><h1 class="page-title">Reconciliation</h1><p class="text-muted">Whether our records of online money agree, and whether Uthenga’s share has been banked. Nothing on this page moves money.</p></div></div>
+<?php if ($notice !== ''): ?><div class="alert alert-success" role="status"><?= e($notice) ?></div><?php endif; if ($error !== ''): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+<section><h2><?= $wrongs ? ($wrongs === 1 ? 'One payment does not add up' : $wrongs . ' payments do not add up') : 'Everything adds up' ?></h2>
+<?php foreach ($wrong as [$what, $rows]): if (!$rows) continue; ?><h3><?= $what ?></h3><table class="ws-table"><thead><tr><th>Payment</th><th>For</th><th class="num">Amount</th><th>When</th></tr></thead><tbody><?php foreach ($rows as $r): ?><tr><td><a href="?payment=<?= rawurlencode((string) $r['intent_ref']) ?>#steps"><?= e($r['intent_ref']) ?></a></td><td><?= e($kind((string) $r['service_type'])) ?></td><td class="num"><?= $mk($r['gross_amount']) ?></td><td><?= e(office_when($r['at'])) ?></td></tr><?php endforeach; ?></tbody></table><?php endforeach; ?>
+<?php if (!$wrongs): ?><p>Every online payment that went through is in Uthenga’s records and in the business’s.</p><?php endif; ?>
+<?php if ($stages): ?><p class="text-muted">Online payments so far: <?= e(implode(', ', array_map(static fn(array $s): string => number_format((int) $s['c']) . ' ' . lcfirst($stage($s['status'])), $stages))) ?>.<?= $never ? ' ' . ($never === 1 ? 'One was' : number_format($never) . ' were') . ' started and left unfinished, which is ordinary. No money was taken.' : '' ?></p><?php endif; ?></section>
+<section><h2>Uthenga’s share</h2><dl class="vw-figures"><div><dt>Earned online</dt><dd><?= $mk($earned) ?></dd></div><div><dt>In the bank</dt><dd><?= $mk($inBank) ?></dd></div><div><dt>Still to bank</dt><dd><?= $mk($left) ?></dd></div></dl>
+<?php foreach ($toCheck as $w): $mine = $w['maker_id'] === $me; ?><article class="payee"><div><h3><?= $mk($w['amount_minor'] / 100) ?></h3><p><?= e($dates($w)) ?></p></div><div><p><?= e($w['provider_or_channel']) ?>, <?= e($w['external_reference']) ?><br><?= $mine ? 'You wrote this down' : 'Written down by ' . e($w['name'] ?? 'someone who has left') ?> on <?= e(office_when($w['created_at'])) ?></p></div><div><?php if ($mine || !$check): ?><p class="text-muted"><?= $mine ? 'Someone else who can pay businesses has to check this.' : 'Waiting to be checked.' ?></p><?php else: ?><form method="post"><?= $csrf ?><input type="hidden" name="id" value="<?= e($w['id']) ?>"><p>Find it on the bank statement first.</p><button class="btn btn-primary" name="do" value="agree">It is in the bank</button></form><details><summary>It is not right</summary><form method="post"><?= $csrf ?><input type="hidden" name="id" value="<?= e($w['id']) ?>"><label class="form-label" for="w-<?= e($w['id']) ?>">What is wrong</label><input class="form-control" id="w-<?= e($w['id']) ?>" name="why" maxlength="200" required><button class="btn btn-secondary" name="do" value="refuse">Refuse it</button></form></details><?php endif; ?></div></article><?php endforeach; ?>
+<?php foreach ($refused as $r): ?><p class="text-muted"><?= $mk($r['amount_minor'] / 100) ?> with number <?= e($r['external_reference']) ?> was refused: <?= e($r['decision_reason']) ?></p><?php endforeach; ?>
+<?php if ($may): ?><div class="vw-split vw-split--even"><div><section><h3 id="banked">Write down money you have banked</h3>
+<?php if ($left <= 0): ?><p class="cx-none">There is nothing to bank yet. Uthenga’s share shows here once people pay online.</p><?php elseif (!$account): ?><p class="cx-none">Write down which account it goes into first.</p><?php else: ?><form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="do" value="banked"><input type="hidden" name="once" value="banked-<?= bin2hex(random_bytes(12)) ?>">
+  <label class="form-label" for="ba">How much, in kwacha</label><input class="form-control" id="ba" name="amount" inputmode="decimal" required value="<?= $v('amount') ?>">
+  <label class="form-label" for="bf">For sales from</label><input class="form-control" id="bf" type="date" name="from" required value="<?= $v('from', $from) ?>">
+  <label class="form-label" for="bt">To</label><input class="form-control" id="bt" type="date" name="to" required value="<?= $v('to', max($from, date('Y-m-d'))) ?>">
+  <label class="form-label" for="bb">Bank or mobile money used</label><input class="form-control" id="bb" name="by" maxlength="80" required value="<?= $v('by', (string) ($account['bank_name'] ?? '')) ?>">
+  <label class="form-label" for="br">Payment number</label><input class="form-control" id="br" name="reference" maxlength="160" required value="<?= $v('reference') ?>">
+  <label class="form-label" for="bn">Note, if you want one</label><input class="form-control" id="bn" name="note" maxlength="300" value="<?= $v('note') ?>">
+  <p><button class="btn btn-primary">Write it down</button></p></form><?php endif; ?></section></div>
+<div><section><h3>The account it goes into</h3><form method="post" class="ws-form" data-account><?= $csrf ?><input type="hidden" name="do" value="account">
+  <label class="form-label" for="at">Kind</label><select class="form-control" id="at" name="account_type"><option value="bank">Bank account</option><option value="mobile_money" <?= $mobile ? 'selected' : '' ?>>Mobile money</option></select>
+  <div data-for="bank"><label class="form-label" for="an">Bank</label><input class="form-control" id="an" name="bank_name" maxlength="120" value="<?= $v('bank_name', (string) ($account['bank_name'] ?? '')) ?>"><label class="form-label" for="ac">Account name</label><input class="form-control" id="ac" name="account_name" maxlength="120" value="<?= $v('account_name', (string) ($account['account_name'] ?? '')) ?>"><label class="form-label" for="au">Account number</label><input class="form-control" id="au" name="account_number" inputmode="numeric" maxlength="40" value="<?= $v('account_number', (string) ($account['account_number'] ?? '')) ?>"></div>
+  <div data-for="mobile_money"><label class="form-label" for="ap">Service</label><select class="form-control" id="ap" name="mobile_money_provider"><option value="airtel">Airtel Money</option><option value="tnm" <?= ($account['mobile_money_provider'] ?? '') === 'tnm' ? 'selected' : '' ?>>TNM Mpamba</option></select><label class="form-label" for="am">Number</label><input class="form-control" id="am" name="mobile_money_number" inputmode="tel" maxlength="16" value="<?= $v('mobile_money_number', (string) ($account['mobile_money_number'] ?? '')) ?>"></div>
+  <p><button class="btn btn-secondary">Save account</button></p></form></section></div></div>
+<script>(() => { const f = document.querySelector('[data-account]'); const show = () => f.querySelectorAll('[data-for]').forEach((d) => { d.hidden = d.dataset.for !== f.account_type.value; d.querySelectorAll('input').forEach((i) => { i.required = !d.hidden; }); }); f.account_type.addEventListener('change', show); show(); })();</script><?php endif; ?>
+<?php if ($banked): ?><h3>Banked before</h3><table class="ws-table"><thead><tr><th>For sales</th><th class="num">Amount</th><th>Payment</th><th>Written down by</th><th>When</th></tr></thead><tbody><?php foreach ($banked as $b): ?><tr><td><?= e($dates($b)) ?></td><td class="num"><?= $mk($b['amount']) ?></td><td><?= e($b['reference_note']) ?></td><td><?= e($b['name'] ?? 'Someone who has left') ?></td><td><?= e(office_when($b['created_at'])) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></section>
+<?php if ($byKind): ?><section><h2>By kind of sale</h2><table class="ws-table"><thead><tr><th>Kind</th><th class="num">Payments</th><th class="num">Paid</th><th class="num">Uthenga’s share</th><th class="num">Owed to businesses</th><th class="num">Sent to businesses</th></tr></thead><tbody><?php foreach ($byKind as $k): ?><tr><td><?= e($kind((string) $k['service_category'])) ?></td><td class="num"><?= number_format((int) $k['n']) ?></td><td class="num"><?= $mk($k['gross']) ?></td><td class="num"><?= $mk($k['kept']) ?></td><td class="num"><?= $mk($k['owed']) ?></td><td class="num"><?= $mk($k['sent']) ?></td></tr><?php endforeach; ?></tbody></table></section><?php endif; ?>
+<section><h2 id="steps">What happened to a payment</h2><form class="ws-filter" method="get" action="#steps"><input class="form-control" type="search" name="payment" aria-label="Payment number" placeholder="Payment number, like UTH-1A2B3C" value="<?= e($ref) ?>"><button class="btn btn-secondary">Find</button><?php if ($ref !== ''): ?> <a class="btn btn-secondary" href="reconciliation.php#steps">Show the latest</a><?php endif; ?></form>
+<?php if (!$steps): ?><p class="cx-none"><?= $ref !== '' ? 'We have no payment with that number.' : 'Nobody has paid online yet.' ?></p><?php else: ?><table class="ws-table"><thead><tr><th>When</th><th>Payment</th><th>What</th><th>Who</th><th>Note</th></tr></thead><tbody><?php foreach ($steps as $s): $note = (string) $s['note']; if (preg_match('/^([a-z_]+):[A-Za-z0-9_-]+$/', $note, $m)) $note = $kind($m[1]); ?><tr><td><?= e(office_when($s['created_at'])) ?></td><td><a href="?payment=<?= rawurlencode((string) $s['intent_ref']) ?>#steps"><?= e($s['intent_ref']) ?></a></td><td><?= e($s['to_status'] ? $stage($s['to_status']) : ucfirst(str_replace('_', ' ', (string) $s['action']))) ?></td><td><?= e($s['name'] ?? ($s['source'] === 'customer' ? 'A customer' : 'Uthenga')) ?></td><td><?= e($note) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></section>
+<?php require_once __DIR__ . '/includes/admin_footer.php';

@@ -102,3 +102,14 @@ html[data-theme="dark"] .office :is(.badge-approved, .badge-active, .badge-confi
   .office .shop-drinks.is-cards .adm-do .btn { display: inline-flex; width: auto; } .office .shop-drinks.is-cards td:nth-child(2) { display: flex !important; } .office .shop-pic { text-align: left; }
 }
 .office .pagination { display: flex; flex-wrap: wrap; justify-content: center; gap: .4rem; } .office .pagination .page-btn { width: auto !important; min-width: 2.6rem; }
+/* Paying businesses */
+.office .payee { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) 17rem; gap: 1rem 2rem; padding: 1.4rem 0; border-top: 1px solid var(--clr-border2); } .office .payee h3, .office .payee p { margin: 0 0 .3rem; } .office .payee h3 { font-size: 1.15rem; } .office .payee__sum { font: 700 1.7rem/1.2 var(--font-display); letter-spacing: -.02em; } .office .payee form { display: grid; gap: .5rem; } .office .payee .form-label { margin: 0; } .office .payee__undo summary { cursor: pointer; font-weight: 600; } .office .payee__undo form { display: grid; gap: .4rem; margin-top: .5rem; min-width: 14rem; }
+@media (max-width: 900px) { .office .payee { grid-template-columns: 1fr; } }
+/* Staff */
+.office .staff { display: grid; grid-template-columns: 13rem 17rem minmax(0, 1fr); gap: .75rem 2rem; padding: 1.4rem 0; border-top: 1px solid var(--clr-border2); } .office .staff h2 { margin: 0 0 .3rem; font-size: 1.15rem; } .office .staff p { margin: 0 0 .5rem; overflow-wrap: anywhere; } .office .staff__do, .office .staff__do form { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0; }
+.office .staff-form { max-width: 760px; } .office .staff-form fieldset[hidden] { display: none; } .office .staff-work :is(th, td):not(:first-child) { width: 5.5rem; text-align: center; } .office .staff-work td { padding-block: .55rem; vertical-align: middle; } .office .staff-work input { width: 1.2rem; height: 1.2rem; }
+.office .staff-pass { padding: 1.3rem 1.5rem; margin-bottom: 1.5rem; border-radius: 10px; background: var(--ut-sky); color: var(--ut-ink); } .office .staff-pass :is(h2, dt, code) { color: inherit !important; } .office .staff-pass h2 { margin-top: 0; } .office .staff-pass code { font-size: 1.25rem; letter-spacing: .04em; user-select: all; }
+@media (max-width: 1000px) { .office .staff { grid-template-columns: 1fr; } }
+.office .ws-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; } .office .ws-head form { margin: 0; }
+.office .ws-form > div > .form-control { width: 100%; margin-bottom: .6rem; } .office .ws-table + section, .office section + .vw-split, .office .vw-figures + .vw-split { margin-top: 2.75rem; }
+@media (min-width: 900px) { .office .logs td:nth-child(-n+2) { white-space: nowrap; } .office .logs td:nth-child(3) { min-width: 11rem; } }

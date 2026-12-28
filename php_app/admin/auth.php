@@ -38,17 +38,17 @@ function authenticateAdmin(string $email, string $password): array {
         // For predefined staff only the password in .env counts, never one stored earlier.
         $hash = (string) ($user['password_hash'] ?? '');
         if (($predefined && !hash_equals(UthengaPredefinedStaff::all()[$email]['password'], $password)) || !password_verify($password, $hash) || UthengaPredefinedStaff::isStarterHash($hash)) {
-            logAdminAuthAttempt($user, 'Failed Admin Login', 'reason=invalid_credentials');
+            logAdminAuthAttempt($user, 'Failed Admin Login', 'reason=invalid_credentials ip=' . adminAuthClientIp());
             return ['success' => false, 'error' => ADMIN_LOGIN_FAILURE_MESSAGE];
         }
 
         if (!in_array((string) ($user['role'] ?? ''), ADMIN_ROLES, true)) {
-            logAdminAuthAttempt($user, 'Admin Access Denied', 'reason=non_admin_role');
+            logAdminAuthAttempt($user, 'Admin Access Denied', 'reason=non_admin_role ip=' . adminAuthClientIp());
             return ['success' => false, 'error' => ADMIN_LOGIN_FAILURE_MESSAGE];
         }
 
         if (empty($user['is_approved'])) {
-            logAdminAuthAttempt($user, 'Admin Login Denied', 'reason=account_disabled');
+            logAdminAuthAttempt($user, 'Admin Login Denied', 'reason=account_disabled ip=' . adminAuthClientIp());
             return ['success' => false, 'error' => ADMIN_LOGIN_FAILURE_MESSAGE];
         }
 

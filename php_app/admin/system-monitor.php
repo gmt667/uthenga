@@ -1,162 +1,38 @@
 <?php
-/**
- * Uthenga - Admin System Monitor
- */
-$pageTitle = 'System Monitor';
+/** Health: is everything the website needs working, in words the owner can act on. */
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/mailer.php';
+requireAdminPermission('platform_health.view');
+$pageTitle = 'Health';
 $activeNav = 'admin-system-monitor';
+$size = static fn(float $bytes): string => $bytes >= 1073741824 ? number_format($bytes / 1073741824, 1) . ' GB' : ($bytes >= 1048576 ? number_format($bytes / 1048576, 1) . ' MB' : number_format(max(1, $bytes / 1024)) . ' KB');
+$started = microtime(true);
+$db = dbQueryOne('SELECT COALESCE(SUM(data_length + index_length), 0) AS size FROM information_schema.tables WHERE table_schema = DATABASE()');
+$took = (microtime(true) - $started) * 1000;
+$checks = []; // good or not, name, what we found, what to do
+$checks[] = [$took < 2000, 'Database', 'Answering. It holds ' . $size((float) $db['size']) . '.', 'It is slow just now. If this lasts, ask the hosting company.'];
 
+$mailSet = uthenga_env('UTHENGA_SMTP_HOST', '') !== '';
+$checks[] = [$mailSet, 'Email', 'Sent through ' . (str_contains((string) uthenga_env('UTHENGA_SMTP_HOST', ''), 'brevo') ? 'Brevo' : 'your email service') . '.', 'No email service is set, so sign-up codes may not arrive. Run scripts/set_mail.php in the cPanel Terminal.'];
+$codes = uthenga_table_exists('account_verification_codes') ? dbQueryOne('SELECT COUNT(DISTINCT c.user_id) AS sent, COUNT(DISTINCT CASE WHEN u.email_verified_at IS NOT NULL OR u.phone_verified_at IS NOT NULL THEN c.user_id END) AS done FROM account_verification_codes c INNER JOIN users u ON u.id = c.user_id WHERE c.created_at > DATE_SUB(NOW(), INTERVAL 7 DAY)') : ['sent' => 0, 'done' => 0];
+$checks[] = [(int) $codes['sent'] < 4 || (int) $codes['done'] * 2 >= (int) $codes['sent'], 'Sign-up codes', (int) $codes['sent'] === 0 ? 'Nobody has signed up in the last 7 days.' : number_format((int) $codes['done']) . ' of ' . number_format((int) $codes['sent']) . ' people who were sent a code this week finished signing up.', 'Only ' . (int) $codes['done'] . ' of ' . (int) $codes['sent'] . ' people who were sent a code this week finished. See Waiting for a code.'];
+
+$uploads = [];
+foreach (['uploads', 'cache'] as $folder) if (is_dir(dirname(__DIR__) . '/' . $folder) && !is_writable(dirname(__DIR__) . '/' . $folder)) $uploads[] = $folder;
+$checks[] = [!$uploads, 'Photos and files', 'New photos can be saved. The largest file is ' . ini_get('upload_max_filesize') . '.', 'New photos cannot be saved. In cPanel File Manager, set the folder “' . implode('” and “', $uploads) . '” to 755.'];
+$free = @disk_free_space(__DIR__); $total = @disk_total_space(__DIR__);
+if ($free !== false && $total) $checks[] = [$free > 5368709120, 'Room on the server', $size((float) $free) . ' free of ' . $size((float) $total) . '. The server is shared with other websites.', 'Only ' . $size((float) $free) . ' is left on the server, which is shared with other websites. Tell the hosting company.'];
+$secure = str_starts_with((string) PUBLIC_BASE_URL, 'https://');
+$checks[] = [$secure || APP_ENV === 'development', 'Safe address', 'People reach the site through https.', 'The site address is not https. Turn on AutoSSL in cPanel.'];
+require_once __DIR__ . '/../includes/financial_controls.php';
+$checks[] = [uthenga_financial_callback_commit_allowed(), 'Online payment', 'On.', 'Switched off until PayChangu has been tested. Shop orders are paid in cash on delivery.'];
+$checks[] = [version_compare(PHP_VERSION, '8.1', '>='), 'Software', 'PHP ' . PHP_VERSION . '.', 'PHP ' . PHP_VERSION . ' is too old. Choose 8.3 in cPanel under Select PHP Version.'];
+$wrong = array_values(array_filter($checks, static fn(array $c): bool => !$c[0]));
+$on = static fn(string $since): int => uthenga_table_exists('device_sessions') ? dbCount("SELECT COUNT(DISTINCT user_id) FROM device_sessions WHERE last_active_at > DATE_SUB(NOW(), INTERVAL $since)") : 0;
 require_once __DIR__ . '/includes/admin_header.php';
-
-if (!function_exists('systemMonitorStatusLabel')) {
-    function systemMonitorStatusLabel(bool $enabled): string {
-        return $enabled ? 'Enabled' : 'Disabled';
-    }
-}
-
-if (!function_exists('systemMonitorStatusHint')) {
-    function systemMonitorStatusHint(bool $enabled): string {
-        return $enabled ? 'The platform feature is active.' : 'The platform feature is not active.';
-    }
-}
-
-// 1. Get Database size
-$dbName = defined('DB_NAME') ? DB_NAME : (getenv('DB_NAME') ?: 'uthenga_db');
-$dbStats = dbQueryOne("
-    SELECT 
-        SUM(data_length + index_length) / 1024 / 1024 AS size_mb,
-        COUNT(table_name) AS tables_count
-    FROM information_schema.tables 
-    WHERE table_schema = ?
-", [$dbName]) ?: ['size_mb' => 0, 'tables_count' => 0];
-
-// 2. Fetch Cache status
-$cacheDir = __DIR__ . '/../cache';
-$cacheFilesCount = 0;
-$cacheSize = 0;
-if (is_dir($cacheDir)) {
-    $files = scandir($cacheDir);
-    foreach ($files as $file) {
-        if ($file !== '.' && $file !== '..') {
-            $filePath = $cacheDir . '/' . $file;
-            if (is_file($filePath)) {
-                $cacheFilesCount++;
-                $cacheSize += filesize($filePath);
-            }
-        }
-    }
-}
-
-// 3. System Load / PHP Details
-$phpVersion = PHP_VERSION;
-$serverSoftware = $_SERVER['SERVER_SOFTWARE'] ?? 'Unknown';
-$memoryLimit = ini_get('memory_limit');
-$postMaxSize = ini_get('post_max_size');
-$uploadMaxFilesize = ini_get('upload_max_filesize');
-
-// 4. Session Health
-$sessionsCount = uthenga_table_exists('user_sessions') ? dbCount('SELECT COUNT(*) FROM user_sessions') : 0;
-$deviceSessionsCount = uthenga_table_exists('device_sessions') ? dbCount('SELECT COUNT(*) FROM device_sessions') : 0;
-
-// 5. Query counts per table to show density
-$tables = dbQuery("
-    SELECT table_name, table_rows, data_length, index_length 
-    FROM information_schema.tables 
-    WHERE table_schema = ? 
-    ORDER BY (data_length + index_length) DESC LIMIT 15
-", [$dbName]);
-
 ?>
-<div class="page-header">
-  <div>
-    <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('monitor') ?><span>System Monitor</span></h1>
-    <p class="text-muted">Monitor database usage, cache size, PHP metrics, and database table statistics.</p>
-  </div>
-</div>
-
-<div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-blue"><?= admin_icon_svg('database') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format((float)$dbStats['size_mb'], 2) ?> MB</div>
-      <div class="stat-label">Database Size (<?= number_format($dbStats['tables_count']) ?> tables)</div>
-    </div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-yellow"><?= admin_icon_svg('activity') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format($cacheFilesCount) ?> files</div>
-      <div class="stat-label">Cached Files (<?= number_format($cacheSize / 1024, 2) ?> KB)</div>
-    </div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-purple"><?= admin_icon_svg('users') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format($sessionsCount) ?> sessions</div>
-      <div class="stat-label">Total Web Sessions</div>
-    </div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-green"><?= admin_icon_svg('shield') ?></div>
-    <div>
-      <div class="stat-value"><?= number_format($deviceSessionsCount) ?> devices</div>
-      <div class="stat-label">Registered Devices</div>
-    </div>
-  </div>
-</div>
-
-<div class="grid grid-cols-2 gap-3">
-  <!-- PHP Configuration -->
-  <section class="glass-panel">
-    <div class="section-head">
-      <div>
-        <h3 style="display:flex;align-items:center;gap:0.45rem;"><?= admin_icon_svg('database') ?><span>Server &amp; PHP Metrics</span></h3>
-        <p class="text-xs text-muted">Core server metrics and environment config.</p>
-      </div>
-    </div>
-    <div class="snapshot-list">
-      <div><span>PHP Version</span><strong><?= e($phpVersion) ?></strong></div>
-      <div><span>Web Server</span><strong><?= e($serverSoftware) ?></strong></div>
-      <div><span>Memory Limit</span><strong><?= e($memoryLimit) ?></strong></div>
-      <div><span>Post Max Size</span><strong><?= e($postMaxSize) ?></strong></div>
-      <div><span>Upload Max File Size</span><strong><?= e($uploadMaxFilesize) ?></strong></div>
-      <?php $opcacheEnabled = function_exists('opcache_get_status') && opcache_get_status(); ?>
-      <div>
-        <span>OPcache Status</span>
-        <strong><?= e(systemMonitorStatusLabel($opcacheEnabled)) ?></strong>
-        <div class="text-xs text-muted" style="margin-top:.25rem;line-height:1.35;"><?= e(systemMonitorStatusHint($opcacheEnabled)) ?></div>
-      </div>
-    </div>
-  </section>
-
-  <!-- Top Tables by Data Size -->
-  <section class="glass-panel">
-    <div class="section-head">
-      <div>
-        <h3 style="display:flex;align-items:center;gap:0.45rem;"><?= admin_icon_svg('report') ?><span>Database Table Usage</span></h3>
-        <p class="text-xs text-muted">Top tables ranked by storage usage.</p>
-      </div>
-    </div>
-    <div class="table-responsive">
-      <table class="admin-table">
-        <thead>
-          <tr>
-            <th>Table Name</th>
-            <th>Rows</th>
-            <th>Data Size</th>
-          </tr>
-        </thead>
-        <tbody>
-          <?php foreach ($tables as $t): ?>
-            <tr>
-              <td><strong><?= e($t['table_name']) ?></strong></td>
-              <td><?= number_format($t['table_rows']) ?></td>
-              <td><?= number_format(($t['data_length'] + $t['index_length']) / 1024, 2) ?> KB</td>
-            </tr>
-          <?php endforeach; ?>
-        </tbody>
-      </table>
-    </div>
-  </section>
-</div>
-
-<?php require_once __DIR__ . '/includes/admin_footer.php'; ?>
+<div class="page-header"><div><h1 class="page-title">Health</h1><p class="text-muted"><?= !$wrong ? 'Everything the website needs is working.' : (count($wrong) === 1 ? 'One thing needs you. The rest is working.' : count($wrong) . ' things need you. The rest is working.') ?></p></div></div>
+<table class="ws-table health"><thead><tr><th>What</th><th>Now</th><th>State</th></tr></thead><tbody><?php foreach ([...$wrong, ...array_filter($checks, static fn(array $c): bool => $c[0])] as [$good, $name, $fine, $fix]): ?><tr><td><strong><?= e($name) ?></strong></td><td><?= e($good ? $fine : $fix) ?></td><td><span class="badge <?= $good ? 'badge-approved' : 'badge-pending' ?>"><?= $good ? 'Working' : 'Needs you' ?></span></td></tr><?php endforeach; ?></tbody></table>
+<section><h2>People using the site</h2><dl class="vw-figures"><div><dt>Signed in today</dt><dd><?= number_format($on('1 DAY')) ?></dd></div><div><dt>In the last 7 days</dt><dd><?= number_format($on('7 DAY')) ?></dd></div><div><dt>In the last 30 days</dt><dd><?= number_format($on('30 DAY')) ?></dd></div></dl></section>
+<?php require_once __DIR__ . '/includes/admin_footer.php';

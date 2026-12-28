@@ -21,6 +21,7 @@ function office_queue(): array
     $add('rides', 'transport.view', 'airport_transfers', "SELECT COUNT(*) FROM bookings b WHERE b.id IN (SELECT booking_id FROM airport_transfers UNION SELECT booking_id FROM car_rental_bookings) AND LOWER(b.booking_status) = 'pending' AND LOWER(b.payment_status) <> 'paid' AND b.created_at >= NOW() - INTERVAL 60 DAY", 'One driver or car request to confirm', '# driver and car requests to confirm', 'Confirm', 'admin/rides.php');
     $add('posters', 'marketing.view', 'uthenga_poster_boosts', "SELECT COUNT(*) FROM uthenga_poster_boosts WHERE status = 'pending'", 'One poster to check for the home page', '# posters to check for the home page', 'Look at it', 'admin/money-terms.php');
     $add('payouts', 'vendors.review', 'uthenga_vendor_payment_profiles', "SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE verification_status = 'PENDING'", 'One business gave new payout details', '# businesses gave new payout details', 'Check them', 'admin/vendors.php#payouts');
+    $add('owed', 'settlements.review', 'tie_event_withdrawals', "SELECT COUNT(DISTINCT vendor_id) FROM tie_event_withdrawals WHERE status IN ('REQUESTED', 'PROCESSING')", 'One business asked for its money', '# businesses asked for their money', 'Pay them', 'admin/finance/settlements.php');
     $add('stock', 'shop.view', 'shop_products', "SELECT COUNT(*) FROM shop_products WHERE deleted_at IS NULL AND status IN ('active','out_of_stock') AND stock_quantity <= low_stock_threshold", 'One drink is running out', '# drinks are running out', 'Update stock', 'admin/shop-prices.php');
     if (uthenga_column_exists('shop_products', 'price_checked')) $add('prices', 'shop.view', 'shop_products', "SELECT COUNT(*) FROM shop_products WHERE deleted_at IS NULL AND status = 'active' AND price_checked = 0", 'One drink price has not been confirmed', '# drink prices have not been confirmed', 'Confirm them', 'admin/shop-prices.php');
     return $queue;
@@ -39,7 +40,7 @@ function office_setup(): array
 }
 
 /** Menu entry => the queue items it answers. */
-const OFFICE_MENU_COUNTS = ['admin-vendors' => ['vendors', 'payouts'], 'admin-support' => ['support'], 'admin-signups' => ['signups'], 'admin-shop' => ['shop'], 'admin-rides' => ['rides'], 'admin-terms' => ['posters']];
+const OFFICE_MENU_COUNTS = ['admin-vendors' => ['vendors', 'payouts'], 'admin-support' => ['support'], 'admin-signups' => ['signups'], 'admin-shop' => ['shop'], 'admin-rides' => ['rides'], 'admin-settlements' => ['owed'], 'admin-terms' => ['posters']];
 
 /** One name per page, so the menu, the heading and the tab agree. Pages about one record keep their own heading. */
 const OFFICE_TITLES = [
@@ -77,8 +78,27 @@ function office_money(): array
 /** Log details in words instead of codes. */
 function office_detail(string $detail): string
 {
-    $words = ['result=success' => 'Signed in', 'reason=account_not_found' => 'No such account', 'reason=invalid_credentials' => 'Wrong password', 'reason=non_admin_role' => 'Not a staff account', 'permission=' => 'Not allowed: ', 'reason=account_disabled' => 'Account is suspended', 'reason=authentication_service_error' => 'Sign-in was not working'];
-    return trim(preg_replace('/\s*\bip[=:] ?([0-9a-f.:]+)/i', ', from $1', strtr($detail, $words)), ' ,');
+    $words = ['result=success' => 'Signed in', 'reason=account_not_found' => 'No such account', 'reason=invalid_credentials' => 'Wrong password', 'reason=non_admin_role' => 'Not a staff account', 'reason=account_disabled' => 'Account is paused', 'reason=authentication_service_error' => 'Sign-in was not working',
+        'permission=reauthentication_failed' => 'Typed a wrong password when asked again', 'Successful login for ' => 'Signed in as ', 'Successful two-factor authentication.' => 'Typed the code from their phone', 'New vendor application submitted for ' => 'Wants to join: ', 'result=challenge_issued' => 'Password was right, waiting for the code'];
+    $detail = strtr($detail, $words);
+    $detail = preg_replace_callback('/permission=([a-z_.]+)/', static fn(array $m): string => 'Tried something they may not do: ' . lcfirst(adminPermissionRegistry()[$m[1]]['label'] ?? str_replace(['.', '_'], ' ', $m[1])), $detail);
+    $detail = preg_replace('/^category=\w+$/', 'Typed their password again', $detail);
+    // Older entries carry account numbers. The person who did it is already named beside them.
+    $detail = ucfirst(preg_replace(['/^Admin(istrator)? \([^)]*\) /', '/ for vendor: [A-Za-z0-9_-]+\.?/', '/ (and verified )?vendor: ([A-Za-z0-9_-]+)/', '/settlement destination/'], ['', ' of a business.', '$1 a business.', 'payout details'], $detail));
+    return trim(preg_replace('/\s*\bip[=:] ?([0-9a-f.:]+)/i', ', from $1', $detail), ' ,');
+}
+
+/** What was done, in the words the office uses now. Older entries keep their meaning. */
+function office_action(string $action): string
+{
+    return ['Admin Login' => 'Signed in', 'User Login' => 'Signed in', 'Failed Admin Login' => 'Wrong password', 'Admin Login Failed' => 'Could not sign in', 'Admin Login Denied' => 'Could not sign in', 'Admin Access Denied' => 'Not allowed', 'Admin Reauthenticated' => 'Password typed again', 'Admin 2FA Challenge' => 'Asked for the code', 'Vendor Payment Profile Verified' => 'Payout details agreed', 'Vendor Payment Profile Rejected' => 'Payout details refused', '2FA Authenticated' => 'Code accepted', '2FA Backup Code Used' => 'Spare code used',
+        '2FA Enabled' => 'Turned on sign-in codes', '2FA Disabled' => 'Turned off sign-in codes', 'Vendor Registration' => 'Business signed up', 'Customer Registration' => 'Customer signed up', 'Vendor Rejected' => 'Business refused', 'Vendor Approved' => 'Business approved', 'Admin Booking Update' => 'Booking changed', 'Cancelled Booking' => 'Booking cancelled',
+        'Created Support Ticket' => 'Asked for help', 'Resolved Support Ticket' => 'Question closed'][$action] ?? ucfirst(strtolower(str_replace('_', ' ', $action)));
+}
+
+function office_role(string $role): string
+{
+    return [ROLE_SUPER_ADMIN => 'Super admin', ROLE_ADMIN => 'Admin', 'Guest' => 'Not signed in', 'System' => 'The website', 'Hotel/Lodge Manager' => 'Lodge', 'Transport Provider' => 'Transport business', 'Event Organizer' => 'Event organiser', 'Tour Operator' => 'Tour operator', 'Vendor' => 'Business'][$role] ?? $role;
 }
 
 /** A stored time as Malawi clock time. */

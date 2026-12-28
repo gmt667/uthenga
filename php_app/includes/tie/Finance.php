@@ -189,14 +189,14 @@ final class UthengaTieEventFinance
             if ($r['status'] === 'PAID') $paidNet += $net;
         }
 
-        $withdrawnStmt = $this->db->prepare('SELECT COALESCE(SUM(amount),0) FROM tie_event_withdrawals WHERE vendor_id=? AND status IN (?,?)');
-        $withdrawnStmt->execute([$vendorId, 'PROCESSING', 'PAID']);
-        $withdrawn = $this->money($withdrawnStmt->fetchColumn());
+        // The same two figures the office and the money page use, so nobody is shown money that is not there.
+        require_once dirname(__DIR__) . '/payouts.php';
+        $withdrawn = payout_sent($vendorId);
 
         $pending = $this->pendingSettlement($vendorId);
 
         return [
-            'available_balance' => max(0.0, round($eligibleNet - $withdrawn, 2)),
+            'available_balance' => payout_owed($vendorId),
             'pending_net' => $pending['net'],
             'pending_count' => $pending['count'],
             'paid_out_total' => $paidNet,
@@ -494,7 +494,8 @@ final class UthengaTieEventFinance
         $amount = round((float) ($input['amount'] ?? 0), 2);
         $snapshot = $this->settlementSnapshot($vendorId, 0, 0, 0);
         $available = $snapshot['available_balance'];
-        if ($amount <= 0 || $amount > $available) throw UthengaTieErrors::validation(['amount' => 'Enter a valid amount within your available balance.']);
+        if ($amount <= 0 || $amount > $available) throw UthengaTieErrors::validation(['amount' => $available > 0 ? 'You can ask for up to ' . formatMWK($available) . '.' : 'We do not owe you anything at the moment.']);
+        if (payout_asked($vendorId)) throw UthengaTieErrors::validation(['amount' => 'You have already asked. We will tell you when the money is sent.']);
         $account = null;
         if (!empty($input['account_id'])) {
             $stmt = $this->db->prepare('SELECT id, method, label, account_number FROM tie_payment_accounts WHERE id=? AND vendor_id=? LIMIT 1');

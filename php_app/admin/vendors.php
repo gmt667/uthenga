@@ -14,6 +14,12 @@ $err = '';
 
 // Vendor verification schema is provisioned by database migrations, never by page requests.
 
+/** What was on the screen, so nobody agrees to an account they have not seen. */
+function vendor_payout_mark(array $p): string
+{
+    return hash('sha256', json_encode(array_map(static fn(string $k): string => (string) ($p[$k] ?? ''), ['settlement_method', 'bank_name', 'bank_account_name', 'bank_account_number', 'mobile_money_provider', 'mobile_money_number'])));
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
     $action   = (string)($_POST['action'] ?? '');
     requireAdminPermission(in_array($action, ['approve', 'reject', 'verify_payment_profile', 'reject_payment_profile'], true) ? 'vendors.review' : 'vendors.manage');
@@ -22,35 +28,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
 
     if ($vendorId !== '') {
         $adminId = $_SESSION['user_id'] ?? 'admin';
+        $who = uthenga_vendor_business_name($vendorId);
         if ($action === 'approve' && dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND id_number_enc IS NOT NULL', [$vendorId]) === 0) {
             $err = 'This business has not given its ID details yet, so it cannot be approved. Ask the owner to sign in and add them.';
         } elseif ($action === 'approve') {
             dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW(), approved_by=? WHERE vendor_id=?", [$adminId, $vendorId]);
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
-            logAction('Vendor Approved', "Admin ($adminId) approved and verified vendor: $vendorId");
+            logAction('Vendor Approved', $who);
             $message = "Approved. They have been told and can start selling.";
         } elseif ($action === 'reject') {
             dbExecute("UPDATE vendor_profiles SET approval_status='rejected', rejection_reason=? WHERE vendor_id=?", [$reason ?: 'Application credentials incomplete', $vendorId]);
             dbExecute("UPDATE users SET is_approved=0, account_status='rejected' WHERE id=?", [$vendorId]);
-            logAction('Vendor Rejected', "Admin ($adminId) rejected vendor: $vendorId. Reason: $reason");
+            logAction('Vendor Rejected', "$who. Reason: $reason");
             $message = "Turned down. They have been told why.";
         } elseif ($action === 'suspend') {
             dbExecute("UPDATE vendor_profiles SET approval_status='suspended', rejection_reason=? WHERE vendor_id=?", [$reason ?: 'Suspended by system administrator', $vendorId]);
             dbExecute("UPDATE users SET is_approved=0, account_status='suspended' WHERE id=?", [$vendorId]);
-            logAction('Vendor Suspended', "Admin ($adminId) suspended vendor: $vendorId. Reason: $reason");
+            logAction('Vendor Suspended', "$who. Reason: $reason");
             $message = "Paused. They have been told.";
         } elseif ($action === 'reactivate') {
             dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW() WHERE vendor_id=?", [$vendorId]);
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
-            logAction('Vendor Reactivated', "Admin ($adminId) reactivated vendor: $vendorId");
+            logAction('Vendor Reactivated', $who);
             $message = "Open again. They have been told.";
+        } elseif ($action === 'verify_payment_profile' && !hash_equals(vendor_payout_mark(dbQueryOne('SELECT * FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) ?: []), (string) ($_POST['seen'] ?? ''))) {
+            $err = 'They changed their payout details while this page was open. Check the new ones below.';
         } elseif ($action === 'verify_payment_profile') {
             dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='VERIFIED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
-            logAction('Vendor Payment Profile Verified', "Admin ($adminId) verified the settlement destination for vendor: $vendorId");
+            logAction('Vendor Payment Profile Verified', $who);
             $message = "Payout details confirmed. They have been told.";
         } elseif ($action === 'reject_payment_profile') {
             dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='REJECTED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
-            logAction('Vendor Payment Profile Rejected', "Admin ($adminId) rejected the settlement destination for vendor: $vendorId. Reason: $reason");
+            logAction('Vendor Payment Profile Rejected', "$who. Reason: $reason");
             $message = "Payout details turned down. They have been told.";
         }
         if ($message !== '') uthenga_tell_vendor($vendorId, $action, $reason);
@@ -139,29 +148,29 @@ function vendorStatusLabel(string $status): string {
 
 <div class="page-header">
   <div>
-    <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('store') ?><span>Vendor Verification & Validation</span></h1>
+    <h1 class="page-title">Businesses</h1>
     <p class="text-muted">Check who a business is before it can sell.</p>
   </div>
   <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
   </div>
 </div>
 
-<?php if ($message): ?><div class="alert alert-success">✓ <?= e($message) ?></div><?php endif; ?>
-<?php if ($err): ?><div class="alert alert-error">✕ <?= e($err) ?></div><?php endif; ?>
+<?php if ($message): ?><div class="alert alert-success"><?= e($message) ?></div><?php endif; ?>
+<?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
 
 <!-- Vendor Payment Settlement Profiles Awaiting Verification -->
 <?php if (!empty($pendingPaymentProfiles)): ?>
-<div class="glass-panel" style="padding:1.25rem;margin-bottom:1.25rem;">
-  <h3 style="margin-top:0;">Payment Settlement Profiles Awaiting Verification (<?= count($pendingPaymentProfiles) ?>)</h3>
-  <p class="text-muted text-sm">Confirm each vendor's payout destination looks legitimate before their next settlement is released against it. This never involves any payment provider credentials — those are centrally managed.</p>
+<div class="glass-panel" id="payout-details" style="padding:1.25rem;margin-bottom:1.25rem;">
+  <h2 style="margin-top:0;">Payout details to check</h2>
+  <p class="text-muted text-sm">This is where each business wants its money. Ring them on the number you already have and read it back to them before you agree. We never pay an account nobody has checked.</p>
   <div class="table-responsive">
     <table class="admin-table">
-      <thead><tr><th>Vendor</th><th>Method</th><th>Destination</th><th>Updated</th><th>Action</th></tr></thead>
+      <thead><tr><th>Business</th><th>Kind</th><th>Send it to</th><th>Given on</th><th>Decide</th></tr></thead>
       <tbody>
         <?php foreach ($pendingPaymentProfiles as $pp): ?>
           <tr>
             <td><strong><?= e($pp['vendor_name']) ?></strong><div class="text-xs text-muted"><?= e($pp['vendor_email']) ?></div></td>
-            <td><?= e($pp['settlement_method'] === 'bank' ? 'Bank Account' : 'Mobile Money') ?></td>
+            <td><?= e($pp['settlement_method'] === 'bank' ? 'Bank account' : 'Mobile money') ?></td>
             <td class="text-sm">
               <?php if ($pp['settlement_method'] === 'bank'): ?>
                 <?= e($pp['bank_name']) ?> — <?= e($pp['bank_account_name']) ?> (<?= e($pp['bank_account_number']) ?>)
@@ -171,7 +180,7 @@ function vendorStatusLabel(string $status): string {
             </td>
             <td class="text-xs text-muted"><?= e(office_when($pp['updated_at'] ?? null)) ?></td>
             <td style="white-space:nowrap;">
-              <form method="POST" style="display:inline;"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="action" value="verify_payment_profile"><input type="hidden" name="vendor_id" value="<?= e($pp['vendor_id']) ?>"><button type="submit" class="btn btn-sm btn-primary">Verify</button></form>
+              <form method="POST" style="display:inline;"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="action" value="verify_payment_profile"><input type="hidden" name="seen" value="<?= e(vendor_payout_mark($pp)) ?>"><input type="hidden" name="vendor_id" value="<?= e($pp['vendor_id']) ?>"><button type="submit" class="btn btn-sm btn-primary">Verify</button></form>
               <form method="POST" style="display:inline;"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="action" value="reject_payment_profile"><input type="hidden" name="vendor_id" value="<?= e($pp['vendor_id']) ?>"><button type="submit" class="btn btn-sm btn-secondary">Reject</button></form>
             </td>
           </tr>

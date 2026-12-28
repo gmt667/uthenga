@@ -40,10 +40,10 @@ final class UthengaTieBusFinanceService
         $commission = round($gross * $rate / 100, 2);
         $net = round($gross - $commission, 2);
 
-        $withdrawnStmt = $db->prepare("SELECT COALESCE(SUM(amount),0) FROM tie_event_withdrawals WHERE vendor_id=? AND status IN ('PROCESSING','PAID')");
-        $withdrawnStmt->execute([$vendorId]);
-        $withdrawn = round((float) $withdrawnStmt->fetchColumn(), 2);
-        $available = max(0.0, round($net - $withdrawn, 2));
+        // The same two figures the office and the money page use, so nobody is shown money that is not there.
+        require_once dirname(__DIR__) . '/payouts.php';
+        $withdrawn = payout_sent($vendorId);
+        $available = payout_owed($vendorId);
 
         $countsStmt = $db->prepare("SELECT payment_status, COUNT(*) c FROM bookings WHERE listing_id IN (SELECT id FROM listings WHERE vendor_id=? AND listing_type='transport') GROUP BY payment_status");
         $countsStmt->execute([$vendorId]);
@@ -178,7 +178,8 @@ final class UthengaTieBusFinanceService
     {
         $amount = round((float) ($input['amount'] ?? 0), 2);
         $available = $this->overview($vendorId)['available_balance'];
-        if ($amount <= 0 || $amount > $available) throw UthengaTieErrors::validation(['amount' => 'Enter a valid amount within your available balance.']);
+        if ($amount <= 0 || $amount > $available) throw UthengaTieErrors::validation(['amount' => $available > 0 ? 'You can ask for up to ' . formatMWK($available) . '.' : 'We do not owe you anything at the moment.']);
+        if (payout_asked($vendorId)) throw UthengaTieErrors::validation(['amount' => 'You have already asked. We will tell you when the money is sent.']);
         $account = null;
         if (!empty($input['account_id'])) {
             $stmt = $this->db()->prepare('SELECT id, method, label, account_number FROM tie_payment_accounts WHERE id=? AND vendor_id=? LIMIT 1');

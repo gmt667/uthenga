@@ -1,776 +1,169 @@
 <?php
-/**
- * Uthenga - Admin Management
- */
-$pageTitle = 'Admin Management';
-$activeNav = 'admin-users';
-
-require_once __DIR__ . '/includes/admin_header.php';
-
-if (!function_exists('adminManagementRoleLabel')) {
-    function adminManagementRoleLabel(string $role): string {
-        return match ($role) {
-            ROLE_SUPER_ADMIN => 'Super Administrator',
-            ROLE_ADMIN => 'Administrator',
-            default => ucwords(str_replace(['_', '-'], ' ', strtolower(trim($role)))),
-        };
-    }
-}
-
-if (!function_exists('adminManagementStatusLabel')) {
-    function adminManagementStatusLabel(bool $approved): string {
-        return $approved ? 'Active' : 'Inactive';
-    }
-}
-
-if (!function_exists('adminManagementEnsureSchema')) {
-    function adminManagementEnsureSchema(): array {
-        return [uthenga_column_exists('users', 'phone'), uthenga_table_exists('admin_permissions')];
-    }
-}
-
-if (!function_exists('adminManagementPermissionSet')) {
-    function adminManagementPermissionSet(): array {
-        $labels = [];
-        foreach (adminPermissionRegistry() as $key => $definition) $labels[$key] = $definition['label'];
-        return $labels;
-    }
-}
-
-if (!function_exists('adminManagementLoadPermissions')) {
-    function adminManagementLoadPermissions(string $userId): array {
-        try {
-            $row = dbQueryOne('SELECT permissions FROM admin_permissions WHERE user_id = ?', [$userId]);
-            if (!$row || empty($row['permissions'])) {
-                return [];
-            }
-            $decoded = json_decode((string)$row['permissions'], true);
-            return is_array($decoded) ? adminNormalizePermissionList($decoded) : [];
-        } catch (Throwable $e) {
-            return [];
-        }
-    }
-}
-
-if (!function_exists('adminManagementSavePermissions')) {
-    function adminManagementSavePermissions(string $userId, array $permissions): void {
-        $clean = array_values(array_intersect(array_keys(adminPermissionRegistry()), $permissions));
-        dbExecute(
-            'INSERT INTO admin_permissions (user_id, permissions) VALUES (?, ?) ON DUPLICATE KEY UPDATE permissions = VALUES(permissions), updated_at = CURRENT_TIMESTAMP',
-            [$userId, json_encode($clean)]
-        );
-    }
-}
-
-if (!function_exists('adminManagementGeneratePassword')) {
-    function adminManagementGeneratePassword(int $length = 12): string {
-        $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789@#';
-        $max = strlen($alphabet) - 1;
-        $password = '';
-        for ($i = 0; $i < $length; $i++) {
-            $password .= $alphabet[random_int(0, $max)];
-        }
-        return $password;
-    }
-}
-
-[$hasPhoneColumn, $permissionsReady] = adminManagementEnsureSchema();
-
+/** Staff accounts: who works in the office and what each person looks after. Only the super admin can change them. */
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/predefined_staff.php';
-$flashSuccess = '';
-$flashError = '';
-$permissionKeys = array_keys(adminManagementPermissionSet());
-$permissionLabels = adminManagementPermissionSet();
+require_once __DIR__ . '/../includes/mailer.php';
+requireAdminPermission('admins.view');
+$pageTitle = 'Staff accounts';
+$activeNav = 'admin-users';
+$owner = currentRole() === ROLE_SUPER_ADMIN;
+$me = (string) $_SESSION['user_id'];
+$error = '';
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
-    requireSuperAdmin();
-    requireRecentAdminReauthentication('admin_access');
-    $action = $_POST['admin_action'] ?? '';
-
-    if (!hasRole(ROLE_SUPER_ADMIN)) {
-        $flashError = 'Only the Super Administrator can manage admin accounts.';
-    } else {
-        try {
-            if ($action === 'bulk') {
-                $bulkChoice = $_POST['bulk_choice'] ?? '';
-                $rawIds = trim($_POST['bulk_ids'] ?? '');
-                $ids = array_values(array_filter(array_map('trim', explode(',', $rawIds))));
-                $ids = array_values(array_diff($ids, [$_SESSION['user_id']]));
-
-                if (empty($ids)) {
-                    throw new RuntimeException('Select at least one admin account.');
-                }
-                if (!in_array($bulkChoice, ['activate', 'deactivate', 'delete'], true)) {
-                    throw new RuntimeException('Choose a valid bulk action.');
-                }
-
-                if ($bulkChoice === 'delete') {
-                    $superAdminCount = dbCount("SELECT COUNT(*) FROM users WHERE role = 'Super Administrator'");
-                    foreach ($ids as $id) {
-                        $target = dbQueryOne('SELECT id, role, name, email FROM users WHERE id = ?', [$id]);
-                        if (!$target) {
-                            continue;
-                        }
-                        if ($target['role'] === ROLE_SUPER_ADMIN && $superAdminCount <= 1) {
-                            throw new RuntimeException('At least one Super Administrator must remain active.');
-                        }
-                        dbExecute('DELETE FROM users WHERE id = ?', [$id]);
-                        logAction('Deleted Admin Account', "Bulk deleted admin account: {$target['name']} ({$target['email']})");
-                    }
-                    $flashSuccess = 'Selected admin accounts deleted.';
-                } else {
-                    $nextStatus = $bulkChoice === 'activate' ? 1 : 0;
-                    foreach ($ids as $id) {
-                        $target = dbQueryOne('SELECT id, name, role FROM users WHERE id = ?', [$id]);
-                        if (!$target) {
-                            continue;
-                        }
-                        dbExecute('UPDATE users SET is_approved = ? WHERE id = ?', [$nextStatus, $id]);
-                        logAction(
-                            $nextStatus ? 'Activated User' : 'Suspended User',
-                            "Bulk updated {$target['name']} ({$target['role']}) to " . ($nextStatus ? 'Active' : 'Inactive')
-                        );
-                    }
-                    $flashSuccess = $nextStatus ? 'Selected admin accounts activated.' : 'Selected admin accounts deactivated.';
-                }
-            } elseif ($action === 'create_admin') {
-                $name = trim($_POST['admin_name'] ?? '');
-                $email = trim($_POST['admin_email'] ?? '');
-                $phone = trim($_POST['admin_phone'] ?? '');
-                $role = $_POST['admin_role'] ?? ROLE_ADMIN;
-                $status = ($_POST['admin_status'] ?? 'active') === 'active' ? 1 : 0;
-                $password = trim($_POST['admin_password'] ?? '');
-                $permissions = $_POST['permissions'] ?? [];
-                $permissions = is_array($permissions) ? $permissions : [];
-
-                if ($name === '' || $email === '') {
-                    throw new RuntimeException('Full name and email address are required.');
-                }
-                if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                    throw new RuntimeException('Please enter a valid email address.');
-                }
-                if (!in_array($role, [ROLE_ADMIN, ROLE_SUPER_ADMIN], true)) {
-                    throw new RuntimeException('Invalid role selected.');
-                }
-                if ($password === '') {
-                    $password = adminManagementGeneratePassword();
-                } elseif (strlen($password) < MIN_PASSWORD_LEN) {
-                    throw new RuntimeException('Temporary password must be at least ' . MIN_PASSWORD_LEN . ' characters.');
-                }
-                $exists = dbQueryOne('SELECT id FROM users WHERE email = ?', [strtolower($email)]);
-                if ($exists) {
-                    throw new RuntimeException('That email address is already in use.');
-                }
-
-                $userId = generateId('A');
-                $hash = password_hash($password, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]);
-                if ($hasPhoneColumn) {
-                    dbExecute(
-                        'INSERT INTO users (id, name, email, phone, password_hash, role, is_approved, must_change_pw) VALUES (?,?,?,?,?,?,?,1)',
-                        [$userId, $name, strtolower($email), $phone !== '' ? $phone : null, $hash, $role, $status]
-                    );
-                } else {
-                    dbExecute(
-                        'INSERT INTO users (id, name, email, password_hash, role, is_approved, must_change_pw) VALUES (?,?,?,?,?, ?,1)',
-                        [$userId, $name, strtolower($email), $hash, $role, $status]
-                    );
-                }
-
-                if ($permissionsReady) {
-                    adminManagementSavePermissions($userId, $permissions);
-                }
-
-                logAction('Created Admin Account', "Super Admin created $role account: $name ($email)");
-                $flashSuccess = "Admin account created successfully. Temporary password: {$password}";
-            } elseif ($action === 'update_admin') {
-                $userId = trim($_POST['user_id'] ?? '');
-                $name = trim($_POST['admin_name'] ?? '');
-                $email = trim($_POST['admin_email'] ?? '');
-                $phone = trim($_POST['admin_phone'] ?? '');
-                $role = $_POST['admin_role'] ?? ROLE_ADMIN;
-                $status = ($_POST['admin_status'] ?? 'active') === 'active' ? 1 : 0;
-                $permissions = $_POST['permissions'] ?? [];
-                $permissions = is_array($permissions) ? $permissions : [];
-
-                if ($userId === '') {
-                    throw new RuntimeException('Missing admin account ID.');
-                }
-                if ($userId === $_SESSION['user_id']) {
-                    throw new RuntimeException('You cannot edit your own access here.');
-                }
-                if ($name === '' || $email === '') {
-                    throw new RuntimeException('Full name and email address are required.');
-                }
-                if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-                    throw new RuntimeException('Please enter a valid email address.');
-                }
-                if (!in_array($role, [ROLE_ADMIN, ROLE_SUPER_ADMIN], true)) {
-                    throw new RuntimeException('Invalid role selected.');
-                }
-
-                $target = dbQueryOne('SELECT id FROM users WHERE id = ?', [$userId]);
-                if (!$target) {
-                    throw new RuntimeException('Admin account not found.');
-                }
-                $conflict = dbQueryOne('SELECT id FROM users WHERE email = ? AND id <> ?', [strtolower($email), $userId]);
-                if ($conflict) {
-                    throw new RuntimeException('That email address is already assigned to another account.');
-                }
-
-                if ($hasPhoneColumn) {
-                    dbExecute(
-                        'UPDATE users SET name = ?, email = ?, phone = ?, role = ?, is_approved = ? WHERE id = ?',
-                        [$name, strtolower($email), $phone !== '' ? $phone : null, $role, $status, $userId]
-                    );
-                } else {
-                    dbExecute(
-                        'UPDATE users SET name = ?, email = ?, role = ?, is_approved = ? WHERE id = ?',
-                        [$name, strtolower($email), $role, $status, $userId]
-                    );
-                }
-
-                if ($permissionsReady) {
-                    adminManagementSavePermissions($userId, $permissions);
-                }
-
-                logAction('Updated Admin Account', "Super Admin updated account: $name ($email)");
-                $flashSuccess = 'Admin details updated successfully.';
-            } elseif ($action === 'reset_password') {
-                $userId = trim($_POST['user_id'] ?? '');
-                if ($userId === '' || $userId === $_SESSION['user_id']) {
-                    throw new RuntimeException('Invalid target account.');
-                }
-                $target = dbQueryOne('SELECT id, name, email FROM users WHERE id = ?', [$userId]);
-                if (!$target) {
-                    throw new RuntimeException('Admin account not found.');
-                }
-                if (UthengaPredefinedStaff::has((string) $target['email'])) throw new RuntimeException('This person’s password is set in the .env file on the server. Change it there.');
-                $tempPassword = adminManagementGeneratePassword();
-                $hash = password_hash($tempPassword, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]);
-                dbExecute('UPDATE users SET password_hash = ?, must_change_pw = 1 WHERE id = ?', [$hash, $userId]);
-                logAction('Reset User Password', "Super Admin reset password for user: {$target['email']} ({$target['id']})");
-                $flashSuccess = "Password reset complete for {$target['name']}. Temporary password: {$tempPassword}";
-            } elseif ($action === 'toggle_status') {
-                $userId = trim($_POST['user_id'] ?? '');
-                if ($userId === '' || $userId === $_SESSION['user_id']) {
-                    throw new RuntimeException('You cannot change your own account status.');
-                }
-                $target = dbQueryOne('SELECT id, name, is_approved FROM users WHERE id = ?', [$userId]);
-                if (!$target) {
-                    throw new RuntimeException('Admin account not found.');
-                }
-                $newStatus = (int)!((bool)$target['is_approved']);
-                dbExecute('UPDATE users SET is_approved = ? WHERE id = ?', [$newStatus, $userId]);
-                logAction($newStatus ? 'Activated User' : 'Suspended User', "Super Admin toggled status for {$target['name']} ($userId)");
-                $flashSuccess = $newStatus ? 'Admin account activated.' : 'Admin account suspended.';
-            } elseif ($action === 'delete_admin') {
-                $userId = trim($_POST['user_id'] ?? '');
-                if ($userId === '' || $userId === $_SESSION['user_id']) {
-                    throw new RuntimeException('You cannot delete your own account.');
-                }
-                $target = dbQueryOne('SELECT id, name, email, role FROM users WHERE id = ?', [$userId]);
-                if (!$target) {
-                    throw new RuntimeException('Admin account not found.');
-                }
-                if ($target['role'] === ROLE_SUPER_ADMIN) {
-                    $superAdminCount = dbCount("SELECT COUNT(*) FROM users WHERE role = 'Super Administrator'");
-                    if ($superAdminCount <= 1) {
-                        throw new RuntimeException('At least one Super Administrator must remain active.');
-                    }
-                }
-                dbExecute('DELETE FROM users WHERE id = ?', [$userId]);
-                logAction('Deleted Admin Account', "Super Admin deleted account: {$target['name']} ({$target['email']})");
-                $flashSuccess = 'Admin account deleted successfully.';
-            }
-        } catch (Throwable $e) {
-            $flashError = $e->getMessage();
-        }
-    }
-}
-
-$search = trim($_GET['q'] ?? '');
-$statusFilter = $_GET['status'] ?? 'all';
-$roleFilter = $_GET['role'] ?? 'all';
-$page = max(1, (int)($_GET['page'] ?? 1));
-$perPage = 12;
-
-$where = ["role IN ('Super Administrator','Administrator')"];
-$params = [];
-if ($search !== '') {
-    if ($hasPhoneColumn) {
-        $where[] = '(name LIKE ? OR email LIKE ? OR COALESCE(phone, "") LIKE ?)';
-        $params[] = "%$search%";
-        $params[] = "%$search%";
-        $params[] = "%$search%";
-    } else {
-        $where[] = '(name LIKE ? OR email LIKE ?)';
-        $params[] = "%$search%";
-        $params[] = "%$search%";
-    }
-}
-if ($roleFilter !== 'all') {
-    $where[] = 'role = ?';
-    $params[] = $roleFilter;
-}
-if ($statusFilter === 'active') {
-    $where[] = 'is_approved = 1';
-} elseif ($statusFilter === 'inactive') {
-    $where[] = 'is_approved = 0';
-}
-
-$whereSql = implode(' AND ', $where);
-$totalCount = dbCount("SELECT COUNT(*) FROM users WHERE $whereSql", $params);
-$totalPages = max(1, (int)ceil($totalCount / $perPage));
-$offset = ($page - 1) * $perPage;
-$admins = dbQuery("SELECT * FROM users WHERE $whereSql ORDER BY role DESC, created_at DESC LIMIT $perPage OFFSET $offset", $params);
-
-$adminIds = array_column($admins, 'id');
-$adminPermissions = [];
-if ($permissionsReady && !empty($adminIds)) {
-    $placeholders = implode(',', array_fill(0, count($adminIds), '?'));
-    foreach (dbQuery("SELECT user_id, permissions FROM admin_permissions WHERE user_id IN ($placeholders)", $adminIds) as $row) {
-        $decoded = json_decode((string)$row['permissions'], true);
-        $adminPermissions[$row['user_id']] = is_array($decoded) ? $decoded : [];
-    }
-}
-
-if (isset($_GET['export']) && in_array($_GET['export'], ['csv', 'xls', 'pdf'], true)) {
-    office_drop_page();
-    $exportRows = dbQuery("SELECT * FROM users WHERE $whereSql ORDER BY role DESC, created_at DESC", $params);
-    $exportHeader = ['ID', 'Name', 'Email', 'Phone', 'Role', 'Status', 'Created At', 'Permissions'];
-
-    if ($_GET['export'] === 'pdf') {
-        ?>
-        <!DOCTYPE html>
-        <html lang="en">
-        <head>
-          <meta charset="UTF-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <title>Admin Management Export</title>
-          <style>
-            body { font-family: Arial, sans-serif; padding: 24px; color: #111827; }
-            h1 { margin: 0 0 8px; }
-            p { margin: 0 0 18px; color: #4b5563; }
-            table { width: 100%; border-collapse: collapse; }
-            th, td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: left; font-size: 12px; }
-            th { background: #f3f4f6; }
-          </style>
-        </head>
-        <body>
-          <h1>Admin Management Export</h1>
-          <p>Generated on <?= e(date('Y-m-d H:i')) ?></p>
-          <table>
-            <thead><tr><?php foreach ($exportHeader as $heading): ?><th><?= e($heading) ?></th><?php endforeach; ?></tr></thead>
-            <tbody>
-              <?php foreach ($exportRows as $row): ?>
-                <?php $rowPermissions = $permissionsReady ? adminManagementLoadPermissions((string)$row['id']) : []; ?>
-                <tr>
-                  <td><?= e($row['id']) ?></td>
-                  <td><?= e($row['name']) ?></td>
-                  <td><?= e($row['email']) ?></td>
-                  <td><?= e($hasPhoneColumn ? ($row['phone'] ?? '') : '') ?></td>
-                  <td><?= e(adminManagementRoleLabel((string) $row['role'])) ?></td>
-                  <td><?= e(adminManagementStatusLabel((bool) $row['is_approved'])) ?></td>
-                  <td><?= e(office_when($row['created_at'] ?? null)) ?></td>
-                  <td><?= e(implode('|', $rowPermissions)) ?></td>
-                </tr>
-              <?php endforeach; ?>
-            </tbody>
-          </table>
-          <script>window.print();</script>
-        </body>
-        </html>
-        <?php
-        exit;
-    }
-
-    $isExcel = $_GET['export'] === 'xls';
-    header('Content-Type: ' . ($isExcel ? 'application/vnd.ms-excel' : 'text/csv') . '; charset=UTF-8');
-    header('Content-Disposition: attachment; filename=admin-management-export.' . ($isExcel ? 'xls' : 'csv'));
-    $out = fopen('php://output', 'w');
-    fputcsv($out, $exportHeader, $isExcel ? "\t" : ',');
-    foreach ($exportRows as $row) {
-        $rowPermissions = $permissionsReady ? adminManagementLoadPermissions((string)$row['id']) : [];
-        fputcsv($out, [
-            $row['id'],
-            $row['name'],
-            $row['email'],
-            $hasPhoneColumn ? ($row['phone'] ?? '') : '',
-            adminManagementRoleLabel((string) $row['role']),
-            adminManagementStatusLabel((bool) $row['is_approved']),
-            $row['created_at'] ?? '',
-            implode('|', $rowPermissions),
-        ], $isExcel ? "\t" : ',');
-    }
-    fclose($out);
-    exit;
-}
-
-$totals = [
-    'all' => dbCount("SELECT COUNT(*) FROM users WHERE role IN ('Super Administrator','Administrator')"),
-    'super' => dbCount("SELECT COUNT(*) FROM users WHERE role = 'Super Administrator'"),
-    'active' => dbCount("SELECT COUNT(*) FROM users WHERE role IN ('Super Administrator','Administrator') AND is_approved = 1"),
-    'inactive' => dbCount("SELECT COUNT(*) FROM users WHERE role IN ('Super Administrator','Administrator') AND is_approved = 0"),
+// What a person can look after: rights to see it, and rights to change it.
+const STAFF_WORK = [
+    'bookings' => ['Bookings', ['bookings.view'], []],
+    'vendors' => ['Businesses', ['vendors.view'], ['vendors.review', 'vendors.manage']],
+    'support' => ['Support and sign-up codes', ['support.view'], ['support.manage']],
+    'events' => ['Events and tours', ['events.view'], ['events.manage']],
+    'stays' => ['Accommodation', ['stays.view'], ['stays.manage']],
+    'transport' => ['Buses, taxis, drivers and cars', ['transport.view', 'quick_taxi.view'], ['transport.manage', 'quick_taxi.manage']],
+    'shop' => ['Drinks shop', ['shop.view'], ['shop.manage']],
+    'website' => ['Posters, teams, notice and email news', ['marketing.view'], ['marketing.manage']],
+    'reports' => ['Reports', ['reports.view'], []],
+    'payments' => ['Payments', ['payments.view'], []],
 ];
+const STAFF_CARE = [
+    'refunds.manage' => ['Give customers their money back', ['bookings.view']], 'settlements.review' => ['Pay businesses, and set the dollar rate and boost price', ['payments.view', 'marketing.view']],
+    'finance.manage' => ['Write down money that has been banked', ['payments.view']], 'security.manage' => ['Security and the audit log', ['security.view', 'audit.view', 'platform_health.view']], 'settings.manage' => ['Settings, discount codes and business sign-up', ['settings.view']],
+];
+$rightsFrom = static function (array $post): array {
+    $rights = ['overview.view'];
+    foreach (STAFF_WORK as $key => [, $see, $change]) {
+        $may = !empty($post['change'][$key]);
+        if ($may || !empty($post['see'][$key])) array_push($rights, ...$see);
+        if ($may) array_push($rights, ...$change);
+    }
+    foreach (STAFF_CARE as $key => [, $with]) if (!empty($post['care'][str_replace('.', '_', $key)])) array_push($rights, $key, ...$with);
+    return array_values(array_unique($rights));
+};
+$newPassword = static function (): string {
+    $letters = 'ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    $out = '';
+    for ($i = 0; $i < 14; $i++) $out .= ($i && $i % 5 === 0 ? '-' : '') . $letters[random_int(0, strlen($letters) - 1)];
+    return $out;
+};
+/** Only staff can be touched here, never a customer or a business. */
+$find = static function (string $id) use ($me): array {
+    $person = dbQueryOne('SELECT id, name, email, phone, role, is_approved FROM users WHERE id = ? AND role IN (?, ?)', [$id, ROLE_ADMIN, ROLE_SUPER_ADMIN]);
+    if (!$person) throw new RuntimeException('That person is not on the staff.');
+    if ($person['id'] === $me) throw new RuntimeException('You cannot change your own account here. Use My profile.');
+    return $person;
+};
+$otherOwners = static fn(string $id): int => dbCount('SELECT COUNT(*) FROM users WHERE role = ? AND is_approved = 1 AND id <> ?', [ROLE_SUPER_ADMIN, $id]);
 
-$editSeed = [];
-if (!empty($admins)) {
-    $firstAdmin = $admins[0];
-    $editSeed = [
-        'user_id' => $firstAdmin['id'],
-        'name' => $firstAdmin['name'],
-        'email' => $firstAdmin['email'],
-        'phone' => $hasPhoneColumn ? ($firstAdmin['phone'] ?? '') : '',
-        'role' => $firstAdmin['role'],
-        'status' => $firstAdmin['is_approved'] ? 'active' : 'inactive',
-        'permissions' => $adminPermissions[$firstAdmin['id']] ?? [],
-    ];
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    requireSuperAdmin();
+    try {
+        if (!validateCsrf()) throw new RuntimeException('Your session has expired. Please try again.');
+        requireRecentAdminReauthentication('admin_access');
+        $do = (string) ($_POST['do'] ?? '');
+        $id = (string) ($_POST['id'] ?? '');
+        if ($do === 'save') {
+            $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 120);
+            $email = strtolower(trim((string) ($_POST['email'] ?? '')));
+            $phone = mb_substr(trim((string) ($_POST['phone'] ?? '')), 0, 30);
+            $role = ($_POST['role'] ?? '') === 'owner' ? ROLE_SUPER_ADMIN : ROLE_ADMIN;
+            if ($name === '') throw new RuntimeException('Enter their name.');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Enter their email address.');
+            if ($phone !== '' && !preg_match('/^[0-9+()\-\s]{7,30}$/', $phone)) throw new RuntimeException('Check the phone number.');
+            $person = $id !== '' ? $find($id) : null;
+            $taken = dbQueryOne('SELECT role FROM users WHERE email = ? AND id <> ?', [$email, $id]);
+            if ($taken) throw new RuntimeException(in_array($taken['role'], ADMIN_ROLES, true) ? 'Someone on the staff already uses that email.' : 'That email belongs to a customer or business account. Use another email for their office work.');
+            $rights = $rightsFrom($_POST);
+            if ($role === ROLE_ADMIN && count($rights) < 2) throw new RuntimeException('Tick at least one thing they look after.');
+            if ($person) {
+                if (UthengaPredefinedStaff::has((string) $person['email']) && ($email !== strtolower((string) $person['email']) || $role !== $person['role'])) throw new RuntimeException('This person’s email and rank are set on the server. Run scripts/set_staff.php there to change them.');
+                if ($person['role'] === ROLE_SUPER_ADMIN && $role !== ROLE_SUPER_ADMIN && $otherOwners($id) < 1) throw new RuntimeException('There must always be one super admin.');
+                dbExecute('UPDATE users SET name = ?, email = ?, phone = ?, role = ? WHERE id = ?', [$name, $email, $phone ?: null, $role, $id]);
+                $said = 'Saved.';
+            } else {
+                $id = generateId('A');
+                $password = $newPassword();
+                dbExecute('INSERT INTO users (id, name, email, phone, password_hash, role, is_approved, must_change_pw, email_verified_at, joined_date) VALUES (?, ?, ?, ?, ?, ?, 1, 1, NOW(), CURDATE())', [$id, $name, $email, $phone ?: null, password_hash($password, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]), $role]);
+                $_SESSION['staff_password'] = [$name, $email, $password, $role];
+                $said = $name . ' is on the staff.';
+            }
+            dbExecute('INSERT INTO admin_permissions (user_id, permissions) VALUES (?, ?) ON DUPLICATE KEY UPDATE permissions = VALUES(permissions)', [$id, json_encode($rights)]);
+            logAction($person ? 'Staff account changed' : 'Staff account made', $name . ', ' . $email . ($role === ROLE_SUPER_ADMIN ? ', super admin' : ', admin'));
+        } else {
+            $person = $find($id);
+            $set = UthengaPredefinedStaff::has((string) $person['email']);
+            if ($do === 'password') {
+                if ($set) throw new RuntimeException('This person’s password is set on the server. Run scripts/set_staff.php there to change it.');
+                $password = $newPassword();
+                dbExecute('UPDATE users SET password_hash = ?, must_change_pw = 1 WHERE id = ?', [password_hash($password, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]), $id]);
+                if (uthenga_table_exists('device_sessions')) dbExecute('DELETE FROM device_sessions WHERE user_id = ?', [$id]);
+                $_SESSION['staff_password'] = [$person['name'], $person['email'], $password, $person['role']];
+                logAction('Staff password changed', $person['email']);
+                $said = 'The old password has stopped working.';
+            } elseif ($do === 'pause') {
+                if ($person['is_approved'] && $person['role'] === ROLE_SUPER_ADMIN && $otherOwners($id) < 1) throw new RuntimeException('There must always be one super admin who can sign in.');
+                dbExecute('UPDATE users SET is_approved = 1 - is_approved WHERE id = ?', [$id]);
+                logAction($person['is_approved'] ? 'Staff account paused' : 'Staff account opened again', $person['email']);
+                $said = $person['is_approved'] ? $person['name'] . ' can no longer sign in, and is signed out now.' : $person['name'] . ' can sign in again.';
+            } elseif ($do === 'delete') {
+                if ($set) throw new RuntimeException('This person is set on the server and would come back at the next sign-in. Pause the account instead.');
+                if ($person['role'] === ROLE_SUPER_ADMIN && $otherOwners($id) < 1) throw new RuntimeException('There must always be one super admin.');
+                dbExecute('DELETE FROM users WHERE id = ? AND role IN (?, ?)', [$id, ROLE_ADMIN, ROLE_SUPER_ADMIN]);
+                logAction('Staff account deleted', $person['name'] . ', ' . $person['email']);
+                $said = $person['name'] . ' is deleted.';
+            } else throw new RuntimeException('That did not work. Please try again.');
+        }
+        $_SESSION['admin_notice'] = $said;
+        redirect(BASE_URL . 'admin/users.php');
+    } catch (PDOException $fault) { throw $fault;
+    } catch (RuntimeException $problem) { $error = $problem->getMessage(); }
 }
+$notice = $_SESSION['admin_notice'] ?? ''; unset($_SESSION['admin_notice']);
+$fresh = $_SESSION['staff_password'] ?? null; unset($_SESSION['staff_password']); // shown once
+$staff = dbQuery("SELECT u.id, u.name, u.email, u.phone, u.role, u.is_approved, u.must_change_pw, p.permissions, (SELECT MAX(a.created_at) FROM audit_logs a WHERE a.user_id = u.id AND a.action = 'Admin Login') AS last_in
+    FROM users u LEFT JOIN admin_permissions p ON p.user_id = u.id WHERE u.role IN (?, ?) ORDER BY u.role = ? DESC, u.name", [ROLE_ADMIN, ROLE_SUPER_ADMIN, ROLE_SUPER_ADMIN]);
+$rightsOf = static fn(array $u): array => adminNormalizePermissionList(json_decode((string) ($u['permissions'] ?? ''), true) ?: []);
+$work = static function (array $rights): string {
+    $has = static fn(array $need): bool => $need && !array_diff($need, $rights);
+    $words = [];
+    foreach (STAFF_WORK as [$label, $see, $change]) if ($has($see)) $words[] = $label . ($change && !$has($change) ? ' (only looking)' : '');
+    foreach (STAFF_CARE as $key => [$label]) if (in_array($key, $rights, true)) $words[] = $label;
+    return implode(', ', $words);
+};
+$open = $owner && ($error !== '' && ($_POST['do'] ?? '') === 'save' || isset($_GET['edit']) || isset($_GET['add']));
+$editId = (string) ($_POST['id'] ?? $_GET['edit'] ?? '');
+$edit = null;
+foreach ($staff as $u) if ($u['id'] === $editId && $u['id'] !== $me) $edit = $u;
+$have = $error !== '' && ($_POST['do'] ?? '') === 'save' ? $rightsFrom($_POST) : ($edit ? $rightsOf($edit) : UthengaPredefinedStaff::DAILY_WORK);
+$all = static fn(array $need): string => $need && !array_diff($need, $have) ? 'checked' : '';
+$v = static fn(string $key): string => e((string) ($_POST[$key] ?? $edit[$key] ?? ''));
+$isOwner = $error !== '' ? ($_POST['role'] ?? '') === 'owner' : ($edit['role'] ?? '') === ROLE_SUPER_ADMIN;
+$csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
+require_once __DIR__ . '/includes/admin_header.php';
 ?>
-
-<div class="page-header" id="admin-management">
-  <div>
-    <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('users') ?><span>Admin Management</span></h1>
-    <p class="text-muted">Who works in this office and what each person may do.</p>
-  </div>
-  <div class="dashboard-head-meta">
-    <button class="btn btn-primary" type="button" onclick="openModal('create-admin-modal')" id="create-admin-btn">
-      <?= admin_icon_svg('plus') ?>
-      Create Admin
-    </button>
-  </div>
-</div>
-
-<?php if ($flashSuccess): ?><div class="alert alert-success">Success: <?= e($flashSuccess) ?></div><?php endif; ?>
-<?php if ($flashError): ?><div class="alert alert-error">Error: <?= e($flashError) ?></div><?php endif; ?>
-
-<div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
-  <div class="stat-card"><div class="stat-icon stat-icon-purple"><?= admin_icon_svg('shield') ?></div><div><div class="stat-value"><?= number_format($totals['all']) ?></div><div class="stat-label">Administrators</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-blue"><?= admin_icon_svg('shield') ?></div><div><div class="stat-value"><?= number_format($totals['super']) ?></div><div class="stat-label">Super Admins</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-green"><?= admin_icon_svg('toggle') ?></div><div><div class="stat-value"><?= number_format($totals['active']) ?></div><div class="stat-label">Active</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-yellow"><?= admin_icon_svg('lock') ?></div><div><div class="stat-value"><?= number_format($totals['inactive']) ?></div><div class="stat-label">Inactive</div></div></div>
-</div>
-
-<form method="GET" class="glass-panel table-toolbar" style="padding:1rem;margin-bottom:1.5rem;">
-  <input type="text" name="q" placeholder="Search admins by name, email, or phone" class="form-control" style="min-width:240px;flex:1;" value="<?= e($search) ?>">
-  <select name="role" class="form-control" style="min-width:180px;">
-    <option value="all" <?= $roleFilter === 'all' ? 'selected' : '' ?>>All Roles</option>
-    <option value="<?= ROLE_ADMIN ?>" <?= $roleFilter === ROLE_ADMIN ? 'selected' : '' ?>>Administrator</option>
-    <option value="<?= ROLE_SUPER_ADMIN ?>" <?= $roleFilter === ROLE_SUPER_ADMIN ? 'selected' : '' ?>>Super Administrator</option>
-  </select>
-  <select name="status" class="form-control" style="min-width:180px;">
-    <option value="all" <?= $statusFilter === 'all' ? 'selected' : '' ?>>All Statuses</option>
-    <option value="active" <?= $statusFilter === 'active' ? 'selected' : '' ?>>Active</option>
-    <option value="inactive" <?= $statusFilter === 'inactive' ? 'selected' : '' ?>>Inactive</option>
-  </select>
-  <button type="submit" class="btn btn-primary btn-sm"><?= admin_icon_svg('search') ?> Filter</button>
-  <a href="users.php" class="btn btn-secondary btn-sm">Clear</a>
-</form>
-
-<div class="glass-panel" style="padding:1rem;margin-bottom:1rem;">
-  <form method="POST" id="bulk-admin-form" class="table-toolbar" style="margin:0;">
-    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-    <input type="hidden" name="admin_action" value="bulk">
-    <input type="hidden" name="bulk_ids" id="bulk-admin-ids" value="">
-    <select name="bulk_choice" class="form-control" style="min-width:180px;">
-      <option value="">Bulk Actions</option>
-      <option value="activate">Activate Selected</option>
-      <option value="deactivate">Deactivate Selected</option>
-      <option value="delete">Delete Selected</option>
-    </select>
-    <button type="submit" class="btn btn-primary btn-sm">Apply</button>
-    <a href="?<?= http_build_query(['q' => $search, 'role' => $roleFilter, 'status' => $statusFilter, 'export' => 'csv']) ?>" class="btn btn-secondary btn-sm"><?= admin_icon_svg('download') ?> CSV</a>
-    <a href="?<?= http_build_query(['q' => $search, 'role' => $roleFilter, 'status' => $statusFilter, 'export' => 'xls']) ?>" class="btn btn-secondary btn-sm"><?= admin_icon_svg('download') ?> Excel</a>
-    <a href="?<?= http_build_query(['q' => $search, 'role' => $roleFilter, 'status' => $statusFilter, 'export' => 'pdf']) ?>" class="btn btn-secondary btn-sm" target="_blank"><?= admin_icon_svg('download') ?> PDF</a>
-  </form>
-</div>
-
-<div class="glass-panel" style="padding:1rem;">
-  <div class="table-responsive">
-    <table class="admin-table">
-      <thead>
-        <tr>
-          <th><input type="checkbox" id="admin-select-all" aria-label="Select all admins"></th>
-          <th data-sort>Name</th>
-          <th data-sort>Contact</th>
-          <th data-sort>Role</th>
-          <th>Permissions</th>
-          <th data-sort>Status</th>
-          <th data-sort>Updated</th>
-          <th style="text-align:right;">Actions</th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php if (empty($admins)): ?>
-          <tr><td colspan="8" style="text-align:center;padding:2rem;color:var(--clr-text-muted);">No admin accounts found.</td></tr>
-        <?php else: ?>
-          <?php foreach ($admins as $admin): ?>
-            <?php
-              $perms = $adminPermissions[$admin['id']] ?? [];
-              $permLabels = array_values(array_map(function($key) use ($permissionLabels) { return $permissionLabels[$key] ?? $key; }, $perms));
-              $rowData = [
-                  'user_id' => $admin['id'],
-                  'name' => $admin['name'],
-                  'email' => $admin['email'],
-                  'phone' => $hasPhoneColumn ? ($admin['phone'] ?? '') : '',
-                  'role' => $admin['role'],
-                  'status' => $admin['is_approved'] ? 'active' : 'inactive',
-                  'permissions' => $perms,
-            ];
-            ?>
-            <tr>
-              <td><input type="checkbox" class="admin-select-row" value="<?= e($admin['id']) ?>" aria-label="Select <?= e($admin['name']) ?>"></td>
-              <td>
-                <div style="font-weight:700;"><?= e($admin['name']) ?></div>
-                <div class="text-xs text-muted"><?= e($admin['id']) ?></div>
-              </td>
-              <td>
-                <div class="text-xs"><?= e($admin['email']) ?></div>
-                <?php if ($hasPhoneColumn): ?><div class="text-xs text-muted"><?= e($admin['phone'] ?? 'No phone') ?></div><?php endif; ?>
-              </td>
-              <td><span class="role-badge role-admin"><?= e(adminManagementRoleLabel((string) $admin['role'])) ?></span></td>
-              <td>
-                <?php if (empty($permLabels)): ?>
-                  <span class="text-xs text-muted">Inherited from role</span>
-                <?php else: ?>
-                  <details><summary><?= count($permLabels) ?> kinds of work</summary><?= e(implode(', ', $permLabels)) ?></details>
-                <?php endif; ?>
-              </td>
-              <td><span class="badge <?= $admin['is_approved'] ? 'badge-approved' : 'badge-rejected' ?>"><?= e(adminManagementStatusLabel((bool) $admin['is_approved'])) ?></span></td>
-              <td class="text-xs text-muted"><?= e(office_when($admin['updated_at'] ?? $admin['created_at'] ?? null)) ?></td>
-              <td style="text-align:right;">
-                <div style="display:inline-flex;gap:0.45rem;justify-content:flex-end;flex-wrap:wrap;">
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-secondary"
-                    onclick="openAdminEditModal(this)"
-                    data-admin='<?= e(json_encode($rowData, JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT | JSON_HEX_TAG)) ?>'
-                  >Edit</button>
-
-                  <form method="POST" style="margin:0;">
-                    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-                    <input type="hidden" name="admin_action" value="toggle_status">
-                    <input type="hidden" name="user_id" value="<?= e($admin['id']) ?>">
-                    <button type="submit" class="btn btn-sm <?= $admin['is_approved'] ? 'btn-danger' : 'btn-secondary' ?>">
-                      <?= $admin['is_approved'] ? 'Deactivate' : 'Activate' ?>
-                    </button>
-                  </form>
-
-                  <?php if (UthengaPredefinedStaff::has((string) $admin['email'])): ?><span class="text-muted">Password set on the server</span><?php else: ?>
-                  <form method="POST" style="margin:0;">
-                    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-                    <input type="hidden" name="admin_action" value="reset_password">
-                    <input type="hidden" name="user_id" value="<?= e($admin['id']) ?>">
-                    <button type="submit" class="btn btn-sm btn-secondary" onclick="return confirm('Reset this password and force a change on next login?');">Reset Password</button>
-                  </form><?php endif; ?>
-
-                  <?php if ($admin['id'] !== $_SESSION['user_id']): ?>
-                    <form method="POST" style="margin:0;">
-                      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-                      <input type="hidden" name="admin_action" value="delete_admin">
-                      <input type="hidden" name="user_id" value="<?= e($admin['id']) ?>">
-                      <button type="submit" class="btn btn-sm btn-danger" onclick="return confirm('Delete this admin account? This cannot be undone.');">Delete</button>
-                    </form>
-                  <?php endif; ?>
-                </div>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-        <?php endif; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<?php if ($totalPages > 1): ?>
-<div class="pagination" style="margin-top:1.5rem;">
-  <?php for ($i = 1; $i <= $totalPages; $i++): ?>
-    <a href="?page=<?= $i ?>&q=<?= urlencode($search) ?>&role=<?= urlencode($roleFilter) ?>&status=<?= urlencode($statusFilter) ?>" class="page-btn <?= $i === $page ? 'active' : '' ?>"><?= $i ?></a>
-  <?php endfor; ?>
-</div>
-<?php endif; ?>
-
-<p class="text-xs text-muted" style="text-align:center;margin-top:1rem;">Showing <?= count($admins) ?> of <?= number_format($totalCount) ?> admin accounts</p>
-
-<?php if (hasRole(ROLE_SUPER_ADMIN)): ?>
-<div class="modal-overlay" id="create-admin-modal" aria-hidden="true">
-  <div class="modal" style="max-width:720px;">
-    <div class="modal-header">
-      <h3>Create Admin Account</h3>
-      <button class="modal-close" type="button" onclick="closeModal('create-admin-modal')">&times;</button>
-    </div>
-    <form method="POST">
-      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-      <input type="hidden" name="admin_action" value="create_admin">
-      <div class="modal-body">
-        <div class="grid grid-cols-2 gap-2">
-          <div class="form-group">
-            <label class="form-label">Full Name</label>
-            <input type="text" name="admin_name" class="form-control" required placeholder="Administrator name">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Email Address</label>
-            <input type="email" name="admin_email" class="form-control" required placeholder="admin@example.com">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Phone Number <?= $hasPhoneColumn ? '(Optional)' : '(Not available on this schema)' ?></label>
-            <input type="text" name="admin_phone" class="form-control" <?= $hasPhoneColumn ? '' : 'disabled' ?> placeholder="+265 ...">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Role</label>
-            <select name="admin_role" class="form-control">
-              <option value="<?= ROLE_ADMIN ?>">Administrator</option>
-              <option value="<?= ROLE_SUPER_ADMIN ?>">Super Administrator</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Temporary Password</label>
-            <input type="text" name="admin_password" class="form-control" placeholder="Leave blank to auto-generate">
-          </div>
-          <div class="form-group">
-            <label class="form-label">Account Status</label>
-            <select name="admin_status" class="form-control">
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-group" style="margin-top:1rem;">
-          <label class="form-label">Permissions</label>
-          <div class="grid grid-cols-2 gap-2">
-            <?php foreach ($permissionLabels as $key => $label): ?>
-              <label class="glass-panel" style="padding:0.75rem 0.9rem;display:flex;align-items:center;gap:0.6rem;">
-                <input type="checkbox" name="permissions[]" value="<?= e($key) ?>" checked>
-                <span><?= e($label) ?></span>
-              </label>
-            <?php endforeach; ?>
-          </div>
-          <div class="alert alert-warning" style="margin-top:1rem;">The account will be forced to change its password on first login.</div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('create-admin-modal')">Cancel</button>
-        <button type="submit" class="btn btn-primary">Create Account</button>
-      </div>
-    </form>
-  </div>
-</div>
-
-<div class="modal-overlay" id="edit-admin-modal" aria-hidden="true">
-  <div class="modal" style="max-width:720px;">
-    <div class="modal-header">
-      <h3>Edit Admin Account</h3>
-      <button class="modal-close" type="button" onclick="closeModal('edit-admin-modal')">&times;</button>
-    </div>
-    <form method="POST">
-      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-      <input type="hidden" name="admin_action" value="update_admin">
-      <input type="hidden" name="user_id" id="edit-admin-id" value="">
-      <div class="modal-body">
-        <div class="grid grid-cols-2 gap-2">
-          <div class="form-group">
-            <label class="form-label">Full Name</label>
-            <input type="text" name="admin_name" id="edit-admin-name" class="form-control" required>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Email Address</label>
-            <input type="email" name="admin_email" id="edit-admin-email" class="form-control" required>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Phone Number <?= $hasPhoneColumn ? '(Optional)' : '(Not available on this schema)' ?></label>
-            <input type="text" name="admin_phone" id="edit-admin-phone" class="form-control" <?= $hasPhoneColumn ? '' : 'disabled' ?>>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Role</label>
-            <select name="admin_role" id="edit-admin-role" class="form-control">
-              <option value="<?= ROLE_ADMIN ?>">Administrator</option>
-              <option value="<?= ROLE_SUPER_ADMIN ?>">Super Administrator</option>
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label">Account Status</label>
-            <select name="admin_status" id="edit-admin-status" class="form-control">
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
-        </div>
-        <div class="form-group" style="margin-top:1rem;">
-          <label class="form-label">Permissions</label>
-          <div class="grid grid-cols-2 gap-2">
-            <?php foreach ($permissionLabels as $key => $label): ?>
-              <label class="glass-panel" style="padding:0.75rem 0.9rem;display:flex;align-items:center;gap:0.6rem;">
-                <input type="checkbox" name="permissions[]" value="<?= e($key) ?>" data-admin-permission="<?= e($key) ?>">
-                <span><?= e($label) ?></span>
-              </label>
-            <?php endforeach; ?>
-          </div>
-        </div>
-      </div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-secondary" onclick="closeModal('edit-admin-modal')">Cancel</button>
-        <button type="submit" class="btn btn-primary">Save Changes</button>
-      </div>
-    </form>
-  </div>
-</div>
-<?php endif; ?>
-
+<div class="page-header"><div><h1 class="page-title">Staff accounts</h1><p class="text-muted">Who works in this office and what each person looks after.</p></div><?php if ($owner && !$open): ?><div><a class="btn btn-primary" href="?add=1#person">Add a person</a></div><?php endif; ?></div>
+<?php if ($notice !== ''): ?><div class="alert alert-success" role="status"><?= e($notice) ?></div><?php endif; if ($error !== ''): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+<?php if ($fresh): [$fName, $fEmail, $fPass, $fRole] = $fresh; ?><section class="staff-pass"><h2>Give this to <?= e($fName) ?></h2><p>It is shown only once. They choose their own password when they first sign in.</p><dl class="ws-facts"><dt>Sign in at</dt><dd><?= e(PUBLIC_BASE_URL . 'admin/' . ($fRole === ROLE_SUPER_ADMIN ? 'super-login.php' : 'login.php')) ?></dd><dt>Email</dt><dd><?= e($fEmail) ?></dd><dt>Password</dt><dd><code><?= e($fPass) ?></code></dd></dl></section><?php endif; ?>
+<?php foreach ($staff as $u): $boss = $u['role'] === ROLE_SUPER_ADMIN; $rights = $rightsOf($u); $does = $work($rights); ?>
+<article class="staff"><div><h2><?= e($u['name']) ?></h2><p><span class="badge <?= !$u['is_approved'] ? 'badge-cancelled' : ($boss ? 'badge-active' : 'badge-approved') ?>"><?= !$u['is_approved'] ? 'Paused' : ($boss ? 'Super admin' : 'Admin') ?></span></p></div>
+  <div><p><a href="mailto:<?= e($u['email']) ?>"><?= e($u['email']) ?></a><?= $u['phone'] ? '<br>' . e($u['phone']) : '' ?></p><p class="text-muted"><?= $u['last_in'] ? 'Last signed in ' . e(office_when($u['last_in'])) : 'Has not signed in yet' ?></p></div>
+  <div><p><?= $boss ? 'Can see and change everything.' : ($does !== '' ? e($does) . '.' : '<strong>Looks after nothing yet, so they can only open the first page.</strong>') ?></p>
+    <?php if ($u['id'] === $me): ?><p class="text-muted">This is you. <a href="<?= BASE_URL ?>admin/profile.php">My profile</a></p>
+    <?php elseif ($owner): $set = UthengaPredefinedStaff::has((string) $u['email']); ?><div class="staff__do"><a class="btn btn-secondary btn-sm" href="?edit=<?= rawurlencode((string) $u['id']) ?>#person">Change</a>
+      <form method="post"><?= $csrf ?><input type="hidden" name="id" value="<?= e($u['id']) ?>"><?php if (!$set): ?><button class="btn btn-secondary btn-sm" name="do" value="password" onclick="return confirm('Give <?= e(addslashes((string) $u['name'])) ?> a new password? The old one stops working now.')">New password</button> <?php endif; ?><button class="btn btn-secondary btn-sm" name="do" value="pause"><?= $u['is_approved'] ? 'Pause' : 'Let them back in' ?></button><?php if (!$set): ?> <button class="btn btn-danger btn-sm" name="do" value="delete" onclick="return confirm('Delete <?= e(addslashes((string) $u['name'])) ?> for good? If they may come back, pause the account instead.')">Delete</button><?php endif; ?></form></div>
+      <?php if ($set): ?><p class="text-muted">Email and password are set on the server.</p><?php endif; endif; ?></div></article><?php endforeach; ?>
+<?php if ($open): ?><section><h2 id="person"><?= $edit ? 'Change ' . e($edit['name']) : 'Add a person' ?></h2>
+<form method="post" action="users.php" class="ws-form staff-form"><?= $csrf ?><input type="hidden" name="do" value="save"><input type="hidden" name="id" value="<?= $edit ? e($edit['id']) : '' ?>">
+  <div class="ws-three"><div><label class="form-label" for="sn">Name</label><input class="form-control" id="sn" name="name" maxlength="120" required value="<?= $v('name') ?>"></div><div><label class="form-label" for="se">Email</label><input class="form-control" id="se" type="email" name="email" maxlength="180" required value="<?= $v('email') ?>"></div><div><label class="form-label" for="sp">Phone</label><input class="form-control" id="sp" type="tel" name="phone" maxlength="30" value="<?= $v('phone') ?>"></div></div>
+  <fieldset><legend>Rank</legend><label class="adm-check"><input type="radio" name="role" value="admin" <?= $isOwner ? '' : 'checked' ?>> Admin. Sees only the work ticked below</label><label class="adm-check"><input type="radio" name="role" value="owner" <?= $isOwner ? 'checked' : '' ?>> Super admin. Sees and changes everything, including this page</label></fieldset>
+  <fieldset data-staff-work><legend>What they look after</legend><table class="ws-table staff-work"><thead><tr><th>Work</th><th>Look</th><th>Change</th></tr></thead><tbody><?php foreach (STAFF_WORK as $key => [$label, $see, $change]): ?><tr><td><?= $label ?></td><td><input type="checkbox" name="see[<?= $key ?>]" value="1" aria-label="Look at <?= e(lcfirst($label)) ?>" <?= $all($see) ?>></td><td><?php if ($change): ?><input type="checkbox" name="change[<?= $key ?>]" value="1" aria-label="Change <?= e(lcfirst($label)) ?>" <?= $all($change) ?>><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></fieldset>
+  <fieldset data-staff-work><legend>Money and safety</legend><p class="text-muted">Tick these only for people you trust with them.</p><?php foreach (STAFF_CARE as $key => [$label]): ?><label class="adm-check"><input type="checkbox" name="care[<?= str_replace('.', '_', $key) ?>]" value="1" <?= $all([$key]) ?>> <?= $label ?></label><?php endforeach; ?></fieldset>
+  <p><button class="btn btn-primary"><?= $edit ? 'Save' : 'Add them' ?></button> <a class="btn btn-secondary" href="users.php">Cancel</a></p></form>
 <script>
-const bulkSelectAll = document.getElementById('admin-select-all');
-const bulkRows = Array.from(document.querySelectorAll('.admin-select-row'));
-const bulkIdsField = document.getElementById('bulk-admin-ids');
-const bulkForm = document.getElementById('bulk-admin-form');
-
-if (bulkSelectAll) {
-  bulkSelectAll.addEventListener('change', () => {
-    bulkRows.forEach((row) => { row.checked = bulkSelectAll.checked; });
-  });
-}
-
-if (bulkForm && bulkIdsField) {
-  bulkForm.addEventListener('submit', (event) => {
-    const selected = bulkRows.filter((row) => row.checked).map((row) => row.value);
-    if (!selected.length) {
-      event.preventDefault();
-      alert('Select at least one admin account.');
-      return;
-    }
-    const choice = bulkForm.querySelector('[name="bulk_choice"]')?.value || '';
-    if (!choice) {
-      event.preventDefault();
-      alert('Choose a bulk action first.');
-      return;
-    }
-    if (choice === 'delete' && !confirm('Delete all selected admin accounts? This cannot be undone.')) {
-      event.preventDefault();
-      return;
-    }
-    bulkIdsField.value = selected.join(',');
-  });
-}
-
-function openAdminEditModal(button) {
-  try {
-    const data = JSON.parse(button.dataset.admin || '{}');
-    document.getElementById('edit-admin-id').value = data.user_id || '';
-    document.getElementById('edit-admin-name').value = data.name || '';
-    document.getElementById('edit-admin-email').value = data.email || '';
-    const phone = document.getElementById('edit-admin-phone');
-    if (phone) phone.value = data.phone || '';
-    document.getElementById('edit-admin-role').value = data.role || '<?= ROLE_ADMIN ?>';
-    document.getElementById('edit-admin-status').value = data.status || 'active';
-    document.querySelectorAll('[data-admin-permission]').forEach((input) => {
-      input.checked = Array.isArray(data.permissions) && data.permissions.includes(input.dataset.adminPermission);
-    });
-    openModal('edit-admin-modal');
-  } catch (e) {
-    alert('Could not open admin editor.');
-  }
-}
-</script>
-
-<?php
-require_once __DIR__ . '/includes/admin_footer.php';
-?>
-
+(() => {
+  const form = document.querySelector('.staff-form'), work = form.querySelectorAll('[data-staff-work]');
+  const rank = () => work.forEach((part) => { part.hidden = form.role.value === 'owner'; });
+  form.querySelectorAll('[name="role"]').forEach((r) => r.addEventListener('change', rank)); rank();
+  // Changing something means seeing it, and not seeing it means not changing it.
+  form.querySelectorAll('.staff-work tr').forEach((row) => { const [see, change] = row.querySelectorAll('input'); if (!change) return; change.addEventListener('change', () => { if (change.checked) see.checked = true; }); see.addEventListener('change', () => { if (!see.checked) change.checked = false; }); });
+})();
+</script></section><?php endif; ?>
+<?php require_once __DIR__ . '/includes/admin_footer.php';

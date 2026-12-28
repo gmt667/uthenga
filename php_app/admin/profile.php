@@ -1,246 +1,117 @@
 <?php
-/**
- * Uthenga - Admin Profile
- */
-$pageTitle = 'My Profile';
+/** My profile: a member of staff's own details, password and sign-in code. */
+require_once __DIR__ . '/../config.php';
+require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/totp_helper.php';
+require_once __DIR__ . '/../includes/predefined_staff.php';
+require_once __DIR__ . '/../includes/account_verification.php';
+requireAdmin();
+$pageTitle = 'My profile';
 $activeNav = 'admin-profile';
+$me = (string) $_SESSION['user_id'];
+$user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$me]);
+$set = UthengaPredefinedStaff::has((string) $user['email']);
+$error = ''; $where = '';
 
-require_once __DIR__ . '/includes/admin_header.php';
-
-$user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$_SESSION['user_id']]);
-$profileSuccess = '';
-$profileError = '';
-
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_admin_profile'])) {
-    if (!validateCsrf()) {
-        $profileError = 'Security token mismatch. Please refresh and try again.';
-    } else {
-        $name = trim((string)($_POST['name'] ?? ''));
-        $email = strtolower(trim((string)($_POST['email'] ?? '')));
-        $phone = trim((string)($_POST['phone'] ?? ''));
-        $avatar = trim((string)($_POST['avatar'] ?? ''));
-
-        if ($name === '' || strlen($name) < 2) {
-            $profileError = 'Please enter a valid full name.';
-        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-            $profileError = 'Please enter a valid official email address.';
-        } elseif ($phone === '') {
-            $profileError = 'Please enter a phone number.';
-        } elseif (!preg_match('/^[0-9+()\-\s]{7,30}$/', $phone)) {
-            $profileError = 'Please enter a valid phone number.';
-        } else {
-            $existingEmail = dbQueryOne(
-                'SELECT id FROM users WHERE LOWER(email) = ? AND id <> ? LIMIT 1',
-                [$email, $_SESSION['user_id']]
-            );
-            $existingPhone = dbQueryOne(
-                'SELECT id FROM users WHERE phone = ? AND phone IS NOT NULL AND phone <> "" AND id <> ? LIMIT 1',
-                [$phone, $_SESSION['user_id']]
-            );
-
-            if ($existingEmail) {
-                $profileError = 'Another account already uses that email address.';
-            } elseif ($existingPhone) {
-                $profileError = 'Another account already uses that phone number.';
-            } else {
-                dbExecute(
-                    'UPDATE users SET name = ?, email = ?, phone = ?, avatar = ? WHERE id = ?',
-                    [$name, $email, $phone, $avatar !== '' ? $avatar : ($user['avatar'] ?? null), $_SESSION['user_id']]
-                );
-                $_SESSION['user_name'] = $name;
-                $_SESSION['user_email'] = $email;
-                $user = dbQueryOne('SELECT * FROM users WHERE id = ?', [$_SESSION['user_id']]);
-                $profileSuccess = 'Admin profile updated successfully.';
-
-                try {
-                    dbExecute(
-                        'INSERT INTO audit_logs (user_id, user_name, user_role, action, details) VALUES (?, ?, ?, ?, ?)',
-                        [$_SESSION['user_id'], $name, $_SESSION['user_role'] ?? 'Administrator', 'Admin Profile Updated', 'Administrator updated profile contact information.']
-                    );
-                } catch (Throwable $e) {
-                    // Audit logging should never block profile updates.
-                }
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $where = (string) ($_POST['do'] ?? '');
+    $mine = static function (string $field) use ($user, $me): void {
+        if (UthengaAuthThrottle::blocked('again:' . $me)) throw new RuntimeException('Too many wrong passwords. Please wait ' . UthengaAuthThrottle::WINDOW_MINUTES . ' minutes.');
+        if (password_verify((string) ($_POST[$field] ?? ''), (string) $user['password_hash'])) { UthengaAuthThrottle::clear('again:' . $me); return; }
+        UthengaAuthThrottle::fail('again:' . $me);
+        throw new RuntimeException('That is not your current password.');
+    };
+    try {
+        if (!validateCsrf()) throw new RuntimeException('Your session has expired. Please try again.');
+        if ($where === 'details') {
+            $name = mb_substr(trim((string) ($_POST['name'] ?? '')), 0, 120);
+            $phone = mb_substr(trim((string) ($_POST['phone'] ?? '')), 0, 30);
+            $email = $set ? (string) $user['email'] : strtolower(trim((string) ($_POST['email'] ?? '')));
+            if (mb_strlen($name) < 2) throw new RuntimeException('Enter your name.');
+            if (!preg_match('/^[0-9+()\-\s]{7,30}$/', $phone)) throw new RuntimeException('Enter your phone number.');
+            if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new RuntimeException('Enter your email address.');
+            if ($email !== strtolower((string) $user['email'])) {
+                $mine('proof'); // whoever owns the email can ask for a new password, so this needs yours
+                if (dbQueryOne('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, $me])) throw new RuntimeException('Another account already uses that email.');
             }
-        }
-    }
+            dbExecute('UPDATE users SET name = ?, email = ?, phone = ? WHERE id = ?', [$name, $email, $phone, $me]);
+            [$_SESSION['user_name'], $_SESSION['user_email']] = [$name, $email];
+            logAction('Own details changed', $email !== strtolower((string) $user['email']) ? 'New email ' . $email : '');
+            $said = 'Saved.';
+        } elseif ($where === 'password') {
+            if ($set) throw new RuntimeException('Your password is set on the server. Run scripts/set_staff.php there to change it.');
+            $new = (string) ($_POST['password'] ?? '');
+            $mine('current');
+            if (strlen($new) < 10) throw new RuntimeException('Use at least 10 characters for a staff password.');
+            if ($new !== (string) ($_POST['password2'] ?? '')) throw new RuntimeException('The two new passwords are different.');
+            if ($new === (string) $_POST['current']) throw new RuntimeException('That is the password you have now.');
+            dbExecute('UPDATE users SET password_hash = ?, must_change_pw = 0 WHERE id = ?', [password_hash($new, PASSWORD_BCRYPT, ['cost' => BCRYPT_COST]), $me]);
+            if (uthenga_table_exists('device_sessions')) dbExecute('DELETE FROM device_sessions WHERE user_id = ? AND session_token <> ?', [$me, (string) ($_SESSION['device_session_token'] ?? '')]);
+            logAction('Password Changed', 'Own password');
+            $said = 'Your password is changed. You are signed out everywhere else.';
+        } elseif ($where === 'code_on') {
+            $secret = (string) ($_SESSION['2fa_draft_secret'] ?? '');
+            $mine('proof');
+            if ($secret === '' || !TotpHelper::verifyCode($secret, preg_replace('/\D/', '', (string) ($_POST['code'] ?? '')))) throw new RuntimeException('That code is not right. Type the one your app shows now.');
+            $spare = [];
+            for ($i = 0; $i < 8; $i++) $spare[] = strtoupper(bin2hex(random_bytes(4)));
+            dbExecute('INSERT INTO two_factor_auth (user_id, secret, backup_codes, enabled_at) VALUES (?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE secret = VALUES(secret), backup_codes = VALUES(backup_codes), enabled_at = NOW()', [$me, $secret, json_encode(array_map(static fn(string $c): string => password_hash($c, PASSWORD_BCRYPT), $spare))]);
+            dbExecute('UPDATE users SET two_factor_enabled = 1 WHERE id = ?', [$me]);
+            unset($_SESSION['2fa_draft_secret']);
+            $_SESSION['staff_spare'] = $spare;
+            logAction('2FA Enabled', '');
+            $said = 'From now on we ask for a code when you sign in.';
+        } elseif ($where === 'code_off') {
+            $mine('proof');
+            dbExecute('DELETE FROM two_factor_auth WHERE user_id = ?', [$me]);
+            dbExecute('UPDATE users SET two_factor_enabled = 0 WHERE id = ?', [$me]);
+            logAction('2FA Disabled', '');
+            $said = 'Your password alone is enough to sign in again.';
+        } elseif ($where === 'device') {
+            dbExecute('DELETE FROM device_sessions WHERE id = ? AND user_id = ? AND session_token <> ?', [(int) ($_POST['id'] ?? 0), $me, (string) ($_SESSION['device_session_token'] ?? '')]);
+            $said = 'That device is signed out.';
+        } else throw new RuntimeException('That did not work. Please try again.');
+        $_SESSION['admin_notice'] = $said;
+        redirect(BASE_URL . 'admin/profile.php');
+    } catch (PDOException $fault) { throw $fault;
+    } catch (RuntimeException $problem) { $error = $problem->getMessage(); }
 }
-
-$permissionRow = dbQueryOne('SELECT permissions FROM admin_permissions WHERE user_id = ?', [$_SESSION['user_id']]);
-$permissionMap = [
-    'admin_users'    => 'Admin Management',
-    'vendor_review'  => 'Vendor Review',
-    'listings'       => 'Listings',
-    'bookings'       => 'Bookings',
-    'support'        => 'Support',
-    'reports'        => 'Reports',
-    'settings'       => 'Settings',
-    'logs'           => 'Audit Logs',
-];
-
-$permissions = [];
-if ($permissionRow && !empty($permissionRow['permissions'])) {
-    $decoded = json_decode((string)$permissionRow['permissions'], true);
-    if (is_array($decoded)) {
-        $permissions = array_values(array_unique(array_filter($decoded)));
-    }
-}
-
-$recentActivity = dbQuery(
-    'SELECT action, details, created_at FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT 6',
-    [$_SESSION['user_id']]
-);
-
-$accountState = !empty($user['is_approved']) ? 'Active' : 'Inactive';
-$roleLabel = $_SESSION['user_role'] ?? 'Administrator';
+$notice = $_SESSION['admin_notice'] ?? ''; unset($_SESSION['admin_notice']);
+$spare = $_SESSION['staff_spare'] ?? []; unset($_SESSION['staff_spare']); // shown once
+$canCode = uthenga_table_exists('two_factor_auth') && array_key_exists('two_factor_enabled', $user);
+if ($canCode && empty($user['two_factor_enabled']) && empty($_SESSION['2fa_draft_secret'])) $_SESSION['2fa_draft_secret'] = TotpHelper::generateSecret();
+$secret = (string) ($_SESSION['2fa_draft_secret'] ?? '');
+$devices = uthenga_table_exists('device_sessions') ? dbQuery('SELECT id, browser, os, last_active_at, (session_token = ?) AS here FROM device_sessions WHERE user_id = ? ORDER BY here DESC, last_active_at DESC LIMIT 8', [(string) ($_SESSION['device_session_token'] ?? ''), $me]) : [];
+$did = dbQuery("SELECT action, details, created_at FROM audit_logs WHERE user_id = ? AND action NOT IN ('Admin Access Denied', 'Admin Reauthenticated') ORDER BY id DESC LIMIT 8", [$me]);
+$v = static fn(string $k): string => e((string) ($where === 'details' && $error !== '' && isset($_POST[$k]) ? $_POST[$k] : ($user[$k] ?? '')));
+$say = static fn(string $part): string => $error !== '' && $where === $part ? '<div class="alert alert-error" role="alert">' . e($error) . '</div>' : '';
+$csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
+require_once __DIR__ . '/includes/admin_header.php';
 ?>
-
-<div class="page-header">
-  <div>
-    <h1 class="page-title">My Profile</h1>
-    <p class="text-muted">Review your administrator identity, permissions, and recent platform activity.</p>
-  </div>
-  <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-    <?php if (adminHasPermission('settings.view')): ?><a href="<?= BASE_URL ?>admin/settings.php" class="btn btn-secondary btn-sm"><?= admin_icon_svg('settings') ?> Settings</a><?php endif; ?>
-    <?php if (adminHasPermission('audit.view')): ?><a href="<?= BASE_URL ?>admin/logs.php" class="btn btn-secondary btn-sm"><?= admin_icon_svg('activity') ?> Audit Logs</a><?php endif; ?>
-  </div>
-</div>
-
-<div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-red"><?= admin_icon_svg('user') ?></div>
-    <div><div class="stat-value"><?= e($roleLabel) ?></div><div class="stat-label">Access Level</div></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-cyan"><?= admin_icon_svg('shield') ?></div>
-    <div><div class="stat-value"><?= e($accountState) ?></div><div class="stat-label">Account Status</div></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-yellow"><?= admin_icon_svg('users') ?></div>
-    <div><div class="stat-value"><?= number_format(count($permissions)) ?></div><div class="stat-label">Custom Permissions</div></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-green"><?= admin_icon_svg('calendar') ?></div>
-    <div><div class="stat-value"><?= e(office_when(dbQueryOne("SELECT MAX(created_at) AS t FROM audit_logs WHERE user_id = ? AND action = 'Admin Login'", [$_SESSION['user_id']])['t'] ?? null)) ?></div><div class="stat-label">Last Login</div></div>
-  </div>
-</div>
-
-<div class="dashboard-surface-row">
-  <section class="glass-panel dashboard-panel dashboard-panel-wide">
-    <div class="section-head">
-      <div>
-        <h3>Account Details</h3>
-        <p class="text-xs text-muted">Identity and contact information used across the admin console.</p>
-      </div>
-    </div>
-    <?php if ($profileError): ?>
-      <div class="alert alert-error" style="margin-bottom:1rem;">Error: <?= e($profileError) ?></div>
-    <?php endif; ?>
-    <?php if ($profileSuccess): ?>
-      <div class="alert alert-success" style="margin-bottom:1rem;">Success: <?= e($profileSuccess) ?></div>
-    <?php endif; ?>
-
-    <form method="POST" action="" style="display:grid;gap:1rem;">
-      <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-      <input type="hidden" name="update_admin_profile" value="1">
-
-      <div class="grid grid-cols-2 gap-3">
-        <div class="form-group">
-          <label class="form-label" for="name">Full Name</label>
-          <input type="text" id="name" name="name" class="form-control" value="<?= e($user['name'] ?? $_SESSION['user_name'] ?? '') ?>" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="email">Official Email</label>
-          <input type="email" id="email" name="email" class="form-control" value="<?= e($user['email'] ?? '') ?>" required>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-2 gap-3">
-        <div class="form-group">
-          <label class="form-label" for="phone">Phone Number</label>
-          <input type="tel" id="phone" name="phone" class="form-control" value="<?= e($user['phone'] ?? '') ?>" placeholder="+265 999 123 456" required>
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="avatar">Profile Photo URL <span class="text-muted">(optional)</span></label>
-          <input type="url" id="avatar" name="avatar" class="form-control" value="<?= e($user['avatar'] ?? '') ?>" placeholder="https://...">
-        </div>
-      </div>
-
-      <div class="table-responsive">
-        <table class="admin-table">
-          <tbody>
-            <tr><th style="width:220px;">Role</th><td><?= e($roleLabel) ?></td></tr>
-            <tr><th>Status</th><td><span class="badge <?= !empty($user['is_approved']) ? 'badge-approved' : 'badge-cancelled' ?>"><?= e($accountState) ?></span></td></tr>
-            <tr><th>Joined</th><td><?= e(office_when($user['created_at'] ?? null)) ?></td></tr>
-            <tr><th>Must Change Password</th><td><?= !empty($user['must_change_pw']) ? 'Yes' : 'No' ?></td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div style="display:flex;justify-content:flex-end;">
-        <button type="submit" class="btn btn-primary"><?= admin_icon_svg('settings') ?> Save Profile Changes</button>
-      </div>
-    </form>
-  </section>
-
-  <aside class="glass-panel dashboard-panel dashboard-panel-side">
-    <div class="section-head">
-      <div>
-        <h3>Quick Actions</h3>
-        <p class="text-xs text-muted">Your most common admin shortcuts.</p>
-      </div>
-    </div>
-    <div class="quick-actions-stack">
-      <a class="btn btn-primary w-full" href="<?= BASE_URL ?>admin/dashboard.php"><?= admin_icon_svg('grid') ?> Dashboard</a>
-      <a class="btn btn-secondary w-full" href="<?= BASE_URL ?>admin/reports.php"><?= admin_icon_svg('report') ?> Reports</a>
-      <?php if (adminHasPermission('settings.view')): ?><a class="btn btn-secondary w-full" href="<?= BASE_URL ?>admin/settings.php"><?= admin_icon_svg('settings') ?> Settings</a><?php endif; ?>
-      <form method="post" action="<?= BASE_URL ?>logout.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="btn btn-secondary w-full" type="submit"><?= admin_icon_svg('logout') ?> Sign Out</button></form>
-    </div>
-  </aside>
-</div>
-
-<div class="dashboard-surface-row" style="margin-top:1.5rem;">
-  <section class="glass-panel dashboard-panel">
-    <div class="section-head">
-      <div>
-        <h3>Custom Permissions</h3>
-        <p class="text-xs text-muted">Permissions assigned specifically to this account. If empty, access is inherited from the role.</p>
-      </div>
-    </div>
-    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;">
-      <?php if (empty($permissions)): ?>
-        <span class="text-muted">No custom permissions configured.</span>
-      <?php else: ?>
-        <?php foreach ($permissions as $key): ?>
-          <span class="badge badge-pending" style="text-transform:none;letter-spacing:0;"><?= e($permissionMap[$key] ?? $key) ?></span>
-        <?php endforeach; ?>
-      <?php endif; ?>
-    </div>
-  </section>
-
-  <aside class="glass-panel dashboard-panel dashboard-panel-side">
-    <div class="section-head">
-      <div>
-        <h3>Recent Activity</h3>
-        <p class="text-xs text-muted">Your latest recorded admin actions.</p>
-      </div>
-    </div>
-    <div class="simple-list">
-      <?php if (empty($recentActivity)): ?>
-        <div class="text-muted text-xs">No activity recorded yet.</div>
-      <?php else: ?>
-        <?php foreach ($recentActivity as $item): ?>
-          <div class="simple-list-item simple-list-item-stack">
-            <div class="simple-list-top">
-              <strong><?= e($item['action']) ?></strong>
-              <span class="text-xs text-muted"><?= e(office_when($item['created_at'] ?? null)) ?></span>
-            </div>
-            <div class="text-xs text-muted"><?= e($item['details']) ?></div>
-          </div>
-        <?php endforeach; ?>
-      <?php endif; ?>
-    </div>
-  </aside>
-</div>
-
-<?php
-require_once __DIR__ . '/includes/admin_footer.php';
+<div class="page-header"><div><h1 class="page-title">My profile</h1><p class="text-muted"><?= e(office_role((string) $user['role'])) ?>, on the staff since <?= e(uthenga_local_time((string) ($user['created_at'] ?? $user['joined_date']), 'j F Y')) ?>.</p></div></div>
+<?php if ($notice !== ''): ?><div class="alert alert-success" role="status"><?= e($notice) ?></div><?php endif; ?>
+<?php if ($spare): ?><section class="staff-pass"><h2>Keep these spare codes</h2><p>Each one works once, for a day when you do not have your phone. Write them down now, because they are not shown again.</p><ul class="ac-backup"><?php foreach ($spare as $c): ?><li><code><?= e($c) ?></code></li><?php endforeach; ?></ul></section><?php endif; ?>
+<div class="vw-split vw-split--even"><div>
+  <section><h2>Your details</h2><?= $say('details') ?><form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="do" value="details">
+    <label class="form-label" for="pn">Name</label><input class="form-control" id="pn" name="name" maxlength="120" autocomplete="name" required value="<?= $v('name') ?>">
+    <label class="form-label" for="pp">Phone</label><input class="form-control" id="pp" type="tel" name="phone" maxlength="30" autocomplete="tel" required value="<?= $v('phone') ?>">
+    <label class="form-label" for="pe">Email</label><input class="form-control" id="pe" type="email" name="email" maxlength="180" autocomplete="email" required <?= $set ? 'readonly' : '' ?> value="<?= $v('email') ?>" data-now="<?= e(strtolower((string) $user['email'])) ?>">
+    <?php if ($set): ?><p class="text-muted" style="margin:0">Your email and password are set on the server.</p><?php else: ?><div data-proof hidden><label class="form-label" for="pw">Your password, to change the email</label><input class="form-control" id="pw" type="password" name="proof" autocomplete="current-password"></div><?php endif; ?>
+    <p><button class="btn btn-primary">Save</button></p></form></section>
+  <?php if (!$set): ?><section><h2>Password</h2><?= $say('password') ?><form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="do" value="password">
+    <label class="form-label" for="p0">Password you have now</label><input class="form-control" id="p0" type="password" name="current" autocomplete="current-password" required>
+    <label class="form-label" for="p1">New password, 10 characters or more</label><input class="form-control" id="p1" type="password" name="password" minlength="10" autocomplete="new-password" required>
+    <label class="form-label" for="p2">New password again</label><input class="form-control" id="p2" type="password" name="password2" minlength="10" autocomplete="new-password" required>
+    <p><button class="btn btn-secondary">Change password</button></p></form></section><?php endif; ?>
+</div><div>
+  <?php if ($canCode): ?><section><h2 id="code">A code when you sign in</h2><?= $say('code_on') . $say('code_off') ?>
+    <?php if (!empty($user['two_factor_enabled'])): ?><p>On. Someone who finds out your password still cannot get in without your phone.</p><details <?= $where === 'code_off' && $error !== '' ? 'open' : '' ?>><summary>Turn it off</summary><form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="do" value="code_off"><label class="form-label" for="o1">Your password</label><input class="form-control" id="o1" type="password" name="proof" autocomplete="current-password" required><p><button class="btn btn-secondary">Turn off</button></p></form></details>
+    <?php else: ?><p>Off. Turn it on and nobody can get into the office with only your password. You need an app such as Google Authenticator on your phone.</p><details class="ac-2fa" <?= $where === 'code_on' && $error !== '' ? 'open' : '' ?>><summary>Turn it on</summary>
+      <p>Scan this with the app, then type the six numbers it shows.</p><div class="qr-code ac-qr" data-qr="<?= e(TotpHelper::otpauthUrl((string) $user['email'], $secret)) ?>" role="img" aria-label="Setup code"></div><p>On your phone now? Type this into the app instead: <strong><?= e(implode(' ', str_split($secret, 4))) ?></strong></p>
+      <form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="do" value="code_on"><label class="form-label" for="c1">Six numbers from the app</label><input class="form-control" id="c1" name="code" inputmode="numeric" maxlength="7" autocomplete="one-time-code" required><label class="form-label" for="c2">Your password</label><input class="form-control" id="c2" type="password" name="proof" autocomplete="current-password" required><p><button class="btn btn-primary">Turn on</button></p></form></details><?php endif; ?></section><?php endif; ?>
+  <?php if ($devices): ?><section><h2>Where you are signed in</h2><ul class="vw-latest"><?php foreach ($devices as $d): ?><li><div><strong><?= e($d['browser'] . ' on ' . $d['os']) ?></strong><span class="cx-none"> <?= e(uthenga_local_time((string) $d['last_active_at'], 'j M, H:i')) ?></span></div><?php if ($d['here']): ?><span>This device</span><?php else: ?><form method="post"><?= $csrf ?><input type="hidden" name="do" value="device"><input type="hidden" name="id" value="<?= (int) $d['id'] ?>"><button class="ut-link">Sign out</button></form><?php endif; ?></li><?php endforeach; ?></ul></section><?php endif; ?>
+  <?php if ($did): ?><section><h2>What you did last</h2><ul class="vw-latest"><?php foreach ($did as $a): ?><li><div><strong><?= e(office_action((string) $a['action'])) ?></strong><span class="cx-none"> <?= e(office_detail((string) $a['details'])) ?></span></div><span><?= e(uthenga_local_time((string) $a['created_at'], 'j M, H:i')) ?></span></li><?php endforeach; ?></ul></section><?php endif; ?>
+</div></div>
+<script src="<?= BASE_URL ?>assets/js/qrcode-generator.js?v=<?= uthenga_asset_version('assets/js/qrcode-generator.js') ?>"></script>
+<script>(() => { const mail = document.getElementById('pe'), proof = document.querySelector('[data-proof]'); if (!proof) return; const show = () => { proof.hidden = mail.value.trim().toLowerCase() === mail.dataset.now; proof.querySelector('input').required = !proof.hidden; }; mail.addEventListener('input', show); show(); })();</script>
+<?php require_once __DIR__ . '/includes/admin_footer.php';

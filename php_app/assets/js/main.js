@@ -575,12 +575,14 @@ document.querySelectorAll('.btn-toggle-user').forEach(btn => {
 document.querySelectorAll('.btn-refund').forEach(btn => {
   btn.addEventListener('click', async () => {
     const id = btn.dataset.bookingId;
-    if (!confirm(`Issue full refund for booking ${id}?`)) return;
+    if (!confirm(btn.dataset.says)) return;
+    btn.disabled = true;
     const data = await api('refund_booking', { booking_id: id });
     if (data.success) {
       location.reload();
     } else {
-      alert(data.message || 'Refund failed.');
+      btn.disabled = false;
+      alert(data.message || 'That did not work. Please try again.');
     }
   });
 });
