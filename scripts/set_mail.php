@@ -10,14 +10,34 @@ $ask = static function (string $label, bool $hidden = false): string {
     return $value;
 };
 echo "1  Brevo (free account at brevo.com, sends as info@uthenga.co)\n2  A Gmail account with an app password\n3  Another service\n";
-$choice = $ask('Which one, 1, 2 or 3');
+$choice = $argv[1] ?? $ask('Which one, 1, 2 or 3');
 if (!in_array($choice, ['1', '2', '3'], true)) exit("Nothing was changed.\n");
 $host = ['1' => 'smtp-relay.brevo.com', '2' => 'smtp.gmail.com'][$choice] ?? $ask('Server name');
 $port = $choice === '3' ? $ask('Port, usually 587') : '587';
-$user = $ask($choice === '2' ? 'The Gmail address' : ($choice === '1' ? 'Login shown on the SMTP page in Brevo' : 'Login'));
-$pass = $ask($choice === '2' ? 'App password' : ($choice === '1' ? 'SMTP key (not the API key)' : 'Password'), true);
-if ($choice === '2') $pass = str_replace(' ', '', $pass);
-if ($host === '' || $user === '' || $pass === '' || preg_match('/["\'\\\\]/', $host . $user . $pass)) exit("Something was empty or had a quote in it. Nothing was changed.\n");
+$user = $argv[2] ?? $ask($choice === '2' ? 'The Gmail address' : ($choice === '1' ? 'Login shown on the SMTP page in Brevo' : 'Login'));
+if ($choice === '1') echo "Login: $user\n";
+if ($host === '' || $user === '' || preg_match('/["\'\\\\]/', $host . $user)) exit("Something was empty or had a quote in it. Nothing was changed.\n");
+// A hidden paste is easy to get wrong, so say what arrived without ever showing it.
+$pass = '';
+for ($try = 1; $try <= 5; $try++) {
+    $pass = $ask($choice === '2' ? 'App password' : ($choice === '1' ? 'Paste the SMTP key, then press Enter (it stays hidden)' : 'Password'), true);
+    $pass = preg_replace('/\x1b\[\d*~|[^\x21-\x7e]/', '', $pass); // marks a terminal adds around a paste, spaces, line ends
+    $n = strlen($pass);
+    $wrong = match (true) {
+        $n === 0 => 'Nothing arrived. Click in the black box first, then paste.',
+        (bool) preg_match('/["\'\\\\]/', $pass) => 'That has a quote or backslash in it, so it is not the key.',
+        $choice === '2' && $n !== 16 => "That was $n characters. An app password has 16.",
+        $choice === '1' && str_starts_with($pass, 'xkeysib-') => 'That is an API key. Use an SMTP key, from the SMTP tab in Brevo.',
+        $choice === '1' && str_contains($pass, '*') => 'That is the hidden version with stars. Only a new key can be copied, so create one in Brevo.',
+        $choice === '1' && str_starts_with($pass, 'xsmtpsib-') && substr_count($pass, 'xsmtpsib-') > 1 => 'The key was pasted more than once. Paste it one time.',
+        $choice === '1' && !str_starts_with($pass, 'xsmtpsib-') && $n !== 15 => "That was $n characters and does not look like an SMTP key. It should start with xsmtpsib-.",
+        $choice === '1' && $n !== 15 && $n < 64 => "Only $n characters arrived, so part of the key is missing. Copy it again with Brevo's copy button.",
+        default => '',
+    };
+    if ($wrong === '') { echo "Received $n characters.\n"; break; }
+    echo $wrong, "\n";
+    if ($try === 5) exit("Nothing was changed.\n");
+}
 $new = ['UTHENGA_SMTP_HOST' => $host, 'UTHENGA_SMTP_PORT' => $port, 'UTHENGA_SMTP_USER' => $user, 'UTHENGA_SMTP_PASS' => $pass,
     // Gmail only sends as the account itself.
     'UTHENGA_MAIL_FROM_EMAIL' => $choice === '2' ? $user : 'info@uthenga.co'];
@@ -28,7 +48,12 @@ $to = $ask('Your own email address, for a test');
 if (!filter_var($to, FILTER_VALIDATE_EMAIL)) exit("That is not an email address. Nothing was changed.\n");
 try {
     uthenga_smtp_send(MAIL_FROM_EMAIL, $to, ['To: ' . $to, 'From: Uthenga <' . MAIL_FROM_EMAIL . '>', 'Subject: Uthenga email is working', 'Date: ' . date(DATE_RFC2822), 'Message-ID: <' . bin2hex(random_bytes(12)) . '@uthenga.co>', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8'], "Sign-up codes from Uthenga will now come this way.\r\n");
-} catch (Throwable $error) { exit('It did not work: ' . $error->getMessage() . "\nNothing was changed.\n"); }
+} catch (Throwable $error) {
+    $said = $error->getMessage();
+    echo 'It did not work: ', $said, "\n";
+    if (str_contains($said, '535')) echo "The service does not know this login and key together. Create a new key and paste that one.\n";
+    exit("Nothing was changed.\n");
+}
 $lines = array_filter(is_file($file) ? file($file, FILE_IGNORE_NEW_LINES) : [], static fn($l) => !preg_match('/^(' . implode('|', array_keys($new)) . ')=/', $l));
 foreach ($new as $name => $value) $lines[] = $name . '="' . $value . '"';
 $old = umask(0077);
