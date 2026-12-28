@@ -125,9 +125,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             if (strtolower($paymentStatus) !== strtolower((string) $order['payment_status'])) {
                 throw new RuntimeException('Payment status is provider-controlled and cannot be changed from Admin order management.');
             }
-            if (in_array($status, ['confirmed', 'preparing', 'assigned_to_rider', 'out_for_delivery', 'delivered'], true) && strtolower((string) $order['payment_status']) !== 'paid') {
-                throw new RuntimeException('An unpaid order cannot be fulfilled. Verify payment through the authorised payment workflow.');
-            }
+            uthenga_shop_check_move($order, $status, !empty($_POST['cash_collected']));
 
             $updates = [
                 'order_status = ?',
@@ -159,7 +157,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
                 array_merge($params, [$orderId])
             );
 
-            if (uthenga_table_exists('shop_deliveries')) {
+            if ($status === 'cancelled' && $order['order_status'] !== 'cancelled') uthenga_shop_restore_stock($orderId);
+            if ($riderId && uthenga_table_exists('shop_deliveries')) { // no rider, nothing to track
                 $deliveryStatus = match ($status) {
                     'confirmed' => 'assigned',
                     'preparing' => 'assigned',
@@ -185,25 +184,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             }
 
             if (!empty($order['user_id'])) {
-                $notificationTitle = 'Order Updated';
-                $notificationMessage = 'Your order ' . $order['order_number'] . ' status has been updated to ' . $status . '.';
-                if ($status === 'confirmed') {
-                    $notificationTitle = 'Order Confirmed';
-                    $notificationMessage = 'Your order ' . $order['order_number'] . ' has been confirmed and is now being prepared.';
-                } elseif ($status === 'preparing') {
-                    $notificationTitle = 'Order Preparing';
-                    $notificationMessage = 'Your order ' . $order['order_number'] . ' is now being prepared for dispatch.';
-                } elseif ($status === 'assigned_to_rider' || $status === 'out_for_delivery') {
-                    $notificationTitle = 'Order Dispatched';
-                    $notificationMessage = 'Your order ' . $order['order_number'] . ' has been assigned to a rider and is on the way.';
-                } elseif ($status === 'delivered') {
-                    $notificationTitle = 'Order Delivered';
-                    $notificationMessage = 'Your order ' . $order['order_number'] . ' has been delivered successfully.';
-                } elseif ($status === 'cancelled') {
-                    $notificationTitle = 'Order Cancelled';
-                    $notificationMessage = 'Your order ' . $order['order_number'] . ' has been cancelled.';
-                }
-                uthenga_shop_notify_user((string) $order['user_id'], 'shop', $notificationTitle, $notificationMessage);
+                $said = uthenga_shop_order_news($status);
+                if ($said !== '' && $status !== $order['order_status']) uthenga_shop_notify_user((string) $order['user_id'], 'shop', 'Your drinks order', 'Order ' . $order['order_number'] . ' ' . $said);
             }
             $flashMessage = 'Order updated.';
         } elseif ($action === 'adjust_stock') {
@@ -261,7 +243,7 @@ $categories = uthenga_table_exists('shop_categories') ? dbQuery('SELECT * FROM s
 $suppliers = uthenga_table_exists('shop_suppliers') ? dbQuery('SELECT * FROM shop_suppliers ORDER BY name ASC') : [];
 $warehouses = uthenga_table_exists('shop_warehouses') ? dbQuery('SELECT * FROM shop_warehouses ORDER BY name ASC') : [];
 $products = uthenga_table_exists('shop_products')
-    ? dbQuery("SELECT p.*, c.name AS category_name, s.name AS supplier_name, w.name AS warehouse_name FROM shop_products p LEFT JOIN shop_categories c ON c.id = p.category_id LEFT JOIN shop_suppliers s ON s.id = p.supplier_id LEFT JOIN shop_warehouses w ON w.id = p.warehouse_id WHERE p.deleted_at IS NULL ORDER BY p.created_at DESC LIMIT 30")
+    ? dbQuery("SELECT p.*, c.name AS category_name, s.name AS supplier_name, w.name AS warehouse_name FROM shop_products p LEFT JOIN shop_categories c ON c.id = p.category_id LEFT JOIN shop_suppliers s ON s.id = p.supplier_id LEFT JOIN shop_warehouses w ON w.id = p.warehouse_id WHERE p.deleted_at IS NULL ORDER BY c.sort_order, p.name LIMIT 500")
     : [];
 $deletedProducts = uthenga_table_exists('shop_products')
     ? dbQuery("SELECT p.*, c.name AS category_name, s.name AS supplier_name, w.name AS warehouse_name FROM shop_products p LEFT JOIN shop_categories c ON c.id = p.category_id LEFT JOIN shop_suppliers s ON s.id = p.supplier_id LEFT JOIN shop_warehouses w ON w.id = p.warehouse_id WHERE p.deleted_at IS NOT NULL ORDER BY p.deleted_at DESC LIMIT 15")
@@ -307,7 +289,7 @@ $metrics = [
     'products' => count($products),
     'categories' => count($categories),
     'orders' => count($orders),
-    'revenue' => uthenga_table_exists('shop_orders') ? (dbQueryOne("SELECT COALESCE(SUM(total_amount),0) AS total FROM shop_orders WHERE LOWER(payment_status) IN ('paid','authorized','partially_paid')") ?: ['total' => 0]) : ['total' => 0],
+    'revenue' => uthenga_table_exists('shop_orders') ? (dbQueryOne("SELECT COALESCE(SUM(total_amount),0) AS total FROM shop_orders WHERE LOWER(payment_status) IN ('paid','authorized','partially_paid')")['total'] ?? 0) : 0,
     'low_stock' => uthenga_table_exists('shop_products') ? dbCount('SELECT COUNT(*) FROM shop_products WHERE stock_quantity <= low_stock_threshold') : 0,
     'deleted' => count($deletedProducts),
     'riders' => count($riders),
@@ -346,6 +328,7 @@ $section = trim((string) ($_GET['section'] ?? 'overview'));
       <p class="text-muted">Manage the shop catalog, deliveries, orders, and pricing settings.</p>
     </div>
     <div class="dashboard-head-meta">
+      <a href="<?= BASE_URL ?>admin/shop-prices.php" class="btn btn-primary btn-sm">Prices, stock and photos</a>
       <a href="<?= BASE_URL ?>shop.php" class="btn btn-secondary btn-sm">View Shop</a>
       <a href="<?= BASE_URL ?>shop-orders.php" class="btn btn-secondary btn-sm">My Orders</a>
     </div>

@@ -185,6 +185,7 @@ function bt_render_ticket_card(array $t): string {
         <button class="btn btn-primary" <?= $seatsLeft > 0 ? '' : 'disabled' ?> onclick='openSeatSelectionModal(<?= json_encode($dep, JSON_UNESCAPED_SLASHES | JSON_HEX_APOS) ?>)'><?= $seatsLeft > 0 ? 'Choose seats' : 'Sold out' ?></button>
       </article>
     <?php endforeach; ?>
+    <?php require_once __DIR__ . '/includes/coaches.php'; echo ut_coach_routes($fromLoc, $toLoc); ?>
   </div>
 </div>
 <?php endif; ?>

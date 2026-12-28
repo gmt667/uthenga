@@ -3,9 +3,10 @@
  * Uthenga - Admin Payments & Financial Ledger
  */
 $pageTitle = 'Payments & Financials';
-$activeNav = 'admin-transactions';
+$activeNav = 'admin-payments';
 
 require_once __DIR__ . '/includes/admin_header.php';
+require_once __DIR__ . '/../includes/shop_helpers.php';
 
 // Handle saving a new, effective-dated fee rule — never overwrites a rate in
 // place; uthenga_finance_save_fee_rule() closes whatever was active and

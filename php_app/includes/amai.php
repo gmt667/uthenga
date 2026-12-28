@@ -1,25 +1,28 @@
 <?php
 /**
- * Amai answers from what is on sale right now. She works out what is being
- * asked for (a kind of thing, a place, dates, people, a budget), searches the
- * live listings and says what she found. With a Gemini key the wording is
- * warmer, but the things she shows always come from the search.
+ * Uthenga AI answers by looking things up. It works out what is being asked for
+ * (a kind of thing, a place, dates, people, a budget), searches what is on sale,
+ * the drinks shop, what is on elsewhere and the guide to Malawi, and says what it found.
+ * With a Gemini key it can also search the web, and then it names its sources.
+ * It never states a price or a figure that did not come out of one of those searches.
  */
 require_once __DIR__ . '/catalog.php';
 require_once __DIR__ . '/availability.php';
 require_once __DIR__ . '/payment_engine.php';
 require_once __DIR__ . '/tie/bootstrap.php';
 require_once __DIR__ . '/malawi_locations.php';
+require_once __DIR__ . '/malawi_guide.php';
+require_once __DIR__ . '/whats_on.php';
 
 final class UthengaAmai
 {
     private const KINDS = [
         'plan' => '/\b(plan|trip|itinerary|weekend in|holiday|vacation|visit)\b/', 'stay' => '/\b(hotels?|lodges?|hostels?|stay|rooms?|sleep|accommodations?|guest ?houses?|cottages?|beds?)\b/',
-        'event' => '/\b(events?|concerts?|festivals?|gospel|music|shows?|football|sports?|match|matches|happening|going on|what.?s on|(?:is|are) on|tonight|gigs?|comedy|conference)\b/', 'tour' => '/\b(tours?|safaris?|hik(?:e|es|ing)|snorkel\w*|guided|wildlife|boat|dhow|see and do|things to do|attractions?)\b/',
-        'ride' => '/\b(bus(?:es)?|coach(?:es)?|taxis?|rides?|transport|travel from|get to|go to|from \w+ to)\b/', 'car' => '/\b(car hire|hire a car|rent(?:al)?|car rental|airport|driver)\b/', 'drink' => '/\b(drinks?|beers?|wines?|whisk(?:e)?y|gin|spirits?|liquor|carlsberg|shop)\b/',
+        'event' => '/\b(events?|concerts?|festivals?|gospel|music|shows?|football|netball|sports?|match|matches|fixtures?|playing|plays?|happening|going on|what.?s on|(?:is|are) on|tonight|gigs?|comedy|conference)\b/', 'tour' => '/\b(tours?|safaris?|hik(?:e|es|ing)|snorkel\w*|guided|wildlife|boat|dhow|see and do|things to do|attractions?)\b/',
+        'ride' => '/\b(bus(?:es)?|coach(?:es)?|taxis?|rides?|transport|travel from|get to|go to|from \w+ to)\b/', 'car' => '/\b(car hire|hire a car|rent(?:al)?|car rental|airport|driver)\b/', 'drink' => '/\b(drinks?|beers?|wines?|whisk(?:e)?y|gin|vodka|rum|brandy|ciders?|spirits?|liquor|carlsberg|kuche|chibuku|sodas?|soft drinks?|juices?|water|shop)\b/',
     ];
 
-    private const MOODS = ['gospel' => '/\b(gospel|praise|worship|church)\b/', 'sport' => '/\b(football|sports?|match(?:es)?|netball|derby)\b/', 'music' => '/\b(music|concerts?|gigs?|bands?|dj)\b/', 'comedy' => '/\bcomed(?:y|ian)\b/', 'food' => '/\bfood\b/', 'business' => '/\b(conference|business|summit|networking)\b/'];
+    private const MOODS = ['gospel' => '/\b(gospel|praise|worship|church)\b/', 'sport' => '/\b(football|sports?|match(?:es)?|fixtures?|netball|derby|playing)\b/', 'music' => '/\b(music|concerts?|gigs?|bands?|dj)\b/', 'comedy' => '/\bcomed(?:y|ian)\b/', 'food' => '/\bfood\b/', 'business' => '/\b(conference|business|summit|networking)\b/'];
 
     /** @return array{reply:string,items:array,links:array,ask:array} */
     public static function answer(string $message, array &$memory): array
@@ -28,15 +31,65 @@ final class UthengaAmai
         $want = self::understand($text, $memory);
         $memory = array_intersect_key($want, array_flip(['kind', 'place', 'from', 'people', 'budget', 'nights', 'start', 'end']));
         if ($text === '' || preg_match('/^(hi|hie|hello|hey|muli bwanji|moni|good (morning|afternoon|evening))\b[ !.,a-z]{0,20}$/', $text)) {
-            return ['reply' => 'Moni! Tell me where you want to go or what you feel like doing, and I will look at what is on sale.', 'items' => [], 'links' => [], 'ask' => ['What is on this month?', 'A room in Mangochi for two', 'Buses from Lilongwe to Blantyre']];
+            return ['reply' => 'Moni! Tell me where you want to go or what you feel like doing, and I will look at what is on sale.', 'items' => [], 'links' => [], 'ask' => ['What is on this month?', 'Best beaches in Malawi', 'Price of Malawi Gin']];
         }
         if (preg_match('/\b(thanks|thank you|zikomo)\b/', $text)) return ['reply' => 'You are welcome. Travel well.', 'items' => [], 'links' => [], 'ask' => ['Plan a weekend in Zomba']];
         if (preg_match('/\b(refund|cancel|lost|ticket (?:not|did)|paid|complain|support|help desk|my booking)\b/', $text)) return ['reply' => 'Your bookings and tickets are under your account, and you can cancel there too. If something went wrong with a payment, our team will sort it out.', 'items' => [], 'links' => [['My tickets', 'dashboard.php'], ['Ask our team', 'support.php?tab=new']], 'ask' => []];
+        if (preg_match('/\b(who (?:made|built|created|developed|owns)|your (?:developer|maker|creator)|giant ?plus)\b/', $text)) return ['reply' => 'Uthenga and I were built by GiantPlus, a Malawian software company in Lilongwe.', 'items' => [], 'links' => [['Visit GiantPlus', 'https://giantplus-mw.com/']], 'ask' => ['What is on this weekend?']];
+        if (preg_match('/\b(who|what) are you\b|\byour name\b/', $text)) return ['reply' => 'I am Uthenga AI. I look through what is on sale here, what is on around Malawi and the drinks shop, and I know the country\'s towns, parks and beaches. If I cannot find a price, I say so.', 'items' => [], 'links' => [], 'ask' => ['Best beaches in Malawi', 'What is on this weekend?']];
+        // A drink asked for by name is answered with the shop's own price.
+        $wantsPrice = preg_match('/\b(price|cost|how much|bei|ndalama|mtengo)\b/', $text) === 1;
+        if (in_array($want['kind'], ['', 'drink'], true) && ($drinks = self::drinks($text, (int) $want['budget'], $want['kind'] === 'drink'))) {
+            return ['reply' => count($drinks) === 1 ? 'Yes, we have it. This is today\'s price in our shop.' : 'These are in our shop, at today\'s prices.', 'items' => $drinks, 'links' => [['Open the drinks shop', 'shop.php']], 'ask' => ['What is on this weekend?']];
+        }
+        // A coach company or a team asked for by name.
+        require_once __DIR__ . '/coaches.php';
+        foreach (uthenga_whats_on() as $o) if ($o['kind'] === 'bus' && preg_match('/\b' . preg_quote(mb_strtolower(strtok($o['title'], ' ')), '/') . '\b/', $text) && $want['place'] === '' && $want['from'] === '') {
+            $fares = array_filter(uthenga_coach_fares('', '', (string) $o['id']), static fn(array $f): bool => in_array($f['town_from'], ['Blantyre', 'Lilongwe'], true));
+            $items = array_map(static fn(array $f): array => ['title' => $f['town_from'] . ' to ' . $f['town_to'], 'about' => ($l = uthenga_coach_leaves($f['coach_id'], $f['town_from'], $f['town_to'])) ? 'Leaves at ' . $l : 'Ring for the time', 'left' => 'book by phone', 'price' => formatMWK((float) $f['fare']) . ' a seat', 'image' => '', 'url' => 'whats-on.php?id=' . rawurlencode($o['id'])], array_slice(array_values($fares), 0, 6));
+            return ['reply' => $o['title'] . ' runs between ' . $o['venue'] . '. You book by phone on ' . $o['phone'] . ', and fares can change, so check when you ring.', 'items' => $items, 'links' => [['All fares and times', 'whats-on.php?id=' . rawurlencode($o['id'])]], 'ask' => ['Buses from Lilongwe to Blantyre']];
+        }
+        if (in_array($want['kind'], ['', 'event'], true) && ($team = self::team($text))) {
+            $games = self::listings('event', ['place' => '', 'mood' => '', 'budget' => 0] + $want);
+            $games = array_values(array_filter($games, static fn(array $g): bool => stripos($g['title'], $team[1]) !== false));
+            return ['reply' => $games ? 'These are the next ' . $team[0] . ' games I can see.' : 'I cannot see a game for ' . $team[0] . ' yet. Fixtures are added as they are announced.', 'items' => array_slice($games, 0, 6), 'links' => [['All sports', 'events.php?group=sports']], 'ask' => ['Who is playing this weekend?']];
+        }
+        // Something asked for by its own name.
+        if (in_array($want['kind'], ['', 'event'], true) && $want['place'] === '' && ($same = self::named($text))) return ['reply' => 'This is what I have on that.', 'items' => $same, 'links' => [['All events', 'events.php']], 'ask' => ['What is on this weekend?']];
+        // "Where should I go", by what people like.
+        $theme = '';
+        foreach (UTHENGA_GUIDE_THEMES as $key => [$words]) if (preg_match($words, $text)) { $theme = $key; break; }
+        $spot = uthenga_guide_place($text);
+        if (($want['place'] === '' || $want['place'] === 'Lake Malawi') && !$wantsPrice && ($theme !== '' && preg_match('/\b(where|which|best|good|see|visit|go|places?|destinations?|parks?|list)\b/', $text) && !in_array($want['kind'], ['stay', 'ride'], true) || in_array($theme, ['mountain', 'wildlife', 'beach'], true) && $want['kind'] !== 'stay' && str_word_count($text) <= 4 || preg_match('/\b(destinations?|places to (?:go|visit|see)|where (?:should|can|do) (?:i|we) (?:go|visit)|attractions?)\b/', $text))) {
+            $rows = array_filter(UTHENGA_GUIDE, static fn(array $g, string $name): bool => $name !== 'Lake Malawi' && ($theme === '' || str_contains($g[2], $theme)), ARRAY_FILTER_USE_BOTH);
+            if ($theme === '') $rows = array_intersect_key(UTHENGA_GUIDE, array_flip(['Cape Maclear', 'Liwonde National Park', 'Mount Mulanje', 'Nyika National Park', 'Zomba Plateau', 'Likoma Island']));
+            // An animal asked for by name puts the places known for it first.
+            if (preg_match('/\b(elephant|hippo|lion|rhino|zebra|bird|waterfall|snorkel|dive|kayak|museum)/', $text, $m)) uasort($rows, static fn(array $a, array $b): int => (int) (stripos($b[4] . $b[5], $m[1]) !== false) <=> (int) (stripos($a[4] . $a[5], $m[1]) !== false));
+            $items = [];
+            foreach (array_slice($rows, 0, 6, true) as $name => $g) $items[] = ['title' => $name, 'about' => implode(', ', array_filter([$g[0] !== $name ? $g[0] : '', $g[1]])) . '. ' . $g[5], 'left' => '', 'price' => '', 'image' => '', 'url' => 'ai/chat.php?q=' . rawurlencode('Tell me about ' . $name)];
+            return ['reply' => ($theme !== '' ? UTHENGA_GUIDE_THEMES[$theme][1] : 'For a first look at Malawi') . ', I would start with these.', 'items' => $items, 'links' => [['See the map', 'tourism.php'], ['Plan a trip', 'trip-planner.php']], 'ask' => ['Best beaches in Malawi', 'Where can I see elephants?', 'Mountains to hike']];
+        }
+        // Things our own data cannot know. The web can, if searching it is switched on; otherwise say so.
+        $outside = preg_match('/\b(visas?|passport|weather|forecast|exchange rate|fuel|petrol|how far|distance|population|president|vaccin\w*|malaria|entry fee|entrance fee|park fees?|opening (?:hours|times)|electricity|sim card)\b/', $text) === 1;
+        if ($outside || ($want['kind'] === '' && $want['place'] === '' && str_word_count($text) > 2)) {
+            if ($web = self::web($message)) return $web;
+            if ($outside) return ['reply' => 'I do not have that, and I would rather not guess. ' . 'Our team can check it for you.', 'items' => [], 'links' => [['Ask our team', 'support.php']], 'ask' => $spot ? ['Where can I stay in ' . $spot['name'] . '?', 'Buses to ' . ($spot['district'] ?: 'Blantyre')] : ['What is on this month?']];
+        }
         // A place we have never heard of is said out loud, not quietly ignored.
-        $strange = $want['place'] === '' && preg_match('/\b(?:in|to|at|around|near) ([A-Z][a-z]{3,}(?: [A-Z][a-z]+)?)/', $message, $m) && !preg_match('/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Malawi)/', $m[1]) ? $m[1] : '';
+        $strange = $want['place'] === '' && !$spot && preg_match('/\b(?:in|to|at|around|near) ([A-Z][a-z]{3,}(?: [A-Z][a-z]+)?)/', $message, $m) && !preg_match('/^(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Malawi)/', $m[1]) ? $m[1] : '';
         $found = self::search($want);
         if ($strange !== '') $found['reply'] = 'I do not know a place called ' . $strange . ' in Malawi.' . ($found['items'] ? ' This is what I have elsewhere.' : ' Try a town or district.');
         return $found;
+    }
+
+    /** @return array{0:string,1:string}|null the team's name, and the word to look for in fixtures */
+    private static function team(string $text): ?array
+    {
+        $words = ['bullets' => 'fcb-nyasa-big-bullets', 'wanderers' => 'mighty-wanderers', 'silver strikers' => 'silver-strikers', 'flames' => 'flames', 'scorchers' => 'scorchers', 'queens' => 'queens', 'moyale' => 'moyale-barracks', 'mafco' => 'mafco', 'ekhaya' => 'ekhaya-fc', 'creck' => 'creck-sporting', 'mitundu' => 'luanar-mitundu', 'dynamos' => 'dedza-dynamos', 'red lions' => 'red-lions', 'blue eagles' => 'blue-eagles', 'kamuzu barracks' => 'kamuzu-barracks', 'civil service' => 'civil-service-united', 'masters fc' => 'masters-fc', 'karonga united' => 'karonga-united', 'chitipa united' => 'chitipa-united'];
+        $teams = uthenga_teams();
+        foreach ($words as $word => $id) if (preg_match('/\b' . $word . '\b/', $text) && isset($teams[$id])) return [$teams[$id]['name'], $word];
+        foreach ($teams as $t) if (preg_match('/\b' . preg_quote(mb_strtolower($t['name']), '/') . '\b/', $text)) return [$t['name'], $t['name']];
+        return null;
     }
 
     private static function understand(string $t, array $memory): array
@@ -45,6 +98,8 @@ final class UthengaAmai
         foreach (self::KINDS as $kind => $words) if (preg_match($words, $t)) { $want['kind'] = $kind; if ($kind !== 'plan') break; }
         $places = self::places();
         if (preg_match('/\bfrom ([a-z ]+?) to ([a-z ]+?)(?:$|[ ,.?!](?:on|for|with|this|next|tomorrow|today|in)\b|[,.?!])/', $t, $m)) { $want['from'] = self::known($m[1], $places); $want['place'] = self::known($m[2], $places); $want['kind'] = 'ride'; }
+        // "Blantyre to Mzuzu" on its own is a question about travel.
+        elseif (preg_match('/^([a-z ]+?) to ([a-z ]+?)[ ?.!]*$/', $t, $m) && ($a = self::known($m[1], $places)) && ($b = self::known($m[2], $places)) && $a !== $b) { $want['from'] = $a; $want['place'] = $b; $want['kind'] = 'ride'; }
         if ($want['place'] === '') $want['place'] = self::known($t, $places);
         if (preg_match('/\b(\d{1,2}|one|two|three|four|five|six) (?:people|persons?|adults?|guests?|friends|of us)\b/', $t, $m) || preg_match('/\bfor (\d{1,2}|two|three|four|five|six)\b(?! (?:nights?|days?|k\b|,))/', $t, $m)) $want['people'] = self::number($m[1]);
         if (preg_match('/\b(\d{1,2}|one|two|three|four|five|a week) ?(nights?|days?)\b/', $t, $m)) $want['nights'] = max(1, self::number($m[1]) - ($m[2][0] === 'd' ? 1 : 0));
@@ -67,6 +122,7 @@ final class UthengaAmai
         if ($all !== null) return $all;
         $all = ['Cape Maclear' => 'Cape Maclear', 'Lake Malawi' => 'Lake Malawi', 'the lake' => 'Lake Malawi', 'Mzuzu' => 'Mzuzu', 'Nyika' => 'Nyika', 'Likoma' => 'Likoma'];
         foreach (uthenga_malawi_districts() as $d) foreach ([$d['district'], $d['city'], ...($d['aliases'] ?? [])] as $name) if (strlen((string) $name) > 3) $all[$name] = $d['district'];
+        foreach (UTHENGA_GUIDE as $name => $g) foreach ([$name, ...$g[3]] as $n) $all[$n] ??= $name;
         uksort($all, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
         return $all;
     }
@@ -88,6 +144,7 @@ final class UthengaAmai
         if (preg_match('/\bnext week\b/', $t)) return [$d('monday next week'), $d('sunday next week')];
         if (preg_match('/\bthis month\b/', $t)) return [$d('today'), $d('last day of this month')];
         if (preg_match('/\bnext month\b/', $t)) return [$d('first day of next month'), $d('last day of next month')];
+        if (preg_match('/\b(?:on |this |next )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/', $t, $m)) return [$d($m[1]), $d($m[1])];
         $months = 'jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?';
         if (preg_match("/\b(\d{1,2})(?:st|nd|rd|th)? (?:of )?($months)\b/", $t, $m) && ($at = strtotime($m[1] . ' ' . substr($m[2], 0, 3) . ' ' . uthenga_malawi('Y')))) { $day = date('Y-m-d', $at); if ($day < $d('today')) $day = date('Y-m-d', strtotime($day . ' +1 year')); return [$day, $day]; }
         if (preg_match("/\bin ($months)\b/", $t, $m)) { $first = date('Y-m-01', strtotime('1 ' . substr($m[1], 0, 3) . ' ' . uthenga_malawi('Y'))); if (date('Y-m-t', strtotime($first)) < $d('today')) $first = date('Y-m-d', strtotime($first . ' +1 year')); return [max($first, $d('today')), date('Y-m-t', strtotime($first))]; }
@@ -112,7 +169,7 @@ final class UthengaAmai
                 $noun = ['stay' => ['place to stay', 'places to stay'], 'event' => ['event', 'events'], 'tour' => ['tour', 'tours']][$w['kind']];
                 $items = self::listings($type, $w);
                 $under = $w['budget'] ? ' for ' . formatMWK($w['budget']) . ' or less' : '';
-                if ($items) { $n = count($items); $reply = 'I found ' . $n . ' ' . ($w['mood'] !== '' && $w['kind'] === 'event' ? $w['mood'] . ' ' : '') . $noun[$n === 1 ? 0 : 1] . $in . $when . $under . '.' . ($w['kind'] === 'stay' ? ' Prices are for one night.' : ''); }
+                if ($items) { $n = count($items); $reply = 'I found ' . $n . ' ' . ($w['mood'] !== '' && $w['kind'] === 'event' ? ($w['mood'] === 'sport' ? 'sports' : $w['mood']) . ' ' : '') . $noun[$n === 1 ? 0 : 1] . $in . $when . $under . '.' . ($w['kind'] === 'stay' ? ' Prices are for one night.' : ''); }
                 else {
                     $items = array_slice(self::listings($type, ['start' => '', 'end' => '', 'budget' => 0, 'mood' => ''] + $w) ?: self::listings($type, ['place' => '', 'budget' => 0, 'mood' => ''] + $w), 0, 4);
                     $reply = 'Nothing is on sale' . $in . $when . $under . '.' . ($items ? ' These are the closest I can find.' : '');
@@ -121,22 +178,24 @@ final class UthengaAmai
             case 'ride':
                 $items = self::rides($w, $people);
                 $route = ($w['from'] !== '' ? ' from ' . $w['from'] : '') . ($w['place'] !== '' ? ' to ' . $w['place'] : '');
-                return ['reply' => $items ? 'These leave next' . $route . $when . ' and still have ' . ($people > 1 ? $people . ' seats' : 'seats') . '.' : 'I cannot see any seats' . $route . $when . '. More are added closer to the day, or you can hire a car.', 'items' => $items, 'links' => [['All buses', 'bus-tickets.php'], ['Shared taxis', 'mbanda/index.php']], 'ask' => $w['place'] !== '' ? ['Where can I stay in ' . $w['place'] . '?', 'What is on in ' . $w['place'] . '?'] : ['Buses from Lilongwe to Blantyre']];
+                return ['reply' => $items && str_starts_with($items[0]['url'], 'whats-on') ? 'These coaches run' . $route . '. You book with them by phone, and fares can change, so check when you ring.' : ($items ? 'These leave next' . $route . $when . ' and still have ' . ($people > 1 ? $people . ' seats' : 'seats') . '.' : 'I cannot see any seats' . $route . $when . '. More are added closer to the day, or you can hire a car.'), 'items' => $items, 'links' => [['All buses', 'bus-tickets.php'], ['Shared taxis', 'mbanda/index.php']], 'ask' => $w['place'] !== '' ? ['Where can I stay in ' . $w['place'] . '?', 'What is on in ' . $w['place'] . '?'] : ['Buses from Lilongwe to Blantyre']];
             case 'car': return ['reply' => 'You can hire a car by the day, or book a driver to meet you at the airport. Our office confirms before you pay.', 'items' => [], 'links' => [['Hire a car', 'car-rental.php'], ['Airport driver', 'airport-transfer.php']], 'ask' => ['Buses from Lilongwe to Blantyre']];
             case 'drink': return ['reply' => 'Our own shop sells beer, wine and spirits to adults, delivered or collected.', 'items' => [], 'links' => [['Open the drinks shop', 'shop.php']], 'ask' => ['What is on this weekend?']];
         }
         if ($w['place'] !== '') {
             $items = array_slice(array_merge(array_slice(self::listings('event', $w), 0, 2), array_slice(self::listings('accommodation', $w), 0, 2), array_slice(self::listings('tour', $w), 0, 2)), 0, 5);
-            $about = current(array_filter(uthenga_malawi_districts(), static fn(array $d): bool => $d['district'] === $w['place']))['summary'] ?? '';
-            return ['reply' => trim($about . ($items ? ' Here is what you can book there.' : ' Nothing there is on sale yet.')), 'items' => $items, 'links' => [['Plan a trip to ' . $w['place'], $plan]], 'ask' => ['Where can I stay in ' . $w['place'] . '?', 'Buses to ' . $w['place']]];
+            $spot = uthenga_guide_place($w['place']);
+            $about = $spot ? $spot['about'] . ' ' . $spot['do'] : (current(array_filter(uthenga_malawi_districts(), static fn(array $d): bool => $d['district'] === $w['place']))['summary'] ?? '');
+            return ['reply' => trim($about . ($items ? ' Here is what I found there.' : ' Nothing there is on sale on Uthenga yet.')), 'items' => $items, 'links' => [['Plan a trip to ' . $w['place'], $plan]], 'ask' => ['Where can I stay in ' . $w['place'] . '?', 'Buses to ' . ($spot['district'] ?? '' ?: $w['place'])]];
         }
-        return ['reply' => 'I can find events, places to stay, buses, taxis and tours in Malawi. Tell me a place, a date, or what you enjoy.', 'items' => [], 'links' => [], 'ask' => ['What is on this month?', 'A lodge by the lake under 150,000', 'Plan 3 days in Mangochi for two']];
+        return ['reply' => 'I did not catch that, and I would rather not guess. I can find events, places to stay, buses, taxis, tours and drinks, and tell you about places in Malawi.', 'items' => [], 'links' => [], 'ask' => ['What is on this month?', 'Best beaches in Malawi', 'Price of Malawi Gin']];
     }
 
     private static function listings(string $type, array $w): array
     {
         $found = [];
         $place = $w['place'] === 'Lake Malawi' ? '' : $w['place'];
+        if (isset(UTHENGA_GUIDE[$place]) && UTHENGA_GUIDE[$place][0] !== '') $place = dbCount('SELECT COUNT(*) FROM listings WHERE listing_type = ? AND is_active = 1 AND (location LIKE ? OR title LIKE ?)', [$type, "%$place%", "%$place%"]) ? $place : UTHENGA_GUIDE[$place][0];
         $lake = $w['place'] === 'Lake Malawi';
         foreach (dbQuery("SELECT * FROM listings WHERE listing_type = ? AND is_active = 1 AND (? = '' OR location LIKE ? OR title LIKE ?) AND (? = 0 OR location REGEXP 'Lake|Mangochi|Nkhata|Salima|Maclear|Likoma|Monkey') LIMIT 120", [$type, $place, "%$place%", "%$place%", $lake ? 1 : 0]) as $l) {
             $meta = json_decode((string) $l['meta'], true) ?: [];
@@ -159,6 +218,15 @@ final class UthengaAmai
             if ($live['total'] < 1 || ($w['budget'] && $price > $w['budget'])) continue;
             $found[] = ['title' => (string) $l['title'], 'about' => $about, 'left' => uthenga_left_words($live['total'], $live['unit'], $live['when']), 'price' => $price > 0 ? formatMWK($price) . (['accommodation' => ' a night', 'tour' => ' a person'][$type] ?? '') : 'Free', 'image' => (string) $l['image'], 'url' => 'event-details.php?type=' . ($type === 'accommodation' ? 'property' : $type) . '&id=' . rawurlencode($l['id']), 'sort' => $sort];
         }
+        // What we list but do not sell counts too, and says so.
+        if ($type === 'event') foreach (uthenga_whats_on(['dated' => true]) as $o) {
+            $words = mb_strtolower($o['kind'] . ' ' . uthenga_whats_on_title($o) . ' ' . $o['about']);
+            if ($w['start'] && ($o['starts_on'] < $w['start'] || $o['starts_on'] > $w['end'])) continue;
+            if ($place !== '' && stripos($o['city'] . ' ' . $o['venue'], $place) === false || $lake) continue;
+            if (($w['mood'] ?? '') !== '' && !preg_match(['gospel' => '/gospel/', 'sport' => '/football/', 'music' => '/music|gospel/', 'comedy' => '/comed/', 'food' => '/food|wine/', 'business' => '/conference|summit/'][$w['mood']], $words)) continue;
+            if ($w['budget'] && ($o['price_from'] === null || $o['price_from'] > $w['budget'])) continue;
+            $found[] = ['title' => uthenga_whats_on_title($o), 'about' => date('l j F', strtotime($o['starts_on'])) . ($o['starts_at'] ? ', ' . substr($o['starts_at'], 0, 5) : '') . ', ' . $o['venue'], 'left' => 'not sold on Uthenga', 'price' => $o['price_from'] !== null ? 'From ' . formatMWK((float) $o['price_from']) : 'Price not given', 'image' => '', 'url' => 'whats-on.php?id=' . rawurlencode($o['id']), 'sort' => $o['starts_on']];
+        }
         usort($found, static fn(array $a, array $b): int => $a['sort'] <=> $b['sort']);
         return array_map(static function (array $i): array { unset($i['sort']); return $i; }, $found);
     }
@@ -174,12 +242,19 @@ final class UthengaAmai
                 if ($seats < $people || !$fits(substr($at, 0, 10))) continue;
                 $found[] = ['title' => $d['origin'] . ' to ' . $d['destination'], 'about' => date('H:i, l j F', strtotime($at)) . ', ' . $d['operator'], 'left' => uthenga_left_words($seats, 'seat'), 'price' => formatMWK((float) min(array_column($d['seat_classes'], 'price'))) . ' a seat', 'image' => '', 'at' => $at, 'url' => 'bus-tickets.php?' . http_build_query(['from' => $d['origin'], 'to' => $d['destination'], 'date' => substr($at, 0, 10), 'passengers' => $people])];
             }
-        } catch (Throwable $error) { error_log('[Amai] ' . $error->getMessage()); }
+        } catch (Throwable $error) { error_log('[Uthenga AI] ' . $error->getMessage()); }
         foreach (dbQuery("SELECT * FROM ride_sharing_trips WHERE status = 'open' AND departure_datetime > ? AND available_seats - booked_seats >= ? AND pickup_location LIKE ? AND destination LIKE ? ORDER BY departure_datetime LIMIT 10", [uthenga_malawi('Y-m-d H:i:s'), $people, '%' . $w['from'] . '%', '%' . $w['place'] . '%']) as $t) {
             if (!$fits(substr($t['departure_datetime'], 0, 10))) continue;
             $found[] = ['title' => $t['pickup_location'] . ' to ' . $t['destination'], 'about' => date('H:i, l j F', strtotime($t['departure_datetime'])) . ', shared taxi', 'left' => uthenga_left_words($t['available_seats'] - $t['booked_seats'], 'seat'), 'price' => formatMWK((float) $t['price_per_seat']) . ' a seat', 'image' => (string) ($t['image_url'] ?? ''), 'at' => substr($t['departure_datetime'], 0, 16), 'url' => 'mbanda/trip_detail.php?id=' . rawurlencode($t['id'])];
         }
         usort($found, static fn(array $a, array $b): int => $a['at'] <=> $b['at']);
+        // Coaches sold by phone, with the fare the company publishes.
+        require_once __DIR__ . '/coaches.php';
+        if ($w['from'] !== '' || $w['place'] !== '') foreach (array_slice(uthenga_coach_fares((string) $w['from'], (string) $w['place']), 0, $found ? 3 : 6) as $n => $f) {
+            $leaves = uthenga_coach_leaves($f['coach_id'], $f['town_from'], $f['town_to']);
+            $found[] = ['title' => $f['town_from'] . ' to ' . $f['town_to'], 'about' => $f['company'] . ($leaves ? ', leaves at ' . $leaves : '') . '. Ring ' . ($f['office_phone'] ?: $f['phone']) . ' to book.', 'left' => 'book by phone', 'price' => formatMWK((float) $f['fare']) . ' a seat', 'image' => '', 'at' => '9' . $n, 'url' => 'whats-on.php?id=' . rawurlencode($f['coach_id'])];
+        }
+        if (!$found) foreach (uthenga_whats_on() as $o) if ($o['kind'] === 'bus' && ($w['place'] === '' || stripos($o['venue'] . ' ' . $o['about'], $w['place']) !== false) && ($w['from'] === '' || stripos($o['venue'] . ' ' . $o['about'], $w['from']) !== false)) $found[] = ['title' => $o['title'], 'about' => 'Not sold on Uthenga. Ring ' . $o['phone'] . ' for times and today\'s fare.', 'left' => '', 'price' => 'Ask for the fare', 'image' => '', 'at' => '9', 'url' => 'whats-on.php?id=' . rawurlencode($o['id'])];
         return array_map(static function (array $i): array { unset($i['at']); return $i; }, array_slice($found, 0, 6));
     }
 
@@ -191,14 +266,82 @@ final class UthengaAmai
         $facts = json_encode(['answer' => $answer['reply'], 'found' => array_map(static fn(array $i): array => array_diff_key($i, ['image' => 1, 'url' => 1]), $answer['items'])], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $ask = curl_init(rtrim((string) uthenga_env('GEMINI_API_URL', 'https://generativelanguage.googleapis.com/v1beta'), '/') . '/models/' . rawurlencode((string) uthenga_env('GEMINI_MODEL', 'gemini-flash-latest')) . ':generateContent');
         curl_setopt_array($ask, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 8, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-goog-api-key: ' . $key], CURLOPT_POSTFIELDS => json_encode([
-            'system_instruction' => ['parts' => [['text' => 'You are Amai, a friendly travel helper on a Malawian booking site. Reply in one to three short, plain sentences, in the language of the question. Use only the facts given. Never add a place, price, date or promise that is not in them. The items are shown under your words, so do not list them. No emoji, no markdown.']]],
+            'system_instruction' => ['parts' => [['text' => 'You are Uthenga AI, a friendly travel helper on a Malawian booking site. Reply in one to three short, plain sentences, in the language of the question. Use only the facts given. Never add a place, price, number, date or promise that is not in them. The items are shown under your words, so do not list them. No emoji, no markdown.']]],
             'contents' => [['role' => 'user', 'parts' => [['text' => "Question: $question\nFacts: $facts"]]]], 'generationConfig' => ['temperature' => 0.4, 'maxOutputTokens' => 300],
         ])]);
         $raw = curl_exec($ask);
         $status = curl_getinfo($ask, CURLINFO_HTTP_CODE);
         curl_close($ask);
         $said = $status === 200 ? trim((string) (json_decode((string) $raw, true)['candidates'][0]['content']['parts'][0]['text'] ?? '')) : '';
-        if ($said === '') { error_log('[Amai] Gemini answered ' . $status); return $answer['reply']; }
-        return mb_substr($said, 0, 700);
+        if ($said === '') { error_log('[Uthenga AI] Gemini answered ' . $status); return $answer['reply']; }
+        return self::honest($said, $question . ' ' . $facts) ? mb_substr($said, 0, 700) : $answer['reply'];
+    }
+
+    /** Every figure in the wording must be in what was looked up. One that is not means it was made up. */
+    public static function honest(string $said, string $facts): bool
+    {
+        $figures = static fn(string $t): array => array_map(static fn(string $n): string => ltrim(preg_replace('/\D/', '', $n), '0'), preg_match_all('/\d[\d,. ]*\d|\d/', $t, $m) ? $m[0] : []);
+        $known = $figures($facts);
+        foreach ($figures($said) as $n) if ($n !== '' && !in_array($n, $known, true)) { error_log('[Uthenga AI] Dropped wording with a figure nobody looked up.'); return false; }
+        return true;
+    }
+
+    /** Events, stays and tours whose name shares its unusual words with the question. */
+    private static function named(string $t): array
+    {
+        $common = ['the', 'and', 'for', 'with', 'music', 'concert', 'show', 'festival', 'gospel', 'football', 'events', 'event', 'tour', 'tours', 'united', 'malawi', 'year', 'end', 'live', 'lake', 'park', 'game', 'city', 'night', 'food', 'weekend', 'this', 'blantyre', 'lilongwe', 'mzuzu', 'zomba', 'tickets', 'ticket', 'price', 'what', 'when', 'how', 'much'];
+        $asked = array_diff(array_filter(preg_split('/[^a-z0-9]+/', $t), static fn(string $x): bool => strlen($x) > 2), $common);
+        if (!$asked) return [];
+        $any = ['place' => '', 'start' => '', 'end' => '', 'budget' => 0, 'mood' => ''];
+        $hits = [];
+        foreach (array_merge(self::listings('event', $any), self::listings('tour', $any), self::listings('accommodation', $any)) as $i) {
+            $score = count(array_intersect($asked, preg_split('/[^a-z0-9]+/', mb_strtolower($i['title']))));
+            if ($score) $hits[] = [$score, $i];
+        }
+        if (!$hits) return [];
+        $top = max(array_column($hits, 0));
+        return array_slice(array_column(array_filter($hits, static fn(array $h): bool => $h[0] === $top), 1), 0, 6);
+    }
+
+    /** Drinks in the shop that the question names, by brand first and then by kind. */
+    private static function drinks(string $t, int $budget, bool $browse): array
+    {
+        if (!uthenga_table_exists('shop_products')) return [];
+        $rows = dbQuery("SELECT p.name, p.slug, p.price, p.stock_quantity, p.unit_label, c.name AS category FROM shop_products p LEFT JOIN shop_categories c ON c.id = p.category_id WHERE p.deleted_at IS NULL AND p.status = 'active' ORDER BY p.is_featured DESC, p.name");
+        $dull = ['water', 'juice', 'beer', 'wine', 'sweet', 'dry', 'original', 'orange', 'red', 'gold', 'fruit', 'pack', 'green', 'special', 'malawi', 'premier', 'street', 'black', 'label', 'soda'];
+        $kinds = ['beer' => 'beer', 'wine' => 'wine', 'spirit' => 'spirit|whisky|whiskey|gin|vodka|rum|brandy|liquor', 'cider' => 'cider', 'soft' => 'soda|soft drink|fanta|coke|sprite|sobo', 'water' => 'water', 'juice' => 'juice', 'energy' => 'energy'];
+        $named = $ofKind = [];
+        foreach ($rows as $r) {
+            if ($r['stock_quantity'] < 1 || ($budget && $r['price'] > $budget)) continue;
+            $name = mb_strtolower($r['name']);
+            $score = 0;
+            foreach (preg_split('/[^a-z0-9\']+/', $name) as $word) if (strlen($word) > 2 && !preg_match('/\d/', $word) && preg_match('/\b' . preg_quote($word, '/') . '\b/', $t)) $score += in_array($word, $dull, true) ? 1 : 3;
+            $item = ['title' => $r['name'], 'about' => (string) $r['category'], 'left' => $r['stock_quantity'] . ' left', 'price' => formatMWK((float) $r['price']), 'image' => '', 'url' => 'shop.php?product=' . rawurlencode((string) $r['slug'])];
+            if ($score >= 3) $named[] = [$score, $item];
+            elseif ($browse) foreach ($kinds as $key => $words) if (preg_match('/\b(' . $words . ')s?\b/', $t) && stripos((string) $r['category'], $key) !== false) { $ofKind[] = $item; break; }
+        }
+        if ($named) { usort($named, static fn(array $a, array $b): int => $b[0] <=> $a[0]); $top = $named[0][0]; return array_slice(array_column(array_filter($named, static fn(array $n): bool => $n[0] === $top), 1), 0, 6); }
+        return array_slice($ofKind, 0, 6);
+    }
+
+    /** Searches the web through Gemini. No source, no answer. */
+    private static function web(string $question): ?array
+    {
+        $key = (string) uthenga_env('GEMINI_API_KEY', '');
+        if ($key === '' || !function_exists('curl_init')) return null;
+        $ask = curl_init(rtrim((string) uthenga_env('GEMINI_API_URL', 'https://generativelanguage.googleapis.com/v1beta'), '/') . '/models/' . rawurlencode((string) uthenga_env('GEMINI_MODEL', 'gemini-flash-latest')) . ':generateContent');
+        curl_setopt_array($ask, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 20, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'x-goog-api-key: ' . $key], CURLOPT_POSTFIELDS => json_encode([
+            'system_instruction' => ['parts' => [['text' => 'You are Uthenga AI, a travel helper for Malawi. Today is ' . uthenga_malawi('j F Y') . '. Search the web and answer about Malawi in two to four short plain sentences, in the language of the question. State only what the pages you found say, with how recent a price is. If they do not answer it, say you could not find it. No markdown, no emoji.']]],
+            'contents' => [['role' => 'user', 'parts' => [['text' => mb_substr($question, 0, 400)]]]], 'tools' => [['google_search' => new stdClass()]], 'generationConfig' => ['temperature' => 0.1, 'maxOutputTokens' => 500],
+        ])]);
+        $raw = curl_exec($ask);
+        $status = curl_getinfo($ask, CURLINFO_HTTP_CODE);
+        curl_close($ask);
+        $found = $status === 200 ? (json_decode((string) $raw, true)['candidates'][0] ?? []) : [];
+        $said = trim(implode('', array_column($found['content']['parts'] ?? [], 'text')));
+        $links = [];
+        foreach ($found['groundingMetadata']['groundingChunks'] ?? [] as $c) if (preg_match('~^https://~', (string) ($c['web']['uri'] ?? ''))) $links[$c['web']['title'] ?? 'Source'] = [mb_substr((string) ($c['web']['title'] ?? 'Source'), 0, 40), $c['web']['uri']];
+        if ($said === '' || !$links) { if ($status !== 200) error_log('[Uthenga AI] Web search answered ' . $status); return null; }
+        return ['reply' => mb_substr($said, 0, 900), 'items' => [], 'links' => array_slice(array_values($links), 0, 3), 'ask' => ['What is on this weekend?'], 'web' => true];
     }
 }

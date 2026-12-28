@@ -697,6 +697,8 @@ try {
             logAction('Cancelled Booking', "Booking $bookingId cancelled." . ($wasPaid ? ' Refund requested: ' . formatMWK($booking['total_price']) : ''));
             $pdo->commit();
             uthenga_cache_invalidate();
+            require_once __DIR__ . '/includes/connect.php';
+            uthenga_tell_booking($booking, 'cancelled', (string) $_SESSION['user_id']);
             echo json_encode(['success' => true, 'refund_requested' => $wasPaid, 'message' => $wasPaid
                 ? 'Booking cancelled. Your refund request has been sent to our team.'
                 : 'Booking cancelled. You had not been charged.']);
@@ -717,8 +719,27 @@ try {
                 echo json_encode(['success' => false, 'message' => 'Invalid field or value.']);
                 break;
             }
-            dbExecute("UPDATE bookings SET $field = ? WHERE id = ?", [$value, $bookingId]);
+            $booking = dbQueryOne('SELECT * FROM bookings WHERE id = ?', [$bookingId]);
+            if (!$booking) { echo json_encode(['success' => false, 'message' => 'That booking does not exist.']); break; }
+            $was = strtolower((string) $booking['booking_status']);
+            if ($field === 'booking_status' && $was === 'cancelled' && $value !== 'cancelled') {
+                echo json_encode(['success' => false, 'message' => 'A cancelled booking cannot be opened again. Its places are back on sale, so the customer needs to book again.']);
+                break;
+            }
+            $cancels = $field === 'booking_status' && $value === 'cancelled' && $was !== 'cancelled';
+            if ($cancels && ($booking['listing_type'] ?? '') === 'transport') { echo json_encode(['success' => false, 'message' => 'A bus seat is released by the bus company, from its own departures.']); break; }
+            $pdo->beginTransaction();
+            $changed = dbExecuteAffected("UPDATE bookings SET $field = ?" . ($cancels ? ', cancelled_at = NOW()' : '') . " WHERE id = ? AND $field <> ?", [$value, $bookingId, $value]);
+            if ($cancels && $changed === 1) {
+                // The same as when a customer cancels: places back, tickets stop working, a refund to handle.
+                uthenga_restore_booking_inventory($booking);
+                dbExecute("UPDATE event_tickets SET status = 'CANCELLED' WHERE booking_id = ? AND checked_in_at IS NULL", [$bookingId]);
+                if (strtolower((string) $booking['payment_status']) === 'paid') uthenga_create_refund_ticket($booking, 'Booking cancelled by the office.');
+            }
+            $pdo->commit();
+            uthenga_cache_invalidate();
             logAction('Admin Booking Update', "Updated $field to '$value' for booking $bookingId");
+            if ($changed === 1 && $field === 'booking_status') { require_once __DIR__ . '/includes/connect.php'; uthenga_tell_booking($booking, $value, (string) $_SESSION['user_id']); }
             echo json_encode(['success' => true]);
             break;
 
@@ -742,6 +763,8 @@ try {
             logAction('Refund Authorization', "Refunded " . formatMWK($booking['total_price']) . " for booking $bookingId to {$booking['customer_name']}.");
             $pdo->commit();
             uthenga_cache_invalidate();
+            require_once __DIR__ . '/includes/connect.php';
+            uthenga_tell_booking($booking, 'refunded', (string) $_SESSION['user_id']);
             echo json_encode(['success' => true]);
             break;
 

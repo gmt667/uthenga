@@ -81,9 +81,12 @@ if ($tab === 'overview'):
   </div>
 </section>
 <div class="ut-wrap cx-page">
-  <?php if ($news = dbQuery('SELECT id, title, message FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC LIMIT 5', [$userId])): ?>
+  <?php if ($news = dbQuery('SELECT id, title, message FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY created_at DESC LIMIT 3', [$userId])): $unread = dbCount('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0', [$userId]); ?>
     <section class="cx-news"><h2>News for you</h2><ul><?php foreach ($news as $n): ?><li><strong><?= e($n['title']) ?></strong><p><?= nl2br(e($n['message'])) ?></p></li><?php endforeach; ?></ul>
-      <form method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="ut-link" name="read" value="1">I have read these</button></form></section>
+      <form method="post"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="ut-link" name="read" value="1"><?= $unread > 3 ? 'Mark all ' . $unread . ' as read' : 'I have read these' ?></button></form></section>
+  <?php endif; ?>
+  <?php $order = uthenga_table_exists('shop_orders') ? dbQueryOne("SELECT order_number, order_status, total_amount, payment_method, payment_status FROM shop_orders WHERE user_id = ? AND order_status NOT IN ('delivered', 'cancelled') ORDER BY id DESC LIMIT 1", [$userId]) : null; if ($order): ?>
+    <section><h2>Your drinks</h2><p class="cx-drinks"><span>Order <?= e($order['order_number']) ?>: <strong><?= e(['pending' => 'we have it', 'confirmed' => 'confirmed', 'preparing' => 'being packed', 'assigned_to_rider' => 'with the rider', 'out_for_delivery' => 'on its way'][$order['order_status']] ?? $order['order_status']) ?></strong></span> <a href="<?= BASE_URL ?>shop-order.php?order=<?= rawurlencode($order['order_number']) ?>">Follow it</a></p></section>
   <?php endif; ?>
   <?php if (!$trips): ?><p class="cx-none">Everything you book or buy is kept here, with its ticket.</p><?php endif; ?>
   <?php foreach ($groups as $state => $label): $list = $state === 'upcoming' ? $upcoming : uthenga_trips_in_state($trips, $state); if (!$list) continue; ?>
@@ -91,6 +94,7 @@ if ($tab === 'overview'):
       <ul class="cx-trips"><?php foreach ($list as $t) cx_trip($t, $kindLabels); ?></ul>
     <?= $state === 'closed' ? '</details>' : '</section>' ?>
   <?php endforeach; ?>
+  <section><h2>What next?</h2><ul class="cx-do"><?php foreach ([['events.php', 'Find an event'], ['bus-tickets.php', 'Book a bus'], ['hotels.php', 'Find a room'], ['tours.php', 'Join a tour'], ['shop.php', 'Order drinks'], ['scan.php', 'Scan to pay'], ['dashboard.php?tab=saved', 'Things you saved']] as [$to, $say]): ?><li><a href="<?= BASE_URL . $to ?>"><?= $say ?></a></li><?php endforeach; ?></ul></section>
 </div>
 
 <?php elseif ($tab === 'payments'):

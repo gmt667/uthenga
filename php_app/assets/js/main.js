@@ -728,3 +728,12 @@ document.querySelectorAll('.card, .stat-card').forEach(el => observer.observe(el
     });
   }
 })();
+
+/* Changing a filter shows the result straight away; typing waits for Search. */
+document.querySelectorAll('form[data-filter]').forEach(function (form) {
+  form.addEventListener('change', function (event) { if (event.target.matches('select, [type=date], [type=checkbox]')) form.requestSubmit(); });
+  form.addEventListener('submit', function () {
+    form.querySelectorAll('input, select').forEach(function (field) { if (!field.value || (field.name === 'budget' && field.value === '0')) field.disabled = true; });
+    setTimeout(function () { form.querySelectorAll('[disabled]').forEach(function (field) { field.disabled = false; }); }, 600);
+  });
+});

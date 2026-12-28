@@ -19,3 +19,4 @@ php_app/.env
 php_app/.env.local
 assets/images/events/
 *.bak
+php_app/assets/images/events/EVT-*/

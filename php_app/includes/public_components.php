@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/whats_on.php';
 require_once __DIR__ . '/tie/bootstrap.php';
 require_once __DIR__ . '/payment_engine.php';
 require_once __DIR__ . '/availability.php';
@@ -7,7 +8,7 @@ require_once __DIR__ . '/availability.php';
 /** The marketplace finder: one ticket, five ways to start. */
 function ut_finder(string $active = 'bus', array $places = [], array $values = []): void
 {
-    $modes = ['bus' => 'Bus', 'taxi' => 'Taxi', 'events' => 'Events', 'stay' => 'Stay', 'ask' => 'Ask Amai'];
+    $modes = ['bus' => 'Bus', 'taxi' => 'Taxi', 'events' => 'Events', 'stay' => 'Stay', 'ask' => 'Uthenga AI'];
     $value = static fn(string $key): string => e((string) ($values[$key] ?? ''));
     ?>
     <div class="ut-finder" data-finder>
@@ -54,9 +55,9 @@ function ut_finder(string $active = 'bus', array $places = [], array $values = [
 
       <form class="ut-ticket" role="tabpanel" id="finder-ask" aria-labelledby="finder-tab-ask" action="<?= BASE_URL ?>ai/chat.php" <?= $active === 'ask' ? '' : 'hidden' ?>>
         <div class="ut-ticket__fields">
-          <label class="ut-field"><span>Tell Amai, our travel assistant, what you need</span><input name="q" required placeholder="Three days in Mangochi for two people, under MK 300,000"></label>
+          <label class="ut-field"><span>Tell Uthenga AI what you need</span><input name="q" required placeholder="Three days in Mangochi for two people, under MK 300,000"></label>
         </div>
-        <button class="ut-ticket__stub" type="submit">Ask Amai</button>
+        <button class="ut-ticket__stub" type="submit">Uthenga AI</button>
       </form>
 
       <datalist id="ut-places"><?php foreach ($places as $place): ?><option value="<?= e($place) ?>"></option><?php endforeach; ?></datalist>
@@ -72,10 +73,10 @@ function ut_event_row(array $event): void
     <li class="ut-gig" data-groups="<?= e(implode(' ', $event['groups'])) ?>">
       <a href="<?= e($event['detail_url']) ?>">
         <time datetime="<?= e($event['date']) ?>"><b><?= date('j', $time) ?></b><span><?= date('D, M', $time) ?></span></time>
-        <img src="<?= e($event['image']) ?>" alt="" loading="lazy" width="84" height="84">
+        <?php if (isset($event['elsewhere'])): ?><?php if (!empty($event['elsewhere']['image_url'])): ?><img src="<?= e(uthenga_shop_asset_url((string) $event['elsewhere']['image_url'])) ?>" alt="" loading="lazy" width="84" height="84"><?php else: ?><?= ut_poster($event['elsewhere'], true) ?><?php endif; ?><?php else: ?><img src="<?= e($event['image']) ?>" alt="" loading="lazy" width="84" height="84"><?php endif; ?>
         <span class="ut-gig__what"><strong><?= e($event['title']) ?></strong><span><?= e($event['location']) ?></span></span>
         <span class="ut-gig__kind"><?= e($event['category']) ?></span>
-        <span class="ut-gig__price"><?= e($event['price_label']) ?><?php if ((string) $event['date'] >= date('Y-m-d')): $live = uthenga_places_left($event); ?><?= ut_left($live['total'], $live['unit'], $event['id'] . ':total', $live['when']) ?><?php endif; ?></span>
+        <span class="ut-gig__price"><?= e($event['price_label']) ?><?php if (isset($event['elsewhere'])): ?><small>See details</small><?php elseif ((string) $event['date'] >= date('Y-m-d')): $live = uthenga_places_left($event); if ($live['items']): ?><?= ut_left($live['total'], $live['unit'], $event['id'] . ':total', $live['when']) ?><?php endif; ?><?php endif; ?></span>
       </a>
     </li>
     <?php
@@ -127,8 +128,7 @@ function ut_directory(array $page): void
     $where = trim((string) ($_GET['location'] ?? ''));
     $budget = max(0, (int) ($_GET['budget'] ?? 0));
     $sort = (string) ($_GET['sort'] ?? '');
-    $locations = array_values(array_unique(array_filter(array_map(static fn(array $i): string => trim((string) ($i['location'] ?? '')), $page['items']))));
-    sort($locations);
+    $locations = uthenga_towns_in($page['items']);
     $items = array_values(array_filter($page['items'], static function (array $i) use ($search, $where, $budget): bool {
         if ($search !== '' && stripos($i['title'] . ' ' . $i['description'] . ' ' . $i['location'], $search) === false) return false;
         if ($where !== '' && stripos((string) $i['location'], $where) === false) return false;
@@ -139,16 +139,17 @@ function ut_directory(array $page): void
     ?>
     <section class="ut-lead"><div class="ut-wrap">
       <h1><?= e($page['title']) ?></h1>
-      <form class="ut-ticket" method="get" action="<?= BASE_URL . e($page['action']) ?>">
+      <form class="ut-ticket" method="get" action="<?= BASE_URL . e($page['action']) ?>" data-filter>
         <div class="ut-ticket__fields">
           <label class="ut-field"><span>Name or place</span><input type="search" name="q" value="<?= e($search) ?>" placeholder="Anything"></label>
           <label class="ut-field"><span>Where</span><select name="location"><option value="">Anywhere</option><?php foreach ($locations as $l): ?><option <?= $l === $where ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
-          <label class="ut-field"><span>Up to</span><select name="budget"><option value="0">Any price</option><?php foreach ([50000, 100000, 150000, 250000] as $b): ?><option value="<?= $b ?>" <?= $budget === $b ? 'selected' : '' ?>><?= formatMWK($b) ?></option><?php endforeach; ?></select></label>
+          <label class="ut-field"><span>Up to</span><select name="budget"><option value="0">Any price</option><?php foreach ($page['budgets'] ?? [50000, 100000, 150000, 250000] as $b): ?><option value="<?= $b ?>" <?= $budget === $b ? 'selected' : '' ?>><?= formatMWK($b) ?></option><?php endforeach; ?></select></label>
           <label class="ut-field"><span>Order by</span><select name="sort"><option value="">Picks</option><option value="price" <?= $sort === 'price' ? 'selected' : '' ?>>Lowest price</option><option value="rating" <?= $sort === 'rating' ? 'selected' : '' ?>>Best rated</option></select></label>
         </div><button class="ut-ticket__stub">Search</button>
       </form>
     </div></section>
     <div class="ut-wrap ut-dir">
+      <p class="ut-count" role="status"><?= count($items) ?> <?= count($items) === 1 ? 'match' : 'to choose from' ?><?php if ($search . $where !== '' || $budget): ?>. <a href="<?= BASE_URL . e($page['action']) ?>">Clear filters</a><?php endif; ?></p>
       <?php if (!$items): ?><p class="ut-empty"><?= e($page['empty']) ?> <a href="<?= BASE_URL . e($page['action']) ?>">Clear the search</a></p><?php endif; ?>
       <ul><?php foreach ($items as $i): $rated = (float) $i['rating'] > 0; ?>
         <li><a href="<?= BASE_URL . e($i['detail_url']) ?>"><img src="<?= e($i['image']) ?>" alt="" loading="lazy">

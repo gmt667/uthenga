@@ -23,7 +23,7 @@ $navGroup = ['quick-travel' => 'transport', 'mbanda' => 'transport', 'hostels' =
 $navParts = [
     'transport' => ['bus-tickets.php' => 'Buses', 'mbanda/index.php' => 'Taxis', 'car-rental.php' => 'Car hire', 'airport-transfer.php' => 'Airport transfer'],
     'stays' => ['hotels.php' => 'Hotels', 'lodges.php' => 'Lodges', 'hostels.php' => 'Hostels'],
-    'tourism' => ['tourism.php' => 'Places', 'tours.php' => 'Tours', 'destination-guide.php' => 'District guides', 'trip-planner.php' => 'Plan a trip', 'ai/chat.php' => 'Ask Amai'],
+    'tourism' => ['tourism.php' => 'Places', 'tours.php' => 'Tours', 'destination-guide.php' => 'District guides', 'trip-planner.php' => 'Plan a trip', 'ai/chat.php' => 'Uthenga AI'],
 ][$navGroup] ?? [];
 $navHere = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
 ?>
@@ -40,7 +40,7 @@ $navHere = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
       <?php endif; ?>
     </ul>
     <div class="ut-nav__side">
-      <a class="ut-nav__ask ut-hide-small" href="<?= BASE_URL ?>ai/chat.php">Ask Amai</a>
+      <a class="ut-nav__ask ut-hide-small" href="<?= BASE_URL ?>ai/chat.php">Uthenga AI</a>
       <button type="button" class="btn theme-toggle" data-theme-toggle aria-label="Switch between light and dark" aria-pressed="false">
         <span class="theme-toggle-icon" aria-hidden="true"><?= uthenga_public_icon_svg(uthenga_theme_preference() === 'dark' ? 'moon' : 'sun') ?></span>
         <span class="theme-toggle-label"></span>

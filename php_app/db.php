@@ -28,6 +28,8 @@ if (!isset($pdo)) {
             PDO::ATTR_EMULATE_PREPARES   => false,
         ]);
         $pdo->exec("SET time_zone = '+00:00'");
+        // Text built in a query must compare like the tables do, or MySQL refuses the join.
+        $pdo->exec('SET collation_connection = @@collation_database');
     } catch (PDOException $e) {
         $pdo = null;
         $GLOBALS['uthenga_db_available'] = false;

@@ -1,0 +1,48 @@
+-- Photographs of the actual drinks. Nothing an owner has uploaded is replaced.
+ALTER TABLE shop_products ADD COLUMN IF NOT EXISTS image_credit VARCHAR(120) NULL;
+ALTER TABLE shop_products ADD COLUMN IF NOT EXISTS image_credit_url VARCHAR(300) NULL;
+
+-- Pictures that are missing, or show something else (one was a man beside some posters) or the wrong size.
+UPDATE shop_products SET primary_image_url = NULL WHERE primary_image_url IN ('https://malawiplus.com/wp-content/uploads/2021/07/Linga4.jpg', 'https://malawiplus.com/wp-content/uploads/2021/07/Linga5.jpg', 'https://castelmalawi.com/storage/2025/02/KK-6-PACK-1.png', 'https://icetropez.com/23-large_default/ice-tropez-original-12-pack.jpg', 'https://www.coca-cola.com/content/dam/onexp/cb/en/brands/fanta/fanta-naranja.jpg');
+UPDATE shop_products SET secondary_image_url = NULL WHERE secondary_image_url IN ('https://malawiplus.com/wp-content/uploads/2021/07/Linga4.jpg', 'https://malawiplus.com/wp-content/uploads/2021/07/Linga5.jpg', 'https://castelmalawi.com/storage/2025/02/KK-6-PACK-1.png', 'https://icetropez.com/23-large_default/ice-tropez-original-12-pack.jpg', 'https://www.coca-cola.com/content/dam/onexp/cb/en/brands/fanta/fanta-naranja.jpg');
+DELETE FROM shop_product_images WHERE image_url IN ('https://malawiplus.com/wp-content/uploads/2021/07/Linga4.jpg', 'https://malawiplus.com/wp-content/uploads/2021/07/Linga5.jpg', 'https://castelmalawi.com/storage/2025/02/KK-6-PACK-1.png', 'https://icetropez.com/23-large_default/ice-tropez-original-12-pack.jpg', 'https://www.coca-cola.com/content/dam/onexp/cb/en/brands/fanta/fanta-naranja.jpg');
+
+-- Freely licensed photographs from Wikimedia Commons; the product page credits them.
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Heineken_Bottle.jpg?width=500', image_credit = 'Uttamstef12, CC BY-SA 3.0', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Heineken_Bottle.jpg' WHERE sku = 'BEER-HEIN-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/CocaColaBottle.jpg?width=500', image_credit = 'Hariadhi', image_credit_url = 'https://commons.wikimedia.org/wiki/File:CocaColaBottle.jpg' WHERE sku = 'SODA-COKE-300' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Fanta_Orange_Glass_Bottle.jpg?width=500', image_credit = NULL, image_credit_url = 'https://commons.wikimedia.org/wiki/File:Fanta_Orange_Glass_Bottle.jpg' WHERE sku = 'SODA-FANTA-300' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Lattina_di_Red_Bull.jpg?width=500', image_credit = 'VincentLR', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Lattina_di_Red_Bull.jpg' WHERE sku = 'ENERGY-REDBULL-250' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Johnnie_Walker_Red_Label.jpg?width=500', image_credit = 'Kallerna', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Johnnie_Walker_Red_Label.jpg' WHERE sku = 'WHISKY-JWRED-750' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Jameson_Irish_Whiskey.JPG?width=500', image_credit = 'Datenralfi, CC BY-SA 3.0 DE', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Jameson_Irish_Whiskey.JPG' WHERE sku = 'WHISKY-JAMESON-750' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Smirnoff_Red_Label_8213.jpg?width=500', image_credit = NULL, image_credit_url = 'https://commons.wikimedia.org/wiki/File:Smirnoff_Red_Label_8213.jpg' WHERE sku = 'VODKA-SMIRNOFF-750' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Gordon%27s_Gin_cropped.jpg?width=500', image_credit = 'bfishdow and Minderbinder', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Gordon%27s_Gin_cropped.jpg' WHERE sku = 'GIN-GORDONS-750' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Amarula_Cream.jpg?width=500', image_credit = 'SpesBona', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Amarula_Cream.jpg' WHERE sku = 'LIQ-AMARULA-750' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Smirnoff_Ice_Original.jpg?width=500', image_credit = 'Uttamstef12', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Smirnoff_Ice_Original.jpg' WHERE sku = 'CIDER-SMICE-300' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Chibuku_malawi.jpg', image_credit = NULL, image_credit_url = 'https://commons.wikimedia.org/wiki/File:Chibuku_malawi.jpg' WHERE sku = 'BEER-CHIBUKU-1L' AND (primary_image_url IS NULL OR primary_image_url = '');
+
+-- The maker's own pictures, from the same site the shop already used.
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/storage/2025/02/Spirits-of-Malawi-Babies_0001_Vodka-3.0-1.png' WHERE sku = 'VODKA-MW-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/storage/2025/02/Packshot-KK-1.png' WHERE sku = 'BEER-KK-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/storage/2025/02/Carlsberg-Green-1-1.png' WHERE sku = 'BEER-CGREEN-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/02/Castel-Beer-Rebranded-Packshot-COLD-1-1.png' WHERE sku = 'BEER-CASTEL-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/02/pomme-bottle-2-1-1.png' WHERE sku = 'CIDER-POMME-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/02/Packshots_0008_Doppel-1.png' WHERE sku = 'BEER-DOPPEL-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/02/special-brew-1-1.png' WHERE sku = 'BEER-CSPEC-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/02/bigspecial.png' WHERE sku = 'BEER-CSPEC-640' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/02/Packshots_0009_Chill-1-1.png' WHERE sku = 'BEER-CHILL-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/07/castel-Sapitwa-Brew-lebal-Blue-mock-up-1024x878.png' WHERE sku = 'BEER-SAPITWA-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://castelmalawi.com/wp-content/uploads/2025/06/KK-6-PACK-1.png' WHERE sku = 'BEER-KK-6' AND primary_image_url LIKE '%Packshot-KK-1.png';
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Savanna_Intl_Bottle.jpg?width=500', image_credit = 'Distell, CC BY 3.0 NL', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Savanna_Intl_Bottle.jpg' WHERE sku = 'CIDER-SAVANNA-330' AND (primary_image_url IS NULL OR primary_image_url = '');
+UPDATE shop_products SET primary_image_url = 'https://commons.wikimedia.org/wiki/Special:FilePath/Captain_Morgan_Bottle.jpg?width=500', image_credit_url = 'https://commons.wikimedia.org/wiki/File:Captain_Morgan_Bottle.jpg' WHERE sku = 'RUM-CAPTAIN-750' AND (primary_image_url IS NULL OR primary_image_url = '');
+
+-- The maker's recommended retail prices, read from castelmalawi.com on 28 December 2026.
+-- Only a price nobody has changed since it was filled in is moved.
+UPDATE shop_products SET price = 27230, compare_at_price = NULL, price_checked = 1 WHERE sku = 'GIN-MW-750' AND price = 27000;
+UPDATE shop_products SET price = 7060, compare_at_price = NULL, price_checked = 1 WHERE sku = 'GIN-MW-330' AND price = 7200;
+UPDATE shop_products SET price = 35300, compare_at_price = NULL, price_checked = 1 WHERE sku = 'BRANDY-MW-750' AND price = 33000;
+UPDATE shop_products SET price = 12100, compare_at_price = NULL, price_checked = 1 WHERE sku = 'BRANDY-MW-330' AND price = 11500;
+UPDATE shop_products SET price = 25210, compare_at_price = NULL, price_checked = 1 WHERE sku = 'VODKA-MW-750' AND price = 26500;
+UPDATE shop_products SET price = 7060, compare_at_price = NULL, price_checked = 1 WHERE sku = 'VODKA-MW-330' AND price = 7000;
+UPDATE shop_products SET price = 3000, compare_at_price = NULL, price_checked = 1 WHERE sku = 'CIDER-POMME-330' AND price = 3500;
+UPDATE shop_products SET price_checked = 1 WHERE sku = 'BEER-CARL-GREEN-640' AND price = 4200;
+UPDATE shop_products SET compare_at_price = NULL WHERE sku = 'BEER-KK-6' AND price = 16800;

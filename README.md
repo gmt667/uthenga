@@ -30,9 +30,18 @@ Needs PHP 8.2 or newer with PDO MySQL, GD and cURL, and MariaDB 10.6 or newer (t
 5. Set `UTHENGA_SMTP_*`. Without a mail server nobody receives a sign-up code.
 6. Set `UTHENGA_TICKET_SIGNATURE_SECRET` once and keep it. Changing it breaks tickets already sold.
 
+7. Set `UTHENGA_DATA_KEY`, or back up `php_app/storage/data.key` once it appears. It locks the ID numbers
+   businesses give; without it they cannot be read again.
+
 Set `UTHENGA_SUPER_ADMIN_EMAIL`, `UTHENGA_SUPER_ADMIN_PASSWORD`, `UTHENGA_ADMIN_EMAIL` and `UTHENGA_ADMIN_PASSWORD` in
 `.env`. The super admin and admin sign in with exactly those, and no page can change them. Once they are set,
 the starter administrator accounts from `setup.sql` stop working.
+
+## Charges, boosts and the shop
+
+Each paid sale is charged a 2% fee and 1% tax (`uthenga_fee_rules`). Under Admin, Charges and boosts: approve
+posters for the home page (MK 50,000 each), set the dollar rate, and see totals. Under Admin, Shop, Prices, stock and
+photos: confirm prices and set real stock before selling. New drinks start at a placeholder stock of 24.
 
 ## Payments are off
 
@@ -70,3 +79,15 @@ Samples can be booked only when `UTHENGA_ENV=development`.
 - `python3 php_app/tests/browser/booking.py http://localhost/ customer@example.com password`
 
 Three older tests in `tests/tie` (Availability, Context and Coordination) fail and did so before this work.
+
+## What is on, Uthenga AI and the office
+
+- **Posters**: boosted posters come first on the home page, then businesses' own events, then shows, FDH Bank Premiership matches and coaches sold elsewhere (`uthenga_whats_on`). Staff edit them at `admin/whats-on.php`. The artwork is drawn by `ut_poster()`; no crest or original poster is copied.
+- **Teams** (`uthenga_teams`, `admin/teams.php`): Malawian league clubs and national sides. Vendors pick two for a sports event and can make a match day poster. Badges are drawn from initials until the office uploads the club's own logo.
+- **Coaches**: fares, times and offices of companies that sell by phone (`uthenga_coach_fares`, `uthenga_coach_times`, `uthenga_coach_offices`). Who sells something and where the facts came from are staff notes and never shown to visitors.
+- **Uthenga AI** (`includes/amai.php`) answers from the shop, listings, what is on and `includes/malawi_guide.php`. It never gives a price it has not looked up. Set `GEMINI_API_KEY` to let it search the web and show its sources.
+- **Links between roles**: `includes/connect.php` tells a business or a customer when the office acts on something of theirs.
+- **Going live**: `scripts/golive.sh rehearse` updates a copy of the live database, signs in as every kind of user (`scripts/walk.php`) and opens their pages. Run `live` only when it passes.
+
+Developed by [GiantPlus](https://giantplus-mw.com/).
+

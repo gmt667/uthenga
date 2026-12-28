@@ -22,12 +22,15 @@ $menuGroups = [
         ['key' => 'admin-rides', 'label' => 'Drivers and cars', 'href' => 'admin/rides.php', 'icon' => 'transport'],
         ['key' => 'admin-shop', 'label' => 'Shop', 'href' => 'admin/shop.php', 'icon' => 'cart'],
         ['key' => 'admin-tours', 'label' => 'Tourism', 'href' => 'admin/listings.php?type=tour', 'icon' => 'map'],
+        ['key' => 'admin-whatson', 'label' => 'Home page posters', 'href' => 'admin/whats-on.php', 'icon' => 'announcement'],
+        ['key' => 'admin-teams', 'label' => 'Teams and logos', 'href' => 'admin/teams.php', 'icon' => 'users'],
         ['key' => 'admin-promotions', 'label' => 'Pop-ups', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
         ['key' => 'admin-marketing', 'label' => 'Marketing', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
     ]],
     ['label' => 'Money', 'items' => [
         ['key' => 'admin-payments', 'label' => 'Payments', 'href' => 'admin/payments.php', 'icon' => 'credit-card'],
         ['key' => 'admin-transactions', 'label' => 'Transactions', 'href' => 'admin/transactions.php', 'icon' => 'credit-card'],
+        ['key' => 'admin-terms', 'label' => 'Charges and boosts', 'href' => 'admin/money-terms.php', 'icon' => 'wallet'],
         ['key' => 'admin-settlements', 'label' => 'Paying businesses', 'href' => 'admin/finance/settlements.php', 'icon' => 'wallet'],
         ['key' => 'admin-reconciliation', 'label' => 'Reconciliation', 'href' => 'admin/reconciliation.php', 'icon' => 'activity'],
     ]],
@@ -37,7 +40,7 @@ $menuGroups = [
         ['key' => 'event-analytics', 'label' => 'Event figures', 'href' => 'admin/event-organizer-analytics.php', 'icon' => 'chart'],
     ]],
     ['label' => 'System', 'items' => [
-        ['key' => 'admin-users', 'label' => 'Accounts', 'href' => 'admin/users.php', 'icon' => 'users'],
+        ['key' => 'admin-users', 'label' => 'Staff accounts', 'href' => 'admin/users.php', 'icon' => 'users'],
         ['key' => 'admin-security', 'label' => 'Security', 'href' => 'admin/security.php', 'icon' => 'shield'],
         ['key' => 'admin-system-monitor', 'label' => 'Health', 'href' => 'admin/system-monitor.php', 'icon' => 'activity'],
         ['key' => 'admin-logs', 'label' => 'Audit log', 'href' => 'admin/logs.php', 'icon' => 'activity'],
@@ -52,8 +55,8 @@ $itemPermissions = [
     'admin-vendors' => 'vendors.view', 'admin-events' => 'events.view', 'admin-tours' => 'events.view', 'admin-stays' => 'stays.view',
     'admin-transport' => 'transport.view', 'admin-rides' => 'transport.view', 'admin-shop' => 'shop.view', 'admin-shop-global' => 'shop.view',
     'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view',
-    'admin-reconciliation' => 'payments.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
-    'admin-promotions' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',
+    'admin-reconciliation' => 'payments.view', 'admin-terms' => 'marketing.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
+    'admin-promotions' => 'marketing.view', 'admin-whatson' => 'marketing.view', 'admin-teams' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',
     'admin-support' => 'support.view', 'admin-logs' => 'audit.view', 'admin-security' => 'security.view',
     'admin-system-monitor' => 'platform_health.view', 'admin-settings' => 'settings.view', 'admin-profile' => null,
 ];
@@ -64,27 +67,16 @@ foreach ($menuGroups as $groupIndex => $group) {
     }));
 }
 $menuGroups = array_values(array_filter($menuGroups, static fn(array $group): bool => !empty($group['items'])));
+$waiting = office_queue();
+$menuIcons = ['grid' => 'home', 'file' => 'list', 'store' => 'wallet', 'help' => 'users', 'calendar' => 'calendar', 'home' => 'bed', 'transport' => 'vehicle', 'cart' => 'list', 'map' => 'map', 'announcement' => 'star', 'credit-card' => 'wallet', 'wallet' => 'wallet', 'activity' => 'chart', 'chart' => 'chart', 'users' => 'users', 'shield' => 'shield', 'settings' => 'settings', 'user' => 'user'];
 ?>
-<aside class="sidebar admin-sidebar" aria-label="Admin navigation">
-  <?php foreach ($menuGroups as $group): ?>
-    <div class="sidebar-section">
-      <div class="sidebar-label"><?= e($group['label']) ?></div>
-      <?php foreach ($group['items'] as $item): ?>
-        <?php $isActive = $activeNav === $item['key']; ?>
-        <a href="<?= BASE_URL . $item['href'] ?>" class="sidebar-link <?= $isActive ? 'active' : '' ?>" id="side-<?= e(str_replace('admin-', '', $item['key'])) ?>">
-          <span class="sidebar-link-icon" aria-hidden="true"><?= admin_icon_svg($item['icon']) ?></span>
-          <span class="sidebar-link-copy"><?= e($item['label']) ?></span>
-        </a>
+<aside class="vw-side" id="vw-side">
+  <a class="vw-brand" href="<?= BASE_URL ?>admin/dashboard.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span>Uthenga office<small><?= $isSuperAdmin ? 'Super admin' : 'Admin' ?></small></span></a>
+  <nav aria-label="Office">
+    <?php foreach ($menuGroups as $n => $group): ?><?= $n > 0 ? '<h2>' . e($group['label']) . '</h2>' : '' ?>
+      <?php foreach ($group['items'] as $item): $count = 0; foreach (OFFICE_MENU_COUNTS[$item['key']] ?? [] as $k) $count += $waiting[$k][0] ?? 0; ?><a href="<?= BASE_URL . $item['href'] ?>"<?= $activeNav === $item['key'] ? ' aria-current="page"' : '' ?>><?= dashboard_icon_svg($menuIcons[$item['icon']] ?? 'list') ?><span><?= e($item['label']) ?></span><?php if ($count): ?><b class="office-count" aria-label="<?= $count ?> waiting"><?= $count ?></b><?php endif; ?></a>
       <?php endforeach; ?>
-    </div>
-  <?php endforeach; ?>
-
-  <div class="sidebar-section sidebar-section-footer">
-    <a href="<?= PUBLIC_BASE_URL ?>" class="sidebar-link" id="side-home" target="_blank" rel="noopener">
-      <span class="sidebar-link-icon" aria-hidden="true"><?= admin_icon_svg('link') ?></span>
-      <span class="sidebar-link-copy">View Website</span>
-    </a>
-    <form method="post" action="<?= BASE_URL ?>logout.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button type="submit" class="sidebar-link" id="side-logout"><span class="sidebar-link-icon" aria-hidden="true"><?= admin_icon_svg('logout') ?></span><span class="sidebar-link-copy">Sign Out</span></button></form>
-  </div>
+    <?php endforeach; ?>
+  </nav>
+  <div class="vw-side__end"><a href="<?= PUBLIC_BASE_URL ?>" target="_blank" rel="noopener">Uthenga website</a><form method="post" action="<?= BASE_URL ?>logout.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button>Sign out</button></form></div>
 </aside>
-<div class="admin-content">

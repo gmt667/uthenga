@@ -14,6 +14,16 @@ function vendor_figures(array $figures): void
     echo '</dl>';
 }
 
+/** Anything the office or a customer did since the owner last looked. */
+function vendor_news(string $vendorId): void
+{
+    $all = dbCount('SELECT COUNT(*) FROM notifications WHERE user_id = ? AND is_read = 0', [$vendorId]);
+    if (!$all) return;
+    echo '<section class="cx-news vw-news"><h2>New since you last looked</h2><ul>';
+    foreach (dbQuery('SELECT title, message, created_at FROM notifications WHERE user_id = ? AND is_read = 0 ORDER BY id DESC LIMIT 4', [$vendorId]) as $n) echo '<li><strong>' . e($n['title']) . '</strong> <small>' . e(uthenga_local_time((string) $n['created_at'], 'j M, H:i')) . '</small><p>' . nl2br(e($n['message'])) . '</p></li>';
+    echo '</ul><form method="post"><input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '"><button class="ut-link" name="read_news" value="1">' . ($all > 4 ? 'Mark all ' . $all . ' as read' : 'I have read these') . '</button></form></section>';
+}
+
 function vendor_todo_list(string $vendorId): void
 {
     $todo = vendor_attention($vendorId);
@@ -49,7 +59,7 @@ function vendor_home_event(string $vendorId): void
       </div>
     </section>
     <?php endif;
-    vendor_figures([['Tickets sold, last 7 days', number_format($week['bookings']) . ' orders', formatMWK($week['sales'])], ['Events coming up', count($events), $events ? 'Last one on ' . date('j F', strtotime(end($events)['start_date'])) : 'None published'], ['Owed to you', formatMWK($payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
+    vendor_figures([['Tickets sold, last 7 days', number_format($week['bookings']) . ' orders', formatMWK($week['sales'])], ['Events coming up', count($events), $events ? 'Last one on ' . date('j F', strtotime(end($events)['start_date'])) : 'None published'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
     ?>
     <div class="vw-split"><section><div class="cx-head"><h2>All upcoming events</h2><a href="<?= BASE_URL ?>vendor/events-control-center.php#events">Create an event</a></div>
       <?php if (!$events): ?><p class="cx-none">No events are on sale. Create one, add its tickets, and it goes on the website.</p><?php else: ?><ul class="ev-list"><?php foreach ($events as $e): $c = dbQueryOne('SELECT COALESCE(SUM(total_quantity), 0) AS total, COALESCE(SUM(total_quantity - remaining_quantity), 0) AS gone FROM ticket_types WHERE listing_id = ? AND is_active = 1', [$e['id']]); ?>
@@ -90,7 +100,7 @@ function vendor_home_transport(string $vendorId): void
         <?php endforeach; ?>
         <?php if (!$rows): ?><tr><td colspan="8">No departures on this day.</td></tr><?php endif; ?></tbody></table>
     </section>
-    <?php vendor_figures([['Seats sold on this day', $sold . ' of ' . $seats, $seats ? round($sold / $seats * 100) . '% full' : 'Nothing scheduled'], ['Trips without a bus', $noBus, $noBus ? 'Tickets cannot be sold until one is assigned. <a href="' . BASE_URL . 'vendor/bus-control-center.php">Assign buses</a>' : 'All set'], ['Owed to you', formatMWK($payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
+    <?php vendor_figures([['Seats sold on this day', $sold . ' of ' . $seats, $seats ? round($sold / $seats * 100) . '% full' : 'Nothing scheduled'], ['Trips without a bus', $noBus, $noBus ? 'Tickets cannot be sold until one is assigned. <a href="' . BASE_URL . 'vendor/bus-control-center.php">Assign buses</a>' : 'All set'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
     $routes = dbQuery("SELECT l.title, COALESCE(SUM(b.quantity), 0) AS seats, COALESCE(SUM(b.total_price), 0) AS money FROM listings l LEFT JOIN bookings b ON b.listing_id = l.id AND LOWER(b.payment_status) = 'paid' AND b.created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) WHERE l.vendor_id = ? AND l.listing_type = 'transport' AND l.is_active = 1 GROUP BY l.id, l.title ORDER BY money DESC", [$vendorId]); ?>
     <div class="vw-split"><section><div class="cx-head"><h2>Routes, last 30 days</h2><a href="<?= BASE_URL ?>vendor/bus-control-center.php">Schedule a trip</a></div><table class="ws-table"><thead><tr><th>Route</th><th class="num">Seats</th><th class="num">Fares</th></tr></thead><tbody><?php foreach ($routes as $r): ?><tr><td><?= e($r['title']) ?></td><td class="num"><?= number_format((int) $r['seats']) ?></td><td class="num"><?= formatMWK((float) $r['money']) ?></td></tr><?php endforeach; ?></tbody></table></section><div><?php vendor_todo_list($vendorId); ?></div></div>
     <?php
@@ -117,7 +127,7 @@ function vendor_home_accommodation(string $vendorId): void
     <div class="fd">
       <section><h2><b><?= count($in) ?></b> arriving today</h2><?php $people($in, 'Nobody is due to check in.'); ?><?php if ($in): ?><p><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>vendor/scan-tickets.php">Check guests in</a></p><?php endif; ?></section>
       <section><h2><b><?= count($out) ?></b> leaving today</h2><?php $people($out, 'Nobody is due to check out.'); ?></section>
-      <section><h2><b><?= $taken ?></b> of <?= $total ?> rooms taken tonight</h2><div class="gt-meter"><i style="width:<?= $total ? min(100, round($taken / $total * 100)) : 0 ?>%"></i></div><p><?= max(0, $total - $taken) ?> free. <a href="<?= BASE_URL ?>vendor/accommodation-control-center.php">Open room board</a></p><p>Owed to you: <strong><?= formatMWK($payable['unpaid']) ?></strong></p></section>
+      <section><h2><b><?= $taken ?></b> of <?= $total ?> rooms taken tonight</h2><div class="gt-meter"><i style="width:<?= $total ? min(100, round($taken / $total * 100)) : 0 ?>%"></i></div><p><?= max(0, $total - $taken) ?> free. <a href="<?= BASE_URL ?>vendor/accommodation-control-center.php">Open room board</a></p><p><?= implode(': <strong>', uthenga_balance_words((float) $payable['unpaid'])) ?></strong></p></section>
     </div>
     <h2>Rooms free, next two weeks</h2>
     <?php if (!$rooms): ?><p class="cx-none">Add your lodge, then its rooms, and this fills itself in.</p><?php else: ?>
@@ -138,7 +148,7 @@ function vendor_home_tour(string $vendorId): void
     usort($dates, static fn(array $a, array $b): int => strcmp($a[0], $b[0]));
     $payable = uthenga_vendor_payable_summary($vendorId);
     $week = vendor_sales_between($vendorId, date('Y-m-d', strtotime('-6 days')), date('Y-m-d', strtotime('+1 day')));
-    vendor_figures([['Sales, last 7 days', formatMWK($week['sales']), $week['bookings'] . ' bookings'], ['Departures planned', count($dates), $dates ? 'Next on ' . date('j F', strtotime($dates[0][0])) : 'Add dates to sell places'], ['Owed to you', formatMWK($payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
+    vendor_figures([['Sales, last 7 days', formatMWK($week['sales']), $week['bookings'] . ' bookings'], ['Departures planned', count($dates), $dates ? 'Next on ' . date('j F', strtotime($dates[0][0])) : 'Add dates to sell places'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
     ?>
     <div class="vw-split"><section><div class="cx-head"><h2>Departures</h2><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=new">Add a tour</a></div><?php if (!$dates): ?><p class="cx-none">No dates are open.</p><?php else: ?><ul class="ev-list"><?php foreach (array_slice($dates, 0, 20) as [$d, $t, $size, $left]): ?><li><span class="cx-date"><b><?= date('j', strtotime($d)) ?></b><?= date('M', strtotime($d)) ?></span><div><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=<?= rawurlencode($t['id']) ?>"><?= e($t['title']) ?></a><p><?= e($t['location']) ?></p><?php if ($d === uthenga_malawi('Y-m-d')): ?><p><a href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode($t['id'] . '@' . $d) ?>">Check people in</a></p><?php endif; ?></div><div class="ev-sold"><i><b style="width:<?= $size ? round(($size - $left) / $size * 100) : 0 ?>%"></b></i><span><?= $size - $left ?> of <?= $size ?></span></div></li><?php endforeach; ?></ul><?php endif; ?></section>
       <div><?php vendor_todo_list($vendorId); ?><section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section></div></div>

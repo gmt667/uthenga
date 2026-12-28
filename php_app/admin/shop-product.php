@@ -133,8 +133,8 @@ $imageRows = uthenga_table_exists('shop_product_images')
         <label class="form-group"><span class="form-label">Cost Price</span><input class="form-control" type="number" step="0.01" name="cost_price" value="<?= e((string) ($product['cost_price'] ?? '')) ?>"></label>
         <label class="form-group"><span class="form-label">Stock Quantity</span><input class="form-control" type="number" name="stock_quantity" value="<?= (int) $product['stock_quantity'] ?>"></label>
         <label class="form-group"><span class="form-label">Low Stock Threshold</span><input class="form-control" type="number" name="low_stock_threshold" value="<?= (int) $product['low_stock_threshold'] ?>"></label>
-        <label class="form-group"><span class="form-label">Primary Image</span><input class="form-control" type="url" name="primary_image_url" value="<?= e($product['primary_image_url'] ?? '') ?>"></label>
-        <label class="form-group"><span class="form-label">Secondary Image</span><input class="form-control" type="url" name="secondary_image_url" value="<?= e($product['secondary_image_url'] ?? '') ?>"></label>
+        <label class="form-group"><span class="form-label">Primary Image</span><input class="form-control" type="text" name="primary_image_url" value="<?= e($product['primary_image_url'] ?? '') ?>"></label>
+        <label class="form-group"><span class="form-label">Secondary Image</span><input class="form-control" type="text" name="secondary_image_url" value="<?= e($product['secondary_image_url'] ?? '') ?>"></label>
         <label class="form-group"><span class="form-label">Unit Label</span><input class="form-control" type="text" name="unit_label" value="<?= e($product['unit_label'] ?? '') ?>"></label>
         <label class="form-group"><span class="form-label">Promotion Label</span><input class="form-control" type="text" name="promotion_label" value="<?= e($product['promotion_label'] ?? '') ?>"></label>
         <label class="form-group"><span class="form-label">Short Description</span><input class="form-control" type="text" name="short_description" value="<?= e($product['short_description'] ?? '') ?>"></label>
@@ -151,7 +151,7 @@ $imageRows = uthenga_table_exists('shop_product_images')
       <div class="grid" style="grid-template-columns:minmax(0,1fr) auto;gap:.75rem;align-items:end;">
         <label class="form-group">
           <span class="form-label">Add New Gallery Image</span>
-          <input class="form-control" type="url" name="new_image_url" placeholder="https://...">
+          <input class="form-control" type="text" name="new_image_url" placeholder="https://...">
         </label>
         <button class="btn btn-primary" type="submit">Save Changes</button>
       </div>

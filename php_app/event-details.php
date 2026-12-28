@@ -92,11 +92,12 @@ $sign = static function (string $verb) use ($userId, $here): void {
   <header class="ld-head">
     <p><a href="<?= BASE_URL . $lists[$kind][0] ?>"><?= $lists[$kind][1] ?></a></p>
     <h1><?= e($listing['title']) ?></h1>
+    <?php if (!empty($meta['teams'])) { require_once __DIR__ . '/includes/teams.php'; if ($sides = uthenga_match_teams($meta['teams'], (string) ($meta['category'] ?? ''))) echo ut_match($sides); } ?>
     <p class="ld-line">
       <?php if ($when): ?><strong><?= date('l j F Y', $when) ?><?= !empty($meta['time']) ? ', ' . e((string) $meta['time']) : '' ?></strong><?php endif; ?>
       <?php if ($kind === 'tour'): $days = max(1, (int) ($meta['durationDays'] ?? 1)); ?><strong><?= $days === 1 ? 'One day' : $days . ' days' ?></strong><?php endif; ?>
       <span><?= e($listing['location']) ?></span>
-      <?php if ($live && !$over): ?><?= ut_left($live['total'], $live['unit'], $id . ':total', $live['when']) ?><?php endif; ?>
+      <?php if ($live && !$over && $live['items']): ?><?= ut_left($live['total'], $live['unit'], $id . ':total', $live['when']) ?><?php endif; ?>
       <?php if ($reviews): ?><a href="#reviews"><?= number_format($score, 1) ?> out of 5 from <?= count($reviews) ?> <?= count($reviews) === 1 ? 'review' : 'reviews' ?></a><?php endif; ?>
     </p>
   </header>

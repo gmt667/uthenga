@@ -12,6 +12,7 @@ ErrorDocument 403 "Forbidden"
     RewriteRule ^(?:config|config\.local|db|init_db|run_migrations)\.php$ - [F,L]
     RewriteRule ^(?:includes|database|install|tests|tools|docs|generated|cache|storage)(?:/|$) - [F,L]
     RewriteRule (?:^|/)_[^/]+\.php$ - [F,L]
+    RewriteRule (?:^|/)error_log$ - [F,L]
     # Uploaded files are data: never execute them.
     RewriteRule ^uploads/.*\.(?:php\d?|phtml|phar|cgi|pl|py)$ - [F,L,NC]
 

@@ -33,7 +33,7 @@ uthenga_info_start('Talk to us');
     <button class="btn btn-primary">Send message</button>
   </form>
   <aside>
-    <section><h2>Call or write</h2><ul class="in-line"><li><?= $call(SUPPORT_CONTACT['phone']) ?></li><li><?= $call(SUPPORT_CONTACT['phone_alt']) ?></li><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li></ul></section>
+    <section><h2>Call or write</h2><ul class="in-line"><li><?= $call(SUPPORT_CONTACT['phone']) ?></li><?php if (SUPPORT_CONTACT['phone_alt'] !== ''): ?><li><?= $call(SUPPORT_CONTACT['phone_alt']) ?></li><?php endif; ?><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li></ul></section>
     <section><h2>Find us</h2><p>Uthenga Building, Area 3, Lilongwe</p></section>
     <section><h2>About a booking?</h2><p class="in-line">The <a href="<?= BASE_URL ?>support.php">help centre</a> is quicker, because we can see your booking there.</p></section>
   </aside>

@@ -1,0 +1,50 @@
+<?php
+/** What the Uthenga office has waiting, for the menu counts and the two home screens. */
+require_once __DIR__ . '/../../includes/money.php';
+
+/** @return array<string,array{0:int,1:string,2:string,3:string}> key => count, sentence, button, page */
+function office_queue(): array
+{
+    static $queue = null;
+    if ($queue !== null) return $queue;
+    $queue = [];
+    $add = static function (string $key, string $permission, string $table, string $sql, string $one, string $many, string $verb, string $page) use (&$queue): void {
+        if (!adminHasPermission($permission) || !uthenga_table_exists($table)) return;
+        // A count is a convenience. If one cannot be read, the page still opens.
+        try { $n = dbCount($sql); } catch (Throwable $e) { error_log('[Office] ' . $key . ': ' . $e->getMessage()); return; }
+        if ($n > 0) $queue[$key] = [$n, $n === 1 ? $one : str_replace('#', number_format($n), $many), $verb, $page];
+    };
+    $add('vendors', 'vendors.view', 'vendor_profiles', "SELECT COUNT(*) FROM vendor_profiles p INNER JOIN users u ON u.id = p.vendor_id WHERE LOWER(p.approval_status) = 'pending'", 'One business wants to join', '# businesses want to join', 'Check them', 'admin/vendors.php?status=pending');
+    $add('support', 'support.view', 'support_tickets', "SELECT COUNT(*) FROM support_tickets WHERE LOWER(status) IN ('open','in progress','in_progress') AND deleted_at IS NULL", 'One person is waiting for an answer', '# people are waiting for an answer', 'Answer', 'admin/support.php');
+    $add('shop', 'shop.view', 'shop_orders', "SELECT COUNT(*) FROM shop_orders WHERE order_status IN ('pending','confirmed','preparing') AND (payment_method = 'cash_on_delivery' OR payment_status = 'paid')", 'One drinks order to pack', '# drinks orders to pack', 'See orders', 'admin/shop.php#orders');
+    $add('rides', 'transport.view', 'airport_transfers', "SELECT COUNT(*) FROM bookings b WHERE b.id IN (SELECT booking_id FROM airport_transfers UNION SELECT booking_id FROM car_rental_bookings) AND LOWER(b.booking_status) = 'pending' AND LOWER(b.payment_status) <> 'paid' AND b.created_at >= NOW() - INTERVAL 60 DAY", 'One driver or car request to confirm', '# driver and car requests to confirm', 'Confirm', 'admin/rides.php');
+    $add('posters', 'marketing.view', 'uthenga_poster_boosts', "SELECT COUNT(*) FROM uthenga_poster_boosts WHERE status = 'pending'", 'One poster to check for the home page', '# posters to check for the home page', 'Look at it', 'admin/money-terms.php');
+    $add('payouts', 'vendors.review', 'uthenga_vendor_payment_profiles', "SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE verification_status = 'PENDING'", 'One business gave new payout details', '# businesses gave new payout details', 'Check them', 'admin/vendors.php#payouts');
+    $add('stock', 'shop.view', 'shop_products', "SELECT COUNT(*) FROM shop_products WHERE deleted_at IS NULL AND status IN ('active','out_of_stock') AND stock_quantity <= low_stock_threshold", 'One drink is running out', '# drinks are running out', 'Update stock', 'admin/shop-prices.php');
+    if (uthenga_column_exists('shop_products', 'price_checked')) $add('prices', 'shop.view', 'shop_products', "SELECT COUNT(*) FROM shop_products WHERE deleted_at IS NULL AND status = 'active' AND price_checked = 0", 'One drink price has not been confirmed', '# drink prices have not been confirmed', 'Confirm them', 'admin/shop-prices.php');
+    return $queue;
+}
+
+/** Things only the owner can finish. Empty when the site is fully set up. */
+function office_setup(): array
+{
+    require_once __DIR__ . '/../../includes/financial_controls.php';
+    $todo = [];
+    if (uthenga_env('UTHENGA_SUPER_ADMIN_EMAIL', '') === '') $todo[] = ['Choose your own super admin and admin passwords.', 'The starter accounts are public on GitHub, so anyone could try them. Run scripts/set_staff.php in the cPanel Terminal.'];
+    if (uthenga_env('UTHENGA_SMTP_HOST', '') === '') $todo[] = ['Set up email sending.', 'Sign-up codes go through the server\'s basic mail, which often lands in spam. Set UTHENGA_SMTP_HOST, USER and PASS.'];
+    if (!uthenga_financial_callback_commit_allowed()) $todo[] = ['Online payment is off.', 'Customers can book, and shop orders are cash only. Test PayChangu first, then switch it on.'];
+    if (uthenga_usd_rate() <= 0) $todo[] = ['Dollar prices are off.', 'Set how many kwacha a dollar costs under Charges and boosts.'];
+    return $todo;
+}
+
+/** Menu entry => the queue items it answers. */
+const OFFICE_MENU_COUNTS = ['admin-vendors' => ['vendors', 'payouts'], 'admin-support' => ['support'], 'admin-shop' => ['shop'], 'admin-rides' => ['rides'], 'admin-terms' => ['posters']];
+
+/** One name per page, so the menu, the heading and the tab agree. Pages about one record keep their own heading. */
+const OFFICE_TITLES = [
+    'dashboard.php' => 'Overview', 'bookings.php' => 'Bookings', 'vendors.php' => 'Businesses', 'support.php' => 'Support', 'stays.php' => 'Accommodation', 'transport.php' => 'Transport',
+    'rides.php' => 'Drivers and cars', 'shop.php' => 'Shop', 'shop-prices.php' => 'Prices, stock and photos', 'popup_manager.php' => 'Pop-ups', 'marketing.php' => 'Marketing', 'whats-on.php' => 'Home page posters', 'teams.php' => 'Teams and logos', 'payments.php' => 'Payments', 'transactions.php' => 'Transactions',
+    'money-terms.php' => 'Charges and boosts', 'settlements.php' => 'Paying businesses', 'reconciliation.php' => 'Reconciliation', 'reports.php' => 'Reports', 'transaction-stats.php' => 'Transaction figures',
+    'event-organizer-analytics.php' => 'Event figures', 'users.php' => 'Staff accounts', 'security.php' => 'Security', 'system-monitor.php' => 'Health', 'logs.php' => 'Audit log', 'audit-logs.php' => 'Audit log',
+    'settings.php' => 'Settings', 'profile.php' => 'My profile', 'notifications.php' => 'Alerts', 'analytics.php' => 'Site figures', 'announcements.php' => 'Announcements', 'blog.php' => 'Travel stories', 'advertisements.php' => 'Adverts',
+];

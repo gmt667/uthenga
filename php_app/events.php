@@ -25,20 +25,29 @@ $hasActiveFilters = $search !== '' || $location !== '' || $category !== '' || $d
 
 // Use AI-ranked events (falls back to latest when no analytics data exists)
 $listings = marketplace_fetch_ranked_events($search, 0, ($search === ''));
-$allLocations = array_column(dbQuery("SELECT DISTINCT location FROM listings WHERE listing_type = 'event' AND is_active = 1 AND location <> '' ORDER BY location"), 'location');
 $categoriesList = uthenga_event_categories();
 $eventGroups = uthenga_event_groups();
 $group = isset($eventGroups[$_GET['group'] ?? '']) ? (string) $_GET['group'] : '';
 $groupCategories = $group !== '' ? $eventGroups[$group]['categories'] : [];
+
+// What other people sell answers to the same filters as our own events.
+foreach (uthenga_whats_on(['dated' => true]) as $w) {
+    $w = uthenga_whats_on_as_event($w);
+    if ($search !== '' && stripos($w['title'] . ' ' . $w['description'] . ' ' . $w['location'], $search) === false) continue;
+    $listings[] = $w + ['meta' => json_encode(['date' => $w['date'], 'category' => $w['category']])];
+}
+$allLocations = uthenga_towns_in($listings);
 
 // Apply catalogue filters to the authoritative active event results.
 $today = new DateTimeImmutable('today');
 $listings = array_values(array_filter($listings, static function (array $event) use ($location, $category, $datePreset, $minPrice, $maxPrice, $free, $paid, $upcoming, $featured, $today, $groupCategories): bool {
     $meta = json_decode((string) ($event['meta'] ?? '{}'), true) ?: [];
     $price = (float) ($event['price_amount'] ?? $meta['standardTicketPrice'] ?? 0);
+    $unknown = isset($event['elsewhere']) && $event['price_amount'] === null;
+    if ($unknown && ($minPrice !== null || $maxPrice !== null || $free)) return false; // no price given, so it cannot be said to fit
     $eventDate = !empty($meta['date']) ? DateTimeImmutable::createFromFormat('!Y-m-d', (string) $meta['date']) : false;
 
-    if ($location !== '' && strcasecmp(trim((string) ($event['location'] ?? '')), $location) !== 0) return false;
+    if ($location !== '' && stripos((string) ($event['location'] ?? ''), $location) === false) return false;
     if ($category !== '' && strcasecmp(trim((string) ($meta['category'] ?? '')), $category) !== 0) return false;
     if ($groupCategories && !in_array(trim((string) ($meta['category'] ?? '')), $groupCategories, true)) return false;
     if ($minPrice !== null && $price < $minPrice) return false;
@@ -52,10 +61,13 @@ $listings = array_values(array_filter($listings, static function (array $event) 
         if (!$eventDate) return false;
         $rangeEnd = match ($datePreset) {
             'today' => $today,
-            'this_week' => $today->modify('sunday this week'),
+            'this_week', 'weekend' => $today->modify('sunday this week'),
             'this_month' => $today->modify('last day of this month'),
+            'next_month' => $today->modify('last day of next month'),
             default => null,
         };
+        if ($datePreset === 'weekend' && $eventDate < $today->modify('saturday this week')) return false;
+        if ($datePreset === 'next_month' && $eventDate < $today->modify('first day of next month')) return false;
         if ($rangeEnd && ($eventDate < $today || $eventDate > $rangeEnd)) return false;
     }
     return true;
@@ -93,12 +105,12 @@ require_once __DIR__ . '/includes/header.php';
 <section class="ut-lead">
   <div class="ut-wrap">
     <h1><?= $group !== '' ? e($eventGroups[$group]['label']) : "What's on in Malawi" ?></h1>
-    <form class="ut-ticket" action="<?= BASE_URL ?>events.php">
+    <form class="ut-ticket" action="<?= BASE_URL ?>events.php" data-filter>
       <?php if ($group !== ''): ?><input type="hidden" name="group" value="<?= e($group) ?>"><?php endif; ?>
       <div class="ut-ticket__fields">
         <label class="ut-field"><span>Artist, team or event</span><input type="search" name="q" value="<?= e($search) ?>" placeholder="Search"></label>
         <label class="ut-field"><span>Where</span><select name="location"><option value="">Anywhere</option><?php foreach ($allLocations as $place): ?><option <?= $place === $location ? 'selected' : '' ?>><?= e($place) ?></option><?php endforeach; ?></select></label>
-        <label class="ut-field"><span>When</span><select name="date_preset"><?php foreach (['' => 'Any date', 'today' => 'Today', 'this_week' => 'This week', 'this_month' => 'This month'] as $key => $label): ?><option value="<?= $key ?>" <?= $key === $datePreset ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></label>
+        <label class="ut-field"><span>When</span><select name="date_preset"><?php foreach (['' => 'Any date', 'today' => 'Today', 'this_week' => 'This week', 'weekend' => 'This weekend', 'this_month' => 'This month', 'next_month' => 'Next month'] as $key => $label): ?><option value="<?= $key ?>" <?= $key === $datePreset ? 'selected' : '' ?>><?= $label ?></option><?php endforeach; ?></select></label>
         <label class="ut-field"><span>Up to</span><select name="max_price"><option value="">Any price</option><?php foreach ([5000, 10000, 25000, 50000] as $cap): ?><option value="<?= $cap ?>" <?= $maxPrice !== null && (int) $maxPrice === $cap ? 'selected' : '' ?>><?= e(formatMWK((float) $cap)) ?></option><?php endforeach; ?></select></label>
       </div>
       <button class="ut-ticket__stub" type="submit">Search</button>
@@ -146,6 +158,10 @@ require_once __DIR__ . '/includes/header.php';
       </script>
     <?php endif; ?>
 
+    <?php if (!$filtering && ($been = uthenga_whats_been(4))): ?>
+      <h2 class="ut-subhead">Shows you may have missed</h2>
+      <ul class="wo-more wo-more--been"><?php foreach ($been as $o): ?><li><a href="<?= e(uthenga_whats_on_url($o)) ?>"><img src="<?= e(uthenga_shop_asset_url((string) $o['image_url'])) ?>" alt="" loading="lazy"><strong><?= e(uthenga_whats_on_title($o)) ?></strong><span><?= date('j F', strtotime($o['starts_on'])) ?>, <?= e($o['city']) ?></span></a></li><?php endforeach; ?></ul>
+    <?php endif; ?>
     <?php if ($past && !$filtering): ?>
       <h2 class="ut-subhead">Recently finished</h2>
       <ol class="ut-gigs ut-gigs--past"><?php foreach ($past as $event) ut_event_row($event); ?></ol>

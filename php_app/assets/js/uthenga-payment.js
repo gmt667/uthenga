@@ -22,6 +22,8 @@
      */
     initiate: function(params, onSuccess) {
       this.onSuccessCallback = onSuccess || null;
+      var first = document.querySelector('.uth-pay-method-card');
+      if (first) this.selectMethodTile(first);
       this.currentIntent = null;
       this.order = { type: params.serviceType || '', id: params.bookingId || '' };
       var title = params.title || 'Your booking';
@@ -74,6 +76,9 @@
         }
         // The server owns the price; show exactly what will be charged.
         document.getElementById('uth-pay-amount-total').textContent = self.money(data.intent.gross_amount);
+        var usd = document.getElementById('uth-pay-usd');
+        // Same sum as the server: rounded up to the next cent.
+        if (usd) usd.textContent = 'Card, US$' + (Math.ceil(data.intent.gross_amount / parseFloat(usd.getAttribute('data-rate')) * 100 - 0.000001) / 100).toFixed(2);
         if (data.payments_available === false) {
           self.showProblem('Online payment is temporarily unavailable. You have not been charged. Please try again later or contact support.');
         }
@@ -87,6 +92,7 @@
       var cards = document.querySelectorAll('.uth-pay-method-card');
       cards.forEach(function(c) { c.classList.toggle('selected', c === el); c.setAttribute('aria-pressed', String(c === el)); });
       this.selectedMethod = el.getAttribute('data-method') || 'airtel';
+      this.selectedCurrency = el.getAttribute('data-currency') || 'MWK';
     },
 
     money: function(amount) {
@@ -113,6 +119,8 @@
       if (!this.currentIntent) return; // still being created
       if (this.selectedMethod === 'bank') {
         this.requestBankAccount();
+      } else if (this.selectedMethod === 'card') {
+        this.openCardPage();
       } else {
         var label = this.selectedMethod === 'mpamba' ? 'TNM Mpamba' : 'Airtel Money';
         document.getElementById('uth-pay-phone-title').textContent = label;
@@ -144,6 +152,21 @@
       lib.onload = draw;
       lib.onerror = function() { self.showProblem('The code could not be shown. You can still pay on this screen.'); };
       document.head.appendChild(lib);
+    },
+
+    // Card details are typed on the payment company's own page, never here.
+    openCardPage: function() {
+      var self = this;
+      this.post('select_method', { intent_ref: this.currentIntent.intent_ref, method: 'card', phone: '', currency: this.selectedCurrency }).then(function(data) {
+        var url = data.charge_details && data.charge_details.data && data.charge_details.data.checkout_url;
+        if (!data.success || !/^https:\/\//.test(url || '')) {
+          self.showProblem(data.error || 'Card payment is not available right now. Please choose another method.');
+          return;
+        }
+        location.assign(url);
+      }).catch(function() {
+        self.showProblem('We could not reach the payment service. You have not been charged.');
+      });
     },
 
     // The account is issued by the payment provider for this one payment. It is

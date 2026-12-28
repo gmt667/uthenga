@@ -6,6 +6,8 @@ $pageTitle = 'Vendor Verification & Validation';
 $activeNav = 'admin-vendors';
 
 require_once __DIR__ . '/includes/admin_header.php';
+require_once __DIR__ . '/../includes/identity.php';
+require_once __DIR__ . '/../includes/connect.php';
 
 $message = '';
 $err = '';
@@ -20,35 +22,38 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
 
     if ($vendorId !== '') {
         $adminId = $_SESSION['user_id'] ?? 'admin';
-        if ($action === 'approve') {
+        if ($action === 'approve' && dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND id_number_enc IS NOT NULL', [$vendorId]) === 0) {
+            $err = 'This business has not given its ID details yet, so it cannot be approved. Ask the owner to sign in and add them.';
+        } elseif ($action === 'approve') {
             dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW(), approved_by=? WHERE vendor_id=?", [$adminId, $vendorId]);
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
             logAction('Vendor Approved', "Admin ($adminId) approved and verified vendor: $vendorId");
-            $message = "Vendor account ($vendorId) verified and approved successfully.";
+            $message = "Approved. They have been told and can start selling.";
         } elseif ($action === 'reject') {
             dbExecute("UPDATE vendor_profiles SET approval_status='rejected', rejection_reason=? WHERE vendor_id=?", [$reason ?: 'Application credentials incomplete', $vendorId]);
             dbExecute("UPDATE users SET is_approved=0, account_status='rejected' WHERE id=?", [$vendorId]);
             logAction('Vendor Rejected', "Admin ($adminId) rejected vendor: $vendorId. Reason: $reason");
-            $message = "Vendor account application rejected.";
+            $message = "Turned down. They have been told why.";
         } elseif ($action === 'suspend') {
             dbExecute("UPDATE vendor_profiles SET approval_status='suspended', rejection_reason=? WHERE vendor_id=?", [$reason ?: 'Suspended by system administrator', $vendorId]);
             dbExecute("UPDATE users SET is_approved=0, account_status='suspended' WHERE id=?", [$vendorId]);
             logAction('Vendor Suspended', "Admin ($adminId) suspended vendor: $vendorId. Reason: $reason");
-            $message = "Vendor account suspended.";
+            $message = "Paused. They have been told.";
         } elseif ($action === 'reactivate') {
             dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW() WHERE vendor_id=?", [$vendorId]);
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
             logAction('Vendor Reactivated', "Admin ($adminId) reactivated vendor: $vendorId");
-            $message = "Vendor account reactivated successfully.";
+            $message = "Open again. They have been told.";
         } elseif ($action === 'verify_payment_profile') {
             dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='VERIFIED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
             logAction('Vendor Payment Profile Verified', "Admin ($adminId) verified the settlement destination for vendor: $vendorId");
-            $message = "Vendor payment settlement profile verified.";
+            $message = "Payout details confirmed. They have been told.";
         } elseif ($action === 'reject_payment_profile') {
             dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='REJECTED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
             logAction('Vendor Payment Profile Rejected', "Admin ($adminId) rejected the settlement destination for vendor: $vendorId. Reason: $reason");
-            $message = "Vendor payment settlement profile rejected.";
+            $message = "Payout details turned down. They have been told.";
         }
+        if ($message !== '') uthenga_tell_vendor($vendorId, $action, $reason);
     }
 }
 
@@ -83,7 +88,8 @@ $vendors = dbQuery("
     SELECT vp.vendor_id AS id,
            u.name AS business_name,
            vp.phone, vp.address, vp.city, vp.category, vp.description,
-           COALESCE(vp.business_reg_number, CONCAT('REG-MW-', vp.vendor_id)) AS reg_number,
+           COALESCE(vp.business_reg_number, 'Not given') AS reg_number,
+           vp.nationality, vp.id_type, vp.id_last4, vp.id_number_enc, vp.date_of_birth, vp.district, vp.tax_number,
            COALESCE(vp.rejection_reason, '') AS rejection_reason,
            vp.approval_status AS status, vp.created_at, vp.approved_at,
            u.name AS full_name, u.email, u.role, u.is_approved
@@ -92,6 +98,15 @@ $vendors = dbQuery("
     WHERE $whereStr
     ORDER BY FIELD(vp.approval_status, 'pending', 'rejected', 'suspended', 'approved'), vp.created_at DESC
 ", $params);
+
+// The full ID number is opened only for an application that someone here can decide on.
+foreach ($vendors as &$row) {
+    $sealed = (string) ($row['id_number_enc'] ?? '');
+    unset($row['id_number_enc']);
+    $row['id_number'] = $sealed !== '' && strtolower((string) $row['status']) === 'pending' && adminHasPermission('vendors.review') ? uthenga_unseal($sealed) : '';
+    $row['id_label'] = UTHENGA_ID_TYPES[$row['id_type'] ?? ''] ?? '';
+}
+unset($row);
 
 // Counts for filter pills
 $counts = [
@@ -292,6 +307,11 @@ function vendorStatusLabel(string $status): string {
         </div>
 
         <div>
+          <div class="text-xs text-muted">Owner's identity</div>
+          <div id="modal-vendor-identity" style="font-weight:600;margin-top:0.25rem;"></div>
+        </div>
+
+        <div>
           <div class="text-xs text-muted">Business Description</div>
           <p id="modal-vendor-desc" class="text-sm" style="margin-top:0.25rem;line-height:1.5;color:var(--clr-text-soft);"></p>
         </div>
@@ -335,7 +355,15 @@ function viewDetails(vendor) {
   document.getElementById('modal-vendor-name').textContent = (vendor.business_name || vendor.full_name) + ' — Verification Profile';
   document.getElementById('modal-vendor-id').textContent = vendor.id || '';
   document.getElementById('modal-vendor-reg').textContent = vendor.reg_number || 'REG-MW-' + (vendor.id || '001');
-  document.getElementById('modal-vendor-contact').innerHTML = 'Owner: ' + (vendor.full_name || 'N/A') + '<br>Email: ' + (vendor.email || 'N/A') + '<br>Phone: ' + (vendor.phone || 'Not provided');
+  // Everything here was typed by an applicant, so it is only ever written as text.
+  var contact = document.getElementById('modal-vendor-contact');
+  contact.style.whiteSpace = 'pre-line';
+  contact.textContent = 'Owner: ' + (vendor.full_name || 'N/A') + '\nEmail: ' + (vendor.email || 'N/A') + '\nPhone: ' + (vendor.phone || 'Not provided');
+  var who = document.getElementById('modal-vendor-identity');
+  who.style.whiteSpace = 'pre-line';
+  who.textContent = vendor.id_label
+    ? 'Nationality: ' + vendor.nationality + '\n' + vendor.id_label + ': ' + (vendor.id_number || 'ending ' + vendor.id_last4) + '\nBorn: ' + vendor.date_of_birth + '\nDistrict: ' + vendor.district + '\nTPIN: ' + (vendor.tax_number || 'Not given')
+    : 'Not given yet';
   document.getElementById('modal-vendor-location').textContent = (vendor.city ? vendor.city + ' · ' : '') + (vendor.address || 'Malawi');
   document.getElementById('modal-vendor-desc').textContent = vendor.description || 'No business description provided.';
   openModal('vendor-details-modal');
@@ -345,9 +373,9 @@ function openActionModal(action, vendorId, businessName) {
   document.getElementById('action-vendor-id').value = vendorId;
   document.getElementById('action-type').value = action;
   var title = action === 'reject' ? 'Reject Vendor Application' : 'Suspend Vendor Account';
-  var msg = 'Are you sure you want to ' + action + ' <strong>' + (businessName || vendorId) + '</strong>?';
+  var msg = 'Are you sure you want to ' + action + ' ' + (businessName || vendorId) + '?';
   document.getElementById('action-modal-title').textContent = title;
-  document.getElementById('action-modal-msg').innerHTML = msg;
+  document.getElementById('action-modal-msg').textContent = msg;
   document.getElementById('action-submit-btn').className = action === 'reject' ? 'btn btn-danger' : 'btn btn-warning';
   document.getElementById('action-submit-btn').textContent = action === 'reject' ? 'Confirm Rejection' : 'Confirm Suspension';
   openModal('vendor-action-modal');

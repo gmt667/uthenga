@@ -18,10 +18,10 @@ if (!$order || (string) ($order['user_id'] ?? '') !== $userId) {
 
 $items = uthenga_shop_order_items((int) $order['id']);
 $payment = uthenga_shop_payment_by_order_id((int) $order['id']);
-$deliveryStatus = dbQueryOne('SELECT * FROM shop_deliveries WHERE order_id = ? LIMIT 1', [(int) $order['id']]);
+$deliveryStatus = dbQueryOne('SELECT * FROM shop_deliveries WHERE order_id = ? LIMIT 1', [(int) $order['id']]) ?: null;
 $rider = null;
 if (!empty($deliveryStatus['rider_id'])) {
-    $rider = dbQueryOne('SELECT * FROM delivery_riders WHERE id = ? LIMIT 1', [(int) $deliveryStatus['rider_id']]);
+    $rider = dbQueryOne('SELECT * FROM delivery_riders WHERE id = ? LIMIT 1', [(int) $deliveryStatus['rider_id']]) ?: null;
 }
 
 $success = !empty($_SESSION['shop_order_success']) && $_SESSION['shop_order_success'] === $orderNumber;
@@ -36,6 +36,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
         if (!empty($result['ok'])) {
             redirect(BASE_URL . 'shop-order.php?order=' . urlencode($orderNumber));
         }
+        $notice = (string) ($result['message'] ?? '');
     }
 }
 
@@ -187,6 +188,7 @@ if ($downloadMode !== '') {
           <div class="line"><span>Delivery Fee</span><strong><?= uthenga_shop_money((float) $order['delivery_fee']) ?></strong></div>
           <div class="line"><span>Discount</span><strong>-<?= uthenga_shop_money((float) $order['discount_amount']) ?></strong></div>
           <div class="line"><span>Total</span><strong><?= uthenga_shop_money((float) $order['total_amount']) ?></strong></div>
+          <?php if (($order['charge_currency'] ?? '') === 'USD'): ?><div class="line"><span>To pay in dollars</span><strong><?= uthenga_usd((float) $order['charge_amount']) ?></strong></div><?php endif; ?>
         </div>
         <div style="margin-top:16px;" class="footer-note">
           Generated from the live Uthenga shop order data.
@@ -221,418 +223,56 @@ if ($downloadMode !== '') {
     exit;
 }
 
+$status = strtolower((string) $order['order_status']);
+$paid = strtolower((string) $order['payment_status']) === 'paid';
+$online = $order['payment_method'] === 'pay_online';
+$canPay = $online && !$paid && $status !== 'cancelled' && uthenga_shop_pay_online_ready();
+$inDollars = ($order['charge_currency'] ?? '') === 'USD';
+$steps = ['Ordered' => $order['placed_at'], 'Confirmed' => $order['confirmed_at'], 'Packed' => $order['prepared_at'], 'On its way' => $order['dispatched_at'], 'Delivered' => $order['delivered_at']];
+
 require_once __DIR__ . '/includes/dashboard_shell.php';
-renderDashboardChromeStart([
-    'role' => ROLE_CUSTOMER,
-    'title' => 'Order Receipt',
-    'active' => 'shop-orders.php',
-    'search' => false,
-    'status' => 'Customer Account',
-]);
+renderDashboardChromeStart(['title' => 'Order ' . $order['order_number'], 'active' => 'shop-orders.php']);
 ?>
-<style>
-  .receipt-shell { padding:2rem 0 3rem; }
-  .receipt-card { padding:1.65rem; border:1px solid var(--clr-border); border-radius:24px; background:var(--clr-surface); box-shadow: var(--shadow-md); }
-  .receipt-grid { display:grid; grid-template-columns: minmax(0, 1.1fr) minmax(280px, .9fr); gap:1.4rem; }
-  .receipt-lines { display:grid; gap:.65rem; }
-  .receipt-line { display:flex; justify-content:space-between; gap:1rem; padding:.45rem 0; border-bottom:1px solid var(--clr-border); line-height:1.35; }
-  .receipt-line:last-child { border-bottom:none; }
-  .timeline { display:grid; gap:.85rem; }
-  .timeline-step { padding:.85rem 1rem; border:1px solid var(--clr-border); border-radius:16px; background:var(--clr-surface2); line-height:1.35; }
-  .timeline-step strong { display:block; }
-  .print-bar { display:flex; gap:.75rem; flex-wrap:wrap; margin-top:1.15rem; }
-  @media (max-width: 960px) { .receipt-grid { grid-template-columns:1fr; } }
-  @media (max-width: 768px) {
-    .receipt-shell {
-      padding: 1.25rem 0 2rem;
-    }
-
-    .receipt-card {
-      padding: 1.05rem;
-      border-radius: 20px;
-    }
-
-    .receipt-grid {
-      gap: 1.1rem;
-    }
-
-    .receipt-line {
-      gap: .65rem;
-      padding: .38rem 0;
-      font-size: .88rem;
-    }
-
-    .timeline {
-      gap: .65rem;
-    }
-
-    .timeline-step {
-      padding: .72rem .9rem;
-      border-radius: 14px;
-    }
-
-    .print-bar .btn,
-    .print-bar form {
-      width: 100%;
-    }
-
-    .print-bar .btn {
-      justify-content: center;
-    }
-
-    .dashboard-head-meta {
-      display: flex;
-      flex-wrap: wrap;
-      gap: .5rem;
-      width: 100%;
-    }
-
-    .dashboard-head-meta .btn {
-      flex: 1 1 0;
-      min-width: 0;
-    }
-  }
-  @media (max-width: 480px) {
-    .receipt-card {
-      padding: .95rem;
-      border-radius: 18px;
-    }
-
-    .receipt-card h2,
-    .receipt-card h3 {
-      font-size: 1.08rem;
-    }
-
-    .receipt-line {
-      font-size: .83rem;
-    }
-
-    .detail-badges {
-      gap: .35rem;
-    }
-
-    .detail-badge {
-      padding: .24rem .5rem;
-      font-size: .68rem;
-    }
-
-    .timeline-step strong {
-      font-size: .92rem;
-    }
-  }
-  @media (max-width: 320px) {
-    .receipt-shell {
-      padding: 1rem 0 1.5rem;
-    }
-
-    .receipt-card {
-      padding: .8rem;
-      border-radius: 16px;
-    }
-
-    .page-header {
-      gap: .65rem;
-    }
-
-    .page-header .page-title {
-      font-size: 1.1rem;
-      line-height: 1.15;
-    }
-
-    .page-header .text-muted {
-      font-size: .8rem;
-      line-height: 1.4;
-    }
-
-    .dashboard-head-meta {
-      gap: .4rem;
-    }
-
-    .dashboard-head-meta .btn,
-    .print-bar .btn,
-    .print-bar form {
-      width: 100%;
-    }
-
-    .dashboard-head-meta .btn,
-    .print-bar .btn {
-      min-height: 38px;
-      font-size: .8rem;
-      padding: .48rem .7rem;
-    }
-
-    .receipt-line {
-      gap: .5rem;
-      padding: .28rem 0;
-      font-size: .78rem;
-    }
-
-    .receipt-line strong {
-      font-size: .8rem;
-    }
-
-    .detail-badge {
-      padding: .2rem .45rem;
-      font-size: .64rem;
-    }
-
-    .timeline-step {
-      padding: .6rem .75rem;
-      border-radius: 12px;
-    }
-
-    .timeline-step strong {
-      font-size: .84rem;
-    }
-
-    .timeline-step .text-muted {
-      font-size: .74rem;
-    }
-  }
-  @media (max-width: 360px) {
-    .receipt-shell {
-      padding: .9rem 0 1.35rem;
-    }
-
-    .receipt-grid {
-      gap: .85rem;
-    }
-
-    .receipt-card {
-      padding: .8rem;
-      border-radius: 16px;
-    }
-
-    .receipt-card h2,
-    .receipt-card h3 {
-      font-size: 1rem;
-      line-height: 1.2;
-    }
-
-    .receipt-line {
-      display: grid;
-      grid-template-columns: minmax(0, 1fr);
-      gap: .15rem;
-      padding: .28rem 0;
-      font-size: .78rem;
-    }
-
-    .receipt-line strong {
-      justify-self: end;
-      font-size: .8rem;
-    }
-
-    .timeline {
-      gap: .5rem;
-    }
-
-    .timeline-step {
-      padding: .58rem .72rem;
-      border-radius: 12px;
-    }
-
-    .timeline-step .text-muted {
-      font-size: .74rem;
-    }
-
-    .print-bar {
-      gap: .45rem;
-    }
-
-    .print-bar .btn,
-    .print-bar form {
-      width: 100%;
-    }
-  }
-  @media (max-width: 320px) {
-    .receipt-shell {
-      padding: .8rem 0 1.2rem;
-    }
-
-    .receipt-card {
-      padding: .75rem;
-      border-radius: 14px;
-    }
-
-    .page-header {
-      gap: .55rem;
-    }
-
-    .page-header .page-title {
-      font-size: 1rem;
-      line-height: 1.15;
-    }
-
-    .page-header .text-muted {
-      font-size: .74rem;
-      line-height: 1.4;
-    }
-
-    .dashboard-head-meta {
-      gap: .35rem;
-    }
-
-    .dashboard-head-meta .btn,
-    .print-bar .btn {
-      min-height: 36px;
-      font-size: .76rem;
-      padding: .45rem .62rem;
-    }
-
-    .detail-badges {
-      gap: .28rem;
-    }
-
-    .detail-badge {
-      padding: .16rem .38rem;
-      font-size: .6rem;
-    }
-
-    .receipt-line {
-      padding: .24rem 0;
-      font-size: .74rem;
-    }
-
-    .receipt-line strong {
-      font-size: .76rem;
-    }
-
-    .timeline-step {
-      padding: .55rem .68rem;
-    }
-
-    .timeline-step strong {
-      font-size: .8rem;
-    }
-
-    .timeline-step .text-muted {
-      font-size: .7rem;
-    }
-  }
-</style>
-
-<div class="container receipt-shell">
-  <?php if ($success): ?>
-    <div class="glass-panel" style="padding:1rem;margin-bottom:1rem;border-left:4px solid var(--clr-green);">
-      <strong>Your order has been placed successfully.</strong>
-    </div>
-  <?php endif; ?>
-
-  <div class="page-header">
-    <div>
-      <h1 class="page-title">Receipt <?= e($order['order_number']) ?></h1>
-      <p class="text-muted">Invoice and delivery details for your Shop order.</p>
-    </div>
-      <div class="dashboard-head-meta">
-        <a href="<?= BASE_URL ?>shop-orders.php" class="btn btn-secondary btn-sm">Back to Orders</a>
-        <button type="button" class="btn btn-primary btn-sm" onclick="window.print()">Print Receipt</button>
-        <a href="<?= BASE_URL ?>shop-order.php?order=<?= urlencode($orderNumber) ?>&download=pdf" class="btn btn-secondary btn-sm">Download PDF</a>
-      </div>
-    </div>
-
-  <div class="receipt-grid">
-    <section class="receipt-card">
-      <div class="section-label">Order Summary</div>
-      <h2 style="margin-top:.3rem;"><?= e($order['customer_name']) ?></h2>
-      <div class="detail-badges" style="margin-top:.75rem;">
-        <span class="detail-badge"><?= e(uthenga_shop_payment_method_label((string) $order['payment_method'])) ?></span>
-        <span class="detail-badge <?= uthenga_shop_status_badge((string) $order['order_status']) ?>"><?= e(uthenga_shop_status_label((string) $order['order_status'])) ?></span>
-        <span class="detail-badge <?= uthenga_shop_status_badge((string) $order['payment_status']) ?>"><?= e(uthenga_shop_status_label((string) $order['payment_status'])) ?></span>
-      </div>
-      <div class="muted" style="margin-top:.65rem;line-height:1.45;">
-        <strong>Order:</strong> <?= e(uthenga_shop_status_hint((string) $order['order_status'])) ?><br>
-        <strong>Payment:</strong> <?= e(uthenga_shop_status_hint((string) $order['payment_status'])) ?>
-      </div>
-      <?php if ($payment): ?>
-        <div class="glass-panel" style="padding:0.9rem;margin-top:1rem;">
-          <div class="section-label">Payment Details</div>
-          <div class="receipt-lines" style="margin-top:.65rem;">
-            <div class="receipt-line"><span>Provider</span><strong><?= e($payment['provider'] ?? $payment['payment_method'] ?? 'N/A') ?></strong></div>
-            <div class="receipt-line"><span>Reference</span><strong><?= e($payment['payment_reference'] ?? 'N/A') ?></strong></div>
-            <div class="receipt-line"><span>Status</span><strong><?= e(uthenga_shop_status_label((string) ($payment['payment_status'] ?? 'pending'))) ?></strong></div>
-          </div>
-          <p class="muted" style="margin-top:.65rem;"><?= e(uthenga_shop_status_hint((string) ($payment['payment_status'] ?? 'pending'))) ?></p>
-        </div>
-      <?php endif; ?>
-      <div style="margin-top:1rem;" class="receipt-lines">
-        <?php foreach ($items as $item): ?>
-          <div class="receipt-line">
-            <span><?= e($item['product_name']) ?> x <?= (int) $item['quantity'] ?></span>
-            <strong><?= uthenga_shop_money((float) $item['line_total']) ?></strong>
-          </div>
-        <?php endforeach; ?>
-      </div>
-      <div class="receipt-lines" style="margin-top:1rem;">
-        <div class="receipt-line"><span>Subtotal</span><strong><?= uthenga_shop_money((float) $order['subtotal']) ?></strong></div>
-        <div class="receipt-line"><span>Delivery fee</span><strong><?= uthenga_shop_money((float) $order['delivery_fee']) ?></strong></div>
-        <div class="receipt-line"><span>Tax</span><strong><?= uthenga_shop_money((float) $order['tax_amount']) ?></strong></div>
-        <div class="receipt-line"><span>Discount</span><strong>-<?= uthenga_shop_money((float) $order['discount_amount']) ?></strong></div>
-        <div class="receipt-line"><span>Total</span><strong><?= uthenga_shop_money((float) $order['total_amount']) ?></strong></div>
-      </div>
-      <div class="print-bar">
-        <a href="<?= BASE_URL ?>shop.php" class="btn btn-secondary btn-sm">Continue Shopping</a>
-        <?php if (in_array(strtolower((string) $order['order_status']), ['pending', 'confirmed', 'preparing'], true)): ?>
-          <form method="post" style="margin:0;">
-            <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-            <input type="hidden" name="action" value="cancel">
-            <button type="submit" class="btn btn-secondary btn-sm">Cancel Order</button>
-          </form>
-        <?php endif; ?>
-      </div>
-    </section>
-
-    <aside class="receipt-card">
-      <div class="section-label">Delivery & Tracking</div>
-      <h3 style="margin-top:.3rem;">Order status</h3>
-      <div class="timeline" style="margin-top:1rem;">
-        <div class="timeline-step"><strong>Placed</strong><span class="text-muted"><?= e($order['placed_at']) ?></span></div>
-        <div class="timeline-step"><strong>Confirmed</strong><span class="text-muted"><?= e($order['confirmed_at'] ?: 'Pending') ?></span></div>
-        <div class="timeline-step"><strong>Prepared</strong><span class="text-muted"><?= e($order['prepared_at'] ?: 'Pending') ?></span></div>
-        <div class="timeline-step"><strong>Dispatched</strong><span class="text-muted"><?= e($order['dispatched_at'] ?: 'Pending') ?></span></div>
-        <div class="timeline-step"><strong>Delivered</strong><span class="text-muted"><?= e($order['delivered_at'] ?: 'Pending') ?></span></div>
-      </div>
-      <div style="margin-top:1rem;">
-        <h3>Delivery Address</h3>
-        <p class="text-muted" style="margin-bottom:.5rem;"><?= nl2br(e($order['delivery_address'])) ?></p>
-        <?php if (!empty($order['delivery_instructions'])): ?>
-          <p class="text-muted"><strong>Instructions:</strong> <?= nl2br(e($order['delivery_instructions'])) ?></p>
-        <?php endif; ?>
-        <?php if (!empty($order['preferred_delivery_time'])): ?>
-          <p class="text-muted"><strong>Preferred time:</strong> <?= e($order['preferred_delivery_time']) ?></p>
-        <?php endif; ?>
-      </div>
-      <?php if ($deliveryStatus): ?>
-        <div style="margin-top:1rem;">
-          <h3>Rider</h3>
-          <p class="text-muted">
-            <?= e($rider['name'] ?? 'Unassigned') ?><br>
-            <?= e($rider['phone_number'] ?? '') ?><br>
-            <?= e($rider['bike_registration'] ?? '') ?>
-          </p>
-        </div>
-      <?php endif; ?>
-    </aside>
-  </div>
+<div class="ut-wrap cx-page cx-help">
+  <section>
+    <h1><?= $status === 'cancelled' ? 'Order cancelled' : ($success ? 'Thank you. We have your order' : 'Your order') ?></h1>
+    <p>Order <?= e($order['order_number']) ?>, <?= e(uthenga_local_time((string) $order['placed_at'], 'j F Y, H:i')) ?></p>
+    <?php if (!empty($notice)): ?><div class="alert alert-error" role="alert"><?= e($notice) ?></div><?php endif; ?>
+    <table class="ws-table"><tbody>
+      <?php foreach ($items as $item): ?><tr><td><?= (int) $item['quantity'] ?> &times; <?= e($item['product_name']) ?></td><td class="num"><?= uthenga_shop_money((float) $item['line_total']) ?></td></tr><?php endforeach; ?>
+      <tr><td>Delivery</td><td class="num"><?= (float) $order['delivery_fee'] > 0 ? uthenga_shop_money((float) $order['delivery_fee']) : 'Free' ?></td></tr>
+      <?php if ((float) $order['tax_amount'] > 0): ?><tr><td>Tax</td><td class="num"><?= uthenga_shop_money((float) $order['tax_amount']) ?></td></tr><?php endif; ?>
+      <tr class="sh-total"><td><?= $paid ? 'Paid' : 'To pay' ?></td><td class="num"><?= uthenga_shop_money((float) $order['total_amount']) ?></td></tr>
+      <?php if ($inDollars): ?><tr><td>In dollars</td><td class="num"><?= uthenga_usd((float) $order['charge_amount']) ?></td></tr><?php endif; ?>
+    </tbody></table>
+    <?php if ($status !== 'cancelled'): ?>
+      <?php if ($paid): ?><p>Your payment is confirmed.</p>
+      <?php elseif ($canPay): ?><p><button type="button" class="btn btn-primary btn-lg" id="so-pay">Pay <?= uthenga_shop_money((float) $order['total_amount']) ?></button></p>
+      <?php elseif ($online): ?><p>Online payment is not open right now, so this order has not been paid. You have not been charged.</p>
+      <?php else: ?><p>Pay the rider <?= $inDollars ? uthenga_usd((float) $order['charge_amount']) : uthenga_shop_money((float) $order['total_amount']) ?> in cash when your drinks arrive.</p><?php endif; ?>
+    <?php endif; ?>
+    <div class="sh-go"><a class="btn btn-secondary" href="<?= BASE_URL ?>shop-order.php?order=<?= rawurlencode($orderNumber) ?>&amp;download=pdf">Download receipt</a><a href="<?= BASE_URL ?>shop.php">Back to the shop</a>
+    <?php if (!$paid && in_array($status, ['pending', 'confirmed', 'preparing'], true)): ?><form method="post" data-confirm="Cancel this order?"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><input type="hidden" name="action" value="cancel"><button class="ut-link">Cancel order</button></form><?php endif; ?></div>
+  </section>
+  <section>
+    <?php if ($status !== 'cancelled'): ?><h2>Where it is</h2>
+    <ol class="sh-steps"><?php foreach ($steps as $name => $when): ?><li<?= $when ? ' class="done"' : '' ?>><strong><?= $name ?></strong><?php if ($when): ?><span><?= e(uthenga_local_time((string) $when, 'j M, H:i')) ?></span><?php else: ?><span class="sr-only">not yet</span><?php endif; ?></li><?php endforeach; ?></ol><?php endif; ?>
+    <h2>Bringing it to</h2>
+    <p><?= nl2br(e((string) $order['delivery_address'])) ?></p>
+    <?php if (!empty($order['preferred_delivery_time'])): ?><p>You asked for: <?= e($order['preferred_delivery_time']) ?></p><?php endif; ?>
+    <?php if (!empty($order['delivery_instructions'])): ?><p><?= nl2br(e((string) $order['delivery_instructions'])) ?></p><?php endif; ?>
+    <?php if ($rider): ?><h2>Your rider</h2><p><?= e((string) $rider['name']) ?><?php if (!empty($rider['phone_number'])): ?>, <a href="tel:<?= e(preg_replace('/[^0-9+]/', '', (string) $rider['phone_number'])) ?>"><?= e((string) $rider['phone_number']) ?></a><?php endif; ?></p><?php endif; ?>
+  </section>
 </div>
-
-<?php if ($order['payment_method'] === 'pay_online' && $order['payment_status'] === 'pending'): ?>
+<?php if ($canPay): ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/uthenga-payment.css?v=<?= uthenga_asset_version('assets/css/uthenga-payment.css') ?>">
 <?php require_once __DIR__ . '/includes/payment_modal.php'; ?>
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    UthengaPay.initiate({
-      serviceType: 'shop',
-      serviceId: 'uthenga-retail-org',
-      bookingId: <?= json_encode((string) $order['order_number']) ?>,
-      amount: <?= json_encode((float) $order['total_amount']) ?>,
-      title: 'Order ' + <?= json_encode((string) $order['order_number']) ?>,
-      sub: <?= json_encode(count($items) . ' item' . (count($items) === 1 ? '' : 's')) ?>
-    }, function () {
-      // Success screen (receipt) is shown by UthengaPay itself; its own
-      // "Close & View Reservation" button reloads the page from there.
-    });
-  });
+document.addEventListener('DOMContentLoaded', function () {
+  var pay = function () { UthengaPay.initiate(<?= json_encode(['serviceType' => 'shop', 'serviceId' => 'uthenga-retail-org', 'bookingId' => (string) $order['order_number'], 'amount' => (float) $order['total_amount'], 'title' => 'Uthenga drinks shop', 'sub' => 'Order ' . $order['order_number']], JSON_HEX_TAG | JSON_HEX_AMP) ?>); };
+  document.getElementById('so-pay').addEventListener('click', pay);
+  <?php if ($success): ?>pay();<?php endif; ?>
+});
 </script>
 <?php endif; ?>
-
-<?php renderDashboardChromeEnd(); ?>
+<?php renderDashboardChromeEnd();

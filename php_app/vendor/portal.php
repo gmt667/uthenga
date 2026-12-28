@@ -19,6 +19,10 @@ if (!isset($titles[$tab])) $tab = 'overview';
 $text = static fn(string $key): string => trim((string) ($_GET[$key] ?? ''));
 $filters = ['q' => $text('q'), 'kind' => $text('kind'), 'state' => $text('state'), 'id' => $text('id')];
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['read_news'])) {
+    if (validateCsrf()) dbExecute('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [$vendorId]);
+    redirect($self);
+}
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $bookingId = trim((string) ($_POST['booking_id'] ?? ''));
     $booking = vendor_bookings($vendorId, ['id' => $bookingId], 1)[0] ?? null;
@@ -41,7 +45,7 @@ if ($tab === 'bookings' && isset($_GET['export'])) {
     header('Content-Disposition: attachment; filename="bookings-' . date('Y-m-d') . '.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF");
-    fputcsv($out, ['Booking', 'Booked on', 'For', 'Type', 'Date', 'Customer', 'Email', 'Phone', 'Quantity', 'Total (MWK)', 'Commission (MWK)', 'Status'], ',', '"', '');
+    fputcsv($out, ['Booking', 'Booked on', 'For', 'Type', 'Date', 'Customer', 'Email', 'Phone', 'Quantity', 'Total (MWK)', 'Fee and tax (MWK)', 'Status'], ',', '"', '');
     // A cell that starts like a formula would run when the file is opened in Excel.
     $safe = static fn($v): string => preg_match('/^[=+\-@\t\r]/', (string) $v) ? "'" . $v : (string) $v;
     foreach (vendor_bookings($vendorId, $filters, 5000) as $b) {
@@ -57,6 +61,7 @@ if ($notice = $_SESSION['vendor_notice'] ?? null) { unset($_SESSION['vendor_noti
 $tag = static fn(array $b): string => '<span class="tag tag-' . e($b['state']) . '">' . e($b['status']) . '</span>';
 
 if ($tab === 'overview'):
+    vendor_news($vendorId);
     ('vendor_home_' . $kind)($vendorId);
 ?>
 <?php elseif ($tab === 'bookings' && $filters['id'] !== ''):
@@ -73,7 +78,7 @@ if ($tab === 'overview'):
       <dt>Quantity</dt><dd><?= $b['people'] ?><?= $b['option'] !== '' ? ', ' . e($b['option']) : '' ?></dd>
       <dt>Booked</dt><dd><?= e(uthenga_local_time($b['created_at'], 'j M Y, H:i')) ?></dd>
       <dt>Customer paid</dt><dd><?= formatMWK($b['amount']) ?></dd>
-      <dt>Uthenga commission</dt><dd><?= formatMWK($b['commission']) ?></dd>
+      <dt>Uthenga fee and tax</dt><dd><?= formatMWK($b['commission']) ?></dd>
     </dl>
   </section>
   <section>
@@ -116,6 +121,10 @@ if ($tab === 'overview'):
 
 <?php elseif ($tab === 'money'):
     $payable = uthenga_vendor_payable_summary($vendorId);
+    uthenga_sync_charges($vendorId);
+    $charges = uthenga_charge_totals($vendorId);
+    $boosted = uthenga_boost_owed($vendorId);
+    $lines = dbQuery('SELECT c.*, l.title FROM uthenga_ticket_charges c LEFT JOIN listings l ON l.id = c.listing_id WHERE c.vendor_id = ? AND c.voided_at IS NULL ORDER BY c.sold_at DESC LIMIT 50', [$vendorId]);
     $all = dbQueryOne("SELECT COALESCE(SUM(b.total_price), 0) AS gross, COALESCE(SUM(COALESCE(NULLIF(b.commission_paid, 0), b.commission_amount)), 0) AS commission FROM bookings b INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ? AND LOWER(b.payment_status) = 'paid'", [$vendorId]);
     $months = dbQuery("SELECT DATE_FORMAT(b.created_at, '%Y-%m') AS month, COUNT(*) AS bookings, SUM(b.total_price) AS gross, SUM(COALESCE(NULLIF(b.commission_paid, 0), b.commission_amount)) AS commission FROM bookings b INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ? AND LOWER(b.payment_status) = 'paid' GROUP BY 1 ORDER BY 1 DESC LIMIT 12", [$vendorId]);
     $best = dbQuery("SELECT l.title, SUM(b.quantity) AS sold, SUM(b.total_price) AS gross FROM bookings b INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ? AND LOWER(b.payment_status) = 'paid' GROUP BY l.id, l.title ORDER BY gross DESC LIMIT 5", [$vendorId]);
@@ -124,17 +133,24 @@ if ($tab === 'overview'):
 ?>
 <dl class="vw-figures">
   <div><dt>Customers have paid</dt><dd><?= formatMWK((float) $all['gross']) ?></dd><p>All paid bookings</p></div>
-  <div><dt>Uthenga commission</dt><dd><?= formatMWK((float) $all['commission']) ?></dd><p>Taken from those bookings</p></div>
-  <div><dt>Owed to you</dt><dd><?= formatMWK($payable['unpaid']) ?></dd><p>Verified payments not yet paid out</p></div>
+  <div><dt>Fees and tax taken</dt><dd><?= formatMWK((float) $all['commission']) ?></dd><p>At the rate in force when each was booked</p></div>
+  <div><dt><?= ($balance = uthenga_balance_words((float) $payable['unpaid']))[0] ?></dt><dd><?= $balance[1] ?></dd><p><?= $payable['unpaid'] < 0 ? 'Charges and refunds are more than your unpaid sales. It comes off your next payout.' : 'Verified payments not yet paid out' ?></p></div>
   <div><dt>Paid out to you</dt><dd><?= formatMWK($payable['paid']) ?></dd><p><?= $destination ? ($destination['verification_status'] === 'VERIFIED' ? 'Payout details checked' : 'Payout details being checked') : '<a href="' . BASE_URL . 'vendor/payment-settings.php">Add payout details</a>' ?></p></div>
 </dl>
+<h2>Charges on each sale</h2>
+<p>For every ticket or booking sold we take 2% as our fee and 1% tax. A boosted poster is taken from your payout too.</p>
+<?php if (!$lines): ?><p class="cx-none">No paid sales under these terms yet.</p><?php else: ?>
+<div class="ws-scroll"><table class="ws-table"><thead><tr><th>Sold</th><th>For</th><th class="num">Tickets</th><th class="num">Customer paid</th><th class="num">Fee 2%</th><th class="num">Tax 1%</th><th class="num">Yours</th></tr></thead><tbody>
+<?php foreach ($lines as $c): ?><tr><td><?= date('j M Y', strtotime($c['sold_at'])) ?></td><td><?= e((string) $c['title']) ?></td><td class="num"><?= (int) $c['tickets'] ?></td><td class="num"><?= formatMWK((float) $c['gross_amount']) ?></td><td class="num"><?= formatMWK((float) $c['fee_amount']) ?></td><td class="num"><?= formatMWK((float) $c['tax_amount']) ?></td><td class="num"><?= formatMWK((float) $c['net_amount']) ?></td></tr><?php endforeach; ?>
+</tbody><tfoot><tr><td colspan="2">All sales</td><td class="num"><?= number_format($charges['tickets']) ?></td><td class="num"><?= formatMWK($charges['gross']) ?></td><td class="num"><?= formatMWK($charges['fee']) ?></td><td class="num"><?= formatMWK($charges['tax']) ?></td><td class="num"><?= formatMWK($charges['net']) ?></td></tr></tfoot></table></div><?php endif; ?>
+<?php if ($boosted > 0): ?><p>You have had <strong><?= formatMWK($boosted) ?></strong> of poster boosts. That is already taken off what we owe you.</p><?php endif; ?>
 <div class="vw-split vw-split--even">
   <section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section>
   <section><h2>Best sellers</h2><?php if (!$best): ?><p class="cx-none">Nothing sold yet.</p><?php else: ?><table class="ws-table"><thead><tr><th>Listing</th><th class="num">Sold</th><th class="num">Sales</th></tr></thead><tbody><?php foreach ($best as $r): ?><tr><td><?= e($r['title']) ?></td><td class="num"><?= number_format((int) $r['sold']) ?></td><td class="num"><?= formatMWK((float) $r['gross']) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></section>
 </div>
-<?php if ($months): ?><h2>By month</h2><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Month</th><th class="num">Bookings</th><th class="num">Customers paid</th><th class="num">Commission</th><th class="num">Yours</th></tr></thead><tbody><?php foreach ($months as $m): ?><tr><td><?= date('F Y', strtotime($m['month'] . '-01')) ?></td><td class="num"><?= (int) $m['bookings'] ?></td><td class="num"><?= formatMWK((float) $m['gross']) ?></td><td class="num"><?= formatMWK((float) $m['commission']) ?></td><td class="num"><?= formatMWK((float) $m['gross'] - (float) $m['commission']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+<?php if ($months): ?><h2>By month</h2><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Month</th><th class="num">Bookings</th><th class="num">Customers paid</th><th class="num">Fee and tax</th><th class="num">Yours</th></tr></thead><tbody><?php foreach ($months as $m): ?><tr><td><?= date('F Y', strtotime($m['month'] . '-01')) ?></td><td class="num"><?= (int) $m['bookings'] ?></td><td class="num"><?= formatMWK((float) $m['gross']) ?></td><td class="num"><?= formatMWK((float) $m['commission']) ?></td><td class="num"><?= formatMWK((float) $m['gross'] - (float) $m['commission']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 <div class="cx-head"><h2>Payments owed and paid</h2><a href="<?= BASE_URL ?>vendor/finance/withdrawals.php">Withdrawals</a></div>
-<?php if (!$ledger): ?><p class="cx-none">Each verified customer payment adds a line here, with what is yours after commission.</p><?php else: ?><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Date</th><th>Payment</th><th class="num">Customer paid</th><th class="num">Commission</th><th class="num">Yours</th><th>Status</th></tr></thead><tbody><?php foreach ($ledger as $r): ?><tr><td><?= e(uthenga_local_time($r['created_at'], 'j M Y')) ?></td><td><?= e($r['intent_ref']) ?></td><td class="num"><?= formatMWK((float) $r['gross_amount']) ?></td><td class="num"><?= formatMWK((float) $r['commission_fee']) ?></td><td class="num"><?= formatMWK((float) $r['net_payable']) ?></td><td><span class="tag tag-<?= $r['payout_status'] === 'PENDING' ? 'unpaid' : 'upcoming' ?>"><?= $r['payout_status'] === 'PENDING' ? 'Owed' : 'Paid out' ?></span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+<?php if (!$ledger): ?><p class="cx-none">Each verified customer payment adds a line here, with what is yours after the fee and tax.</p><?php else: ?><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Date</th><th>Payment</th><th class="num">Customer paid</th><th class="num">Fee and tax</th><th class="num">Yours</th><th>Status</th></tr></thead><tbody><?php foreach ($ledger as $r): ?><tr><td><?= e(uthenga_local_time($r['created_at'], 'j M Y')) ?></td><td><?= $r['service_category'] === 'poster_boost' ? 'Poster boost' : e($r['intent_ref']) ?></td><td class="num"><?= formatMWK((float) $r['gross_amount']) ?></td><td class="num"><?= formatMWK((float) $r['commission_fee']) ?></td><td class="num"><?= formatMWK((float) $r['net_payable']) ?></td><td><span class="tag tag-<?= $r['payout_status'] === 'PENDING' ? 'unpaid' : 'upcoming' ?>"><?= $r['payout_status'] === 'PENDING' ? 'Owed' : 'Paid out' ?></span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 
 <?php else:
     $rows = dbQuery('SELECT r.*, l.title FROM reviews r INNER JOIN listings l ON l.id = r.listing_id WHERE l.vendor_id = ? ORDER BY r.review_date DESC, r.created_at DESC LIMIT 200', [$vendorId]);

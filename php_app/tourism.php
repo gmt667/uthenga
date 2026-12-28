@@ -9,25 +9,26 @@ $pageStyles = ['assets/css/tourism.css'];
 $places = [
     'Karonga' => [33.93, -9.93, 'North', 'Fossil country. The museum keeps a dinosaur found just up the road.', ['Karonga']],
     'Nyika Plateau' => [33.80, -10.60, 'North', 'Rolling high grassland with zebra, roan antelope and orchids in the rains. Bring a warm jacket.', ['Nyika', 'Rumphi']],
-    'Mzuzu' => [34.01, -11.46, 'North', 'The northern hub: coffee, markets and buses to everywhere else up here.', ['Mzuzu']],
+    'Mzuzu' => [34.01, -11.46, 'North', 'The northern hub, in Mzimba district: coffee, markets and buses to everywhere else up here.', ['Mzuzu'], 'Green city, Mzimba'],
     'Nkhata Bay' => [34.29, -11.60, 'North', 'A steep green bay full of small lodges. Swim, dive or do very little.', ['Nkhata Bay']],
     'Likoma Island' => [34.73, -12.06, 'North', 'An island with a cathedral the size of a big town church, reached by boat.', ['Likoma']],
     'Nkhotakota' => [34.29, -12.92, 'Centre', 'A restocked wildlife reserve beside one of the oldest towns on the lake.', ['Nkhotakota']],
-    'Lilongwe' => [33.78, -13.96, 'Centre', 'The capital: tobacco floors, a wildlife centre in town, and the old market.', ['Lilongwe']],
+    'Lilongwe' => [33.78, -13.96, 'Centre', 'The capital: tobacco floors, a wildlife centre in town, and the old market.', ['Lilongwe'], 'Capital city'],
     'Salima' => [34.45, -13.78, 'Centre', 'The nearest beach to the capital, ninety minutes by road.', ['Salima', 'Senga']],
     'Dedza' => [34.33, -14.37, 'Centre', 'Pottery, cheesecake and rock paintings in cool hills.', ['Dedza', 'Ntcheu']],
     'Cape Maclear' => [34.83, -14.02, 'South', 'Clear water, bright cichlid fish and islands you can kayak to.', ['Cape Maclear', 'Monkey Bay']],
+    'Goshen City' => [34.89, -14.17, 'South', 'A new city being built in Mangochi district, by the road to Monkey Bay and the lake.', ['Monkey Bay', 'Goshen'], 'New city, Mangochi'],
     'Mangochi' => [35.26, -14.48, 'South', 'The long southern shore, where most beach hotels and festivals are.', ['Mangochi']],
     'Liwonde' => [35.30, -14.85, 'South', 'Boat safaris on the Shire among elephants and a great many hippos.', ['Liwonde', 'Machinga']],
-    'Zomba Plateau' => [35.32, -15.38, 'South', 'Pine forest, waterfalls and a view the old capital was built under.', ['Zomba']],
-    'Blantyre' => [35.00, -15.79, 'South', 'The business city, with the best live music and three hills to climb.', ['Blantyre', 'Limbe']],
+    'Zomba' => [35.32, -15.38, 'South', 'The capital until 1975, with its old government buildings under a plateau of pine forest and waterfalls.', ['Zomba'], 'Old capital city'],
+    'Blantyre' => [35.00, -15.79, 'South', 'The business city, with the best live music and three hills to climb.', ['Blantyre', 'Limbe'], 'Commercial city'],
     'Mount Mulanje' => [35.58, -15.95, 'South', 'Three thousand metres of granite with huts on top and tea at its feet.', ['Mulanje']],
     'Majete' => [34.73, -15.90, 'South', 'The Big Five, an easy day trip from Blantyre.', ['Majete', 'Chikwawa']],
 ];
 // What can be booked in each place right now, in one query.
 $offers = dbQuery("SELECT id, listing_type, title, location, meta FROM listings WHERE is_active = 1 AND listing_type IN ('event', 'accommodation', 'tour', 'transport')");
 $today = date('Y-m-d');
-$found = [];
+$found = $by = [];
 foreach ($places as $name => $p) {
     $found[$name] = ['accommodation' => 0, 'event' => 0, 'tour' => 0, 'bus' => ''];
     foreach ($offers as $o) {
@@ -35,10 +36,15 @@ foreach ($places as $name => $p) {
         if ($o['listing_type'] === 'event' && !empty($meta['date']) && $meta['date'] < $today) continue;
         foreach ($p[4] as $word) {
             if ($o['listing_type'] === 'transport') { if (strcasecmp((string) ($meta['routeTo'] ?? ''), $word) === 0) $found[$name]['bus'] = $word; continue; }
-            if (stripos($o['location'] . ' ' . $o['title'], $word) !== false) { $found[$name][$o['listing_type']]++; break; }
+            if (stripos($o['location'] . ' ' . $o['title'], $word) !== false) { $by[$name][$o['listing_type']][$word] = ($by[$name][$o['listing_type']][$word] ?? 0) + 1; }
         }
     }
 }
+require_once __DIR__ . '/includes/whats_on.php';
+$elsewhere = array_filter(uthenga_whats_on([]), static fn(array $w): bool => $w['starts_on'] !== null);
+foreach ($places as $name => $p) foreach ($p[4] as $word) foreach ($elsewhere as $w) if (stripos($w['city'] . ' ' . $w['venue'] . ' ' . uthenga_whats_on_title($w), $word) !== false) $by[$name]['event'][$word] = ($by[$name]['event'][$word] ?? 0) + 1;
+// Link with the word that finds the most, so the page it opens shows the number promised here.
+foreach ($by as $name => $kinds) foreach ($kinds as $kind => $words) { arsort($words); $found[$name][$kind] = current($words); $found[$name]['q'][$kind] = rawurlencode((string) key($words)); }
 $tours = marketplace_fetch_tours('', 3, false);
 $guides = uthenga_table_exists('destination_guides') ? dbQuery('SELECT slug, city, title, summary, cover_image FROM destination_guides WHERE is_active = 1 ORDER BY is_featured DESC, created_at DESC LIMIT 3') : [];
 $month = (int) date('n');
@@ -74,19 +80,19 @@ require __DIR__ . '/includes/header.php';
 </div></section>
 
 <div class="ut-wrap tm">
-  <div class="tm-map"><svg viewBox="0 0 400 800" role="img" aria-label="Map of Malawi with sixteen places marked">
+  <div class="tm-map"><svg viewBox="0 0 400 800" role="img" aria-label="Map of Malawi with its cities and best-known places marked">
     <path class="tm-land" d="<?= $line($country) ?>"/><path class="tm-lake" d="<?= $line($lake) ?>"/>
-    <?php foreach ($places as $name => $p): [$x, $y] = explode(' ', $xy($p[0], $p[1])); $id = $slug($name); $left = in_array($name, ['Karonga', 'Nkhata Bay', 'Likoma Island', 'Nkhotakota', 'Salima', 'Cape Maclear', 'Mangochi', 'Liwonde', 'Zomba Plateau', 'Blantyre', 'Mount Mulanje'], true); ?>
-      <a href="#<?= $id ?>" data-place="<?= $id ?>"><circle class="tm-hit" cx="<?= $x ?>" cy="<?= $y ?>" r="17"/><circle class="tm-dot" cx="<?= $x ?>" cy="<?= $y ?>" r="6"/><text x="<?= $x + ($left ? 13 : -13) ?>" y="<?= $y + 5 ?>" text-anchor="<?= $left ? 'start' : 'end' ?>"><?= e($name) ?></text></a>
+    <?php foreach ($places as $name => $p): [$x, $y] = explode(' ', $xy($p[0], $p[1])); $id = $slug($name); $left = in_array($name, ['Karonga', 'Nkhata Bay', 'Likoma Island', 'Nkhotakota', 'Salima', 'Cape Maclear', 'Goshen City', 'Mangochi', 'Liwonde', 'Zomba', 'Blantyre', 'Mount Mulanje'], true); ?>
+      <a href="#<?= $id ?>" data-place="<?= $id ?>"<?= isset($p[5]) ? ' class="is-city"' : '' ?>><circle class="tm-hit" cx="<?= $x ?>" cy="<?= $y ?>" r="17"/><circle class="tm-dot" cx="<?= $x ?>" cy="<?= $y ?>" r="<?= isset($p[5]) ? 8 : 6 ?>"/><text x="<?= $x + ($left ? 13 : -13) ?>" y="<?= $y + 5 + (['Cape Maclear' => -9, 'Goshen City' => 5, 'Mangochi' => 8, 'Mount Mulanje' => 9, 'Blantyre' => 1][$name] ?? 0) ?>" text-anchor="<?= $left ? 'start' : 'end' ?>"><?= e($name) ?><?php if (isset($p[5])): ?><tspan x="<?= $x + ($left ? 13 : -13) ?>" dy="<?= $name === 'Blantyre' ? -16 : 14 ?>"><?= e($p[5]) ?></tspan><?php endif; ?></text></a>
     <?php endforeach; ?></svg></div>
   <div class="tm-list">
     <?php foreach (['North', 'Centre', 'South'] as $region): ?><section><h2><?= $region ?></h2><ul>
-      <?php foreach ($places as $name => $p): if ($p[2] !== $region) continue; $f = $found[$name]; $q = rawurlencode($p[4][0]); ?>
-        <li id="<?= $slug($name) ?>"><h3><?= e($name) ?><span class="tm-now" data-lat="<?= $p[1] ?>" data-lon="<?= $p[0] ?>"></span></h3><p><?= e($p[3]) ?></p>
+      <?php foreach ($places as $name => $p): if ($p[2] !== $region) continue; $f = $found[$name]; ?>
+        <li id="<?= $slug($name) ?>"><h3><span><?= e($name) ?><?php if (isset($p[5])): ?> <small><?= e($p[5]) ?></small><?php endif; ?></span><span class="tm-now" data-lat="<?= $p[1] ?>" data-lon="<?= $p[0] ?>"></span></h3><p><?= e($p[3]) ?></p>
           <p class="tm-book"><?php
-            if ($f['accommodation']) echo '<a href="' . BASE_URL . 'hotels.php?q=' . $q . '">' . $f['accommodation'] . ($f['accommodation'] === 1 ? ' place' : ' places') . ' to stay</a>';
-            if ($f['event']) echo '<a href="' . BASE_URL . 'events.php?q=' . $q . '">' . $f['event'] . ($f['event'] === 1 ? ' event' : ' events') . '</a>';
-            if ($f['tour']) echo '<a href="' . BASE_URL . 'tours.php?q=' . $q . '">' . $f['tour'] . ($f['tour'] === 1 ? ' tour' : ' tours') . '</a>';
+            if ($f['accommodation']) echo '<a href="' . BASE_URL . 'hotels.php?q=' . $f['q']['accommodation'] . '">' . $f['accommodation'] . ($f['accommodation'] === 1 ? ' place' : ' places') . ' to stay</a>';
+            if ($f['event']) echo '<a href="' . BASE_URL . 'events.php?q=' . $f['q']['event'] . '">' . $f['event'] . ($f['event'] === 1 ? ' event' : ' events') . '</a>';
+            if ($f['tour']) echo '<a href="' . BASE_URL . 'tours.php?q=' . $f['q']['tour'] . '">' . $f['tour'] . ($f['tour'] === 1 ? ' tour' : ' tours') . '</a>';
             if ($f['bus'] !== '') echo '<a href="' . BASE_URL . 'bus-tickets.php?to=' . rawurlencode($f['bus']) . '">Buses here</a>';
           ?><a href="<?= BASE_URL ?>ai/chat.php?q=<?= rawurlencode('Plan a weekend in ' . $name . ' for two people') ?>">Plan a trip here</a></p></li>
       <?php endforeach; ?></ul></section><?php endforeach; ?>

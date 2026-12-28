@@ -14,6 +14,7 @@ Options -Indexes
     RewriteRule ^(?:php_app/)?(?:config|config\.local|db|init_db|run_migrations)\.php$ - [F,L]
     RewriteRule ^(?:php_app/)?(?:includes|database|install|tests|tools|docs|generated|cache|storage)(?:/|$) - [F,L]
     RewriteRule (?:^|/)_[^/]+\.php$ - [F,L]
+    RewriteRule (?:^|/)error_log$ - [F,L]
 
     # Older links and bookmarks still carry a leading uthenga/.
     RewriteRule ^uthenga/(.*)$ /$1 [L]

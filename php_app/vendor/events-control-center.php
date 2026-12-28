@@ -1795,6 +1795,20 @@ $userRoleLabel = 'Event Organizer';
                 </select>
               </div>
             </div>
+            <fieldset class="ew-match" id="ew-match" hidden>
+              <legend>Who is playing?</legend>
+              <div class="ew-match-sides">
+                <?php foreach (['home' => 'Home team', 'away' => 'Away team'] as $side => $label): ?>
+                <div data-side="<?= $side ?>">
+                  <div class="ew-match-badge" aria-hidden="true"></div>
+                  <label class="ew-label" for="ew-team-<?= $side ?>"><?= $label ?></label>
+                  <select id="ew-team-<?= $side ?>" class="ew-input"></select>
+                  <input type="text" class="ew-input ew-match-other" maxlength="80" placeholder="Name of the team" aria-label="<?= $label ?>, name" hidden>
+                </div>
+                <?php endforeach; ?>
+              </div>
+              <p class="ew-match-hint">Pick both teams and the event names itself. Leave them empty for a tournament.</p>
+            </fieldset>
             <label class="ew-label">Short Description *</label>
             <textarea id="ew-f-short-description" class="ew-input" rows="2" maxlength="300" placeholder="One or two sentences customers will see on the event card."></textarea>
             <label class="ew-label">URL Slug</label>
@@ -1803,6 +1817,18 @@ $userRoleLabel = 'Event Organizer';
 
           <!-- STEP 2: MEDIA -->
           <div id="ew-step-2" class="ew-step-block" style="display:none;">
+            <div class="ew-poster" id="ew-poster" hidden>
+              <h4>Make a match day poster</h4>
+              <p>We put the two badges, the ground and the kick-off on it. Add a player or team photo if you have one. The date and ground appear once you have set them in steps 3 and 4, so come back here to finish it.</p>
+              <canvas id="ew-poster-canvas" width="1280" height="720" role="img" aria-label="Your match day poster"></canvas>
+              <div class="ew-poster-tools">
+                <label class="ecc-btn ecc-btn-secondary">Add a photo<input type="file" id="ew-poster-photo" accept="image/jpeg,image/png,image/webp" hidden></label>
+                <button type="button" class="ecc-btn ecc-btn-secondary" id="ew-poster-clear" hidden>Take the photo off</button>
+                <label class="ecc-btn ecc-btn-secondary">Home logo<input type="file" data-logo="home" accept="image/jpeg,image/png,image/webp" hidden></label>
+                <label class="ecc-btn ecc-btn-secondary">Away logo<input type="file" data-logo="away" accept="image/jpeg,image/png,image/webp" hidden></label>
+                <button type="button" class="ecc-btn ecc-btn-primary" id="ew-poster-use">Use this poster as the cover</button>
+              </div>
+            </div>
             <label class="ew-label">Cover Image *</label>
             <div class="ew-dropzone" id="ew-cover-drop" onclick="document.getElementById('ew-cover-input').click()">
               <img id="ew-cover-preview" class="ew-cover-preview" style="display:none;">
@@ -5929,6 +5955,7 @@ $userRoleLabel = 'Event Organizer';
       document.getElementById('ew-f-event-type').value = state.event.event_type || '';
       document.getElementById('ew-f-short-description').value = state.event.short_description || '';
       document.getElementById('ew-f-slug').value = state.event.slug || '';
+      if (window.UthengaMatch) UthengaMatch.fill(state.event);
     }
     if (n === 3) renderScheduleInto(ev2form(state.event));
     if (n === 2) {
@@ -5937,6 +5964,7 @@ $userRoleLabel = 'Event Organizer';
       if (state.event.cover_image_url) { img.src = base + state.event.cover_image_url; img.style.display = 'block'; ph.style.display = 'none'; }
       else { img.style.display = 'none'; ph.style.display = 'block'; }
       renderGallery();
+      if (window.UthengaMatch) UthengaMatch.poster(state.event);
     }
     if (n === 4) renderVenueStep();
     if (n === 5) {
@@ -6043,6 +6071,7 @@ save().then(function(res) {
       1: function() { return {
         action: 'save_identity',
         title: v('ew-f-title'), category: v('ew-f-category'), event_type: v('ew-f-event-type'),
+        teams: window.UthengaMatch ? UthengaMatch.value() : null,
         short_description: v('ew-f-short-description'), slug: v('ew-f-slug')
       }; },
       3: function() {
@@ -6266,6 +6295,21 @@ save().then(function(res) {
           ph.style.display = 'none';
         }
         tickSaved();
+      });
+  };
+  window.EventsWorkspace.uploadTeamLogo = function(side, file) {
+    var id = document.getElementById('ew-f-event-id').value, fd = new FormData();
+    fd.append('csrf_token', document.getElementById('events-workspace').dataset.csrf);
+    fd.append('action', 'upload_team_logo'); fd.append('side', side); fd.append('file', file);
+    setSaveNote('Uploading logo…', 'err');
+    return fetch(apiRoot + 'event-media.php?event_id=' + encodeURIComponent(id), { method: 'POST', credentials: 'same-origin', body: fd })
+      .then(function(r) { return r.json().catch(function() { return {}; }); })
+      .then(function(res) {
+        if (!res || res.success !== true || !res.event) { setSaveNote(''); window.eccNotify(apiError(res, 'The logo could not be saved. Use a JPEG, PNG or WebP picture under 5 MB.')); return; }
+        state.event = normEvent(res.event);
+        document.getElementById('ew-f-version').value = state.event.version || 0;
+        tickSaved();
+        UthengaMatch.poster(state.event);
       });
   };
   window.EventsWorkspace.uploadGallery = function(file) {
@@ -6917,5 +6961,8 @@ save().then(function(res) {
 <script>DashboardConsole.init();</script>
 <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
+<?php require_once __DIR__ . '/../includes/teams.php'; $pickTeams = array_map(static fn(array $t): array => ['id' => $t['id'], 'name' => $t['name'], 'sport' => $t['sport'], 'league' => $t['league'], 'colour' => $t['colour_a'], 'badge' => ut_team_badge($t)], array_values(uthenga_teams())); ?>
+<script>window.UTHENGA_TEAMS = <?= json_encode(['teams' => $pickTeams, 'sports' => UTHENGA_TEAM_SPORTS, 'base' => BASE_URL], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
+<script src="<?= BASE_URL ?>assets/js/match-poster.js?v=<?= uthenga_asset_version('assets/js/match-poster.js') ?>"></script>
 </body>
 </html>

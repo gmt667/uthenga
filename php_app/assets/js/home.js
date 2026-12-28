@@ -2,6 +2,26 @@
 (function () {
   'use strict';
 
+  // Posters in the hero: pick one, or let them turn until someone takes over.
+  var hero = document.querySelector('[data-posters]');
+  var picks = hero ? hero.querySelectorAll('.ut-bill__pick button') : [];
+  if (picks.length > 1) {
+    var slides = hero.querySelectorAll('.ut-bill__stage li'), washes = hero.querySelectorAll('.ut-hero__wash > *'), at = 0, timer;
+    var show = function (next) {
+      at = (next + picks.length) % picks.length;
+      for (var i = 0; i < picks.length; i++) {
+        slides[i].hidden = i !== at;
+        washes[i].classList.toggle('is-on', i === at);
+        picks[i].setAttribute('aria-pressed', String(i === at));
+      }
+    };
+    var stop = function () { clearInterval(timer); };
+    Array.prototype.forEach.call(picks, function (button, i) { button.addEventListener('click', function () { stop(); show(i); }); });
+    hero.addEventListener('focusin', stop);
+    hero.addEventListener('pointerenter', stop);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(function () { show(at + 1); }, 7000);
+  }
+
   document.querySelectorAll('[data-finder]').forEach(function (finder) {
     var tabs = Array.prototype.slice.call(finder.querySelectorAll('[role="tab"]'));
     function select(tab, focus) {
@@ -35,7 +55,7 @@
   if (gigs) {
     var visible = 7;
     var rows = Array.prototype.slice.call(gigs.children);
-    var show = function (group) {
+    var filter = function (group) {
       var shown = 0;
       rows.forEach(function (row) {
         var match = !group || row.dataset.groups.split(' ').indexOf(group) !== -1;
@@ -46,10 +66,10 @@
     document.querySelectorAll('[data-group]').forEach(function (button) {
       button.addEventListener('click', function () {
         document.querySelectorAll('[data-group]').forEach(function (other) { other.setAttribute('aria-pressed', other === button); });
-        show(button.dataset.group);
+        filter(button.dataset.group);
       });
     });
-    show('');
+    filter('');
   }
 
   var promo = document.querySelector('[data-promo]');

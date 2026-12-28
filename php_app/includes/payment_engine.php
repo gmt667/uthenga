@@ -17,6 +17,7 @@
  * working, tested, real-money code path.
  */
 
+require_once __DIR__ . '/money.php';
 require_once __DIR__ . '/ride_requests.php';
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
@@ -77,7 +78,7 @@ class UthengaPaymentEngine {
      */
     public static function calculateSplit(float $grossAmount, string $serviceCategory): array {
         $rule = uthenga_finance_active_fee_rule(self::normalizedServiceType($serviceCategory));
-        $rate = $rule !== null ? (float) $rule['commission_rate'] : self::getCategoryCommissionRate($serviceCategory);
+        $rate = self::getCategoryCommissionRate($serviceCategory);
         $platformFee = round(($grossAmount * ($rate / 100.0)), 2);
         $vendorAmount = round(($grossAmount - $platformFee), 2);
 
@@ -248,8 +249,11 @@ class UthengaPaymentEngine {
     public static function providerAmountMatches(array $intent, array $verification): bool {
         $data = is_array($verification['data'] ?? null) ? $verification['data'] : [];
         $amount = $data['amount'] ?? null;
-        if (!is_numeric($amount) || abs((float) $amount - (float) $intent['gross_amount']) > 0.009) return false;
+        $dollars = ($intent['charge_currency'] ?? '') === 'USD';
+        $due = $dollars ? (float) $intent['charge_amount'] : (float) $intent['gross_amount'];
+        if (!is_numeric($amount) || abs((float) $amount - $due) > 0.009) return false;
         $currency = strtoupper(trim((string) ($data['currency'] ?? '')));
+        if ($dollars) return $currency === 'USD';
         return $currency === '' || $currency === strtoupper((string) $intent['currency']);
     }
 
@@ -348,7 +352,7 @@ class UthengaPaymentEngine {
     /**
      * Select Payment Method (Airtel Money, TNM Mpamba, Bank Transfer, Card)
      */
-    public static function selectMethod(string $intentRef, string $method, ?string $phone = null): array {
+    public static function selectMethod(string $intentRef, string $method, ?string $phone = null, string $payIn = 'MWK'): array {
         $intent = dbQueryOne('SELECT * FROM uthenga_payment_intents WHERE intent_ref = ?', [$intentRef]);
         if (!$intent) {
             return ['success' => false, 'error' => 'Payment intent not found.'];
@@ -364,12 +368,18 @@ class UthengaPaymentEngine {
             uthenga_financial_callback_block('charge_initiation');
             return ['success' => false, 'unavailable' => true, 'error' => 'Online payment is temporarily unavailable. You have not been charged.'];
         }
+        // Dollars are by card on PayChangu's own page; mobile money only moves kwacha.
+        $dollars = strtoupper($payIn) === 'USD';
+        if ($dollars && ($method !== 'card' || uthenga_usd_rate() <= 0 || $intent['currency'] !== 'MWK')) {
+            return ['success' => false, 'error' => 'Dollar payments are by card only.'];
+        }
+        $charge = $dollars ? uthenga_usd_from_mwk((float) $intent['gross_amount']) : (float) $intent['gross_amount'];
         // One charge per intent. A second call must not send a second prompt.
         $claimed = dbExecuteAffected("
             UPDATE uthenga_payment_intents
-            SET payment_method = ?, phone_number = ?, status = 'PAYMENT_PENDING'
+            SET payment_method = ?, phone_number = ?, status = 'PAYMENT_PENDING', charge_currency = ?, charge_amount = ?
             WHERE intent_ref = ? AND status = 'CREATED' AND (expires_at IS NULL OR expires_at > ?)
-        ", [$method, $phone, $intentRef, date('Y-m-d H:i:s')]);
+        ", [$method, $phone, $dollars ? 'USD' : null, $dollars ? $charge : null, $intentRef, date('Y-m-d H:i:s')]);
         if ($claimed !== 1) {
             return ['success' => false, 'error' => 'This payment has already been started or has expired.', 'intent' => $intent];
         }
@@ -380,8 +390,8 @@ class UthengaPaymentEngine {
 
         $chargeResult = $provider->initiateCharge([
             'method'   => $method,
-            'amount'   => $intent['gross_amount'],
-            'currency' => $intent['currency'],
+            'amount'   => $charge,
+            'currency' => $dollars ? 'USD' : $intent['currency'],
             'tx_ref'   => $intentRef,
             'phone'    => $phone,
             'email'    => $user['email'] ?? 'customer@uthenga.mw',
@@ -757,9 +767,9 @@ class UthengaPaymentEngine {
         if ($intent['service_type'] === 'shop' && (string) $intent['booking_id'] !== '' && function_exists('uthenga_shop_restore_stock')) {
             try {
                 $shopOrder = dbQueryOne('SELECT * FROM shop_orders WHERE id = ? OR order_number = ?', [$intent['booking_id'], $intent['booking_id']]);
-                if ($shopOrder) {
+                // An order the customer already cancelled has put its drinks back.
+                if ($shopOrder && dbExecuteAffected("UPDATE shop_orders SET order_status = 'cancelled', payment_status = 'failed', updated_at = NOW() WHERE id = ? AND order_status <> 'cancelled' AND payment_status <> 'paid'", [$shopOrder['id']]) === 1) {
                     uthenga_shop_restore_stock((int) $shopOrder['id']);
-                    dbExecute("UPDATE shop_orders SET order_status = 'cancelled', payment_status = 'failed', updated_at = NOW() WHERE id = ?", [$shopOrder['id']]);
                     dbExecute("UPDATE shop_payments SET payment_status = 'failed', updated_at = NOW() WHERE order_id = ?", [$shopOrder['id']]);
                 }
             } catch (Throwable $e) {
