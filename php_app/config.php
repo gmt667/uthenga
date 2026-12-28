@@ -563,6 +563,8 @@ function hasRole($roles) {
     }
     $roles = (array) $roles;
     $role = $_SESSION['user_role'] ?? $_SESSION['role'] ?? '';
+    // A business is also a customer: one account books and sells, so nobody needs two.
+    if (in_array(ROLE_CUSTOMER, $roles, true) && in_array($role, VENDOR_ROLES, true)) return true;
     return in_array($role, $roles, true);
 }
 

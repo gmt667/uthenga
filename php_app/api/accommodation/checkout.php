@@ -55,10 +55,16 @@ if ($listingId === '' || $roomTypeId <= 0 || $checkIn === '' || $checkOut === ''
 
 if (!hasRole([ROLE_CUSTOMER])) {
     http_response_code(403);
-    echo json_encode(['success' => false, 'error' => 'Sign in with a customer account to book.']);
+    echo json_encode(['success' => false, 'error' => 'Please sign in to book.']);
     exit;
 }
-if (uthenga_is_unsellable_sample((string) (dbQueryOne('SELECT vendor_id FROM listings WHERE id = ? AND is_active = 1', [$listingId])['vendor_id'] ?? ''))) {
+$owner = (string) (dbQueryOne('SELECT vendor_id FROM listings WHERE id = ? AND is_active = 1', [$listingId])['vendor_id'] ?? '');
+if ($owner !== '' && $owner === (string) $_SESSION['user_id']) {
+    http_response_code(422);
+    echo json_encode(['success' => false, 'error' => 'This is your own place. Take rooms off sale from your front desk instead.']);
+    exit;
+}
+if (uthenga_is_unsellable_sample($owner)) {
     http_response_code(422);
     echo json_encode(['success' => false, 'error' => 'This is a sample listing, so it cannot be booked.']);
     exit;

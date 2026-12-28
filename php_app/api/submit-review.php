@@ -38,6 +38,11 @@ if ($rating < 1 || $rating > 5) {
     exit;
 }
 
+if (dbCount('SELECT COUNT(*) FROM listings WHERE id = ? AND vendor_id = ?', [$referenceId, $userId]) > 0) {
+    echo json_encode(['success' => false, 'message' => 'You cannot review your own listing.']);
+    exit;
+}
+
 // Reviews come from people who actually booked, one per customer and listing.
 $hasStayed = dbCount(
     "SELECT COUNT(*) FROM bookings WHERE customer_id = ? AND listing_id = ? AND LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled'",

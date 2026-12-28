@@ -31,7 +31,8 @@ if (!$listing || !isset($lists[$kind])) {
 }
 
 $userId = isLoggedIn() ? (string) $_SESSION['user_id'] : '';
-$isCustomer = $userId !== '' && hasRole([ROLE_CUSTOMER]);
+$isOwner = $userId !== '' && $userId === (string) $listing['vendor_id'];
+$isCustomer = $userId !== '' && !$isOwner && hasRole([ROLE_CUSTOMER]);
 $here = BASE_URL . 'event-details.php?' . http_build_query(['type' => $listing['type'] ?? $type, 'id' => $id]);
 $sample = uthenga_is_unsellable_sample((string) $listing['vendor_id']) || !empty($meta['sample']);
 $sellable = !uthenga_is_unsellable_sample((string) $listing['vendor_id']);
@@ -83,8 +84,9 @@ $pageTitle = $listing['title'];
 $pageFooterScripts = ['assets/js/listing.js'];
 require __DIR__ . '/includes/header.php';
 
-$sign = static function (string $verb) use ($userId, $here): void {
-    if ($userId !== '') { echo '<p class="ld-note">You are signed in as a business. Sign in with a customer account to book.</p>'; return; }
+$sign = static function (string $verb) use ($userId, $here, $isOwner): void {
+    if ($isOwner) { echo '<a class="btn btn-secondary ld-go" href="' . BASE_URL . 'vendor/portal.php">Manage this listing</a><p class="ld-note">This is yours, so you cannot book it.</p>'; return; }
+    if ($userId !== '') { echo '<p class="ld-note">Staff accounts cannot book. Use your own account.</p>'; return; }
     echo '<a class="btn btn-primary ld-go" href="' . BASE_URL . 'login.php?redirect=' . rawurlencode($here) . '">Sign in to ' . e($verb) . '</a><p class="ld-note">New here? <a href="' . BASE_URL . 'register.php?redirect=' . rawurlencode($here) . '">Create an account</a> first. It takes a minute.</p>';
 };
 ?>

@@ -67,7 +67,7 @@ if (!function_exists('uthenga_auth_redirect_target')) {
 if (!function_exists('uthenga_auth_login_user')) {
     function uthenga_auth_login_user(array $user): void {
         session_regenerate_id(true); // a pre-login session id must not survive sign-in
-        unset($_SESSION['verify_user_id'], $_SESSION['verify_redirect']);
+        unset($_SESSION['verify_user_id'], $_SESSION['verify_redirect'], $_SESSION['verify_proof']);
         uthenga_auth_session_from_user($user);
 
         if (function_exists('registerDeviceSession')) {

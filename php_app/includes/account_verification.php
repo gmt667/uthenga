@@ -9,6 +9,15 @@
 require_once __DIR__ . '/restoration_helpers.php';
 require_once __DIR__ . '/security_helper.php';
 
+/** A sign-up nobody ever confirmed or used. Trying again may start it over instead of being refused for ever. */
+function uthenga_signup_unfinished(array $user): bool
+{
+    if (!in_array($user['role'] ?? '', [...VENDOR_ROLES, ROLE_CUSTOMER], true) || !UthengaAccountVerification::isRequired($user) || !empty($user['last_login_at'])) return false;
+    $id = (string) $user['id'];
+    foreach (['bookings' => 'customer_id', 'shop_orders' => 'user_id', 'listings' => 'vendor_id'] as $table => $column) if (uthenga_table_exists($table) && dbCount("SELECT COUNT(*) FROM {$table} WHERE {$column} = ?", [$id]) > 0) return false;
+    return true;
+}
+
 final class UthengaAccountVerification
 {
     public const CODE_LENGTH = 6;
@@ -29,6 +38,13 @@ final class UthengaAccountVerification
         session_regenerate_id(true);
         $_SESSION['verify_user_id'] = (string) $user['id'];
         $_SESSION['verify_redirect'] = $redirect;
+        $_SESSION['verify_proof'] = self::proof((string) $user['id']);
+    }
+
+    /** Ties the code to the sign-up it was asked for. If the same email is signed up again elsewhere, this one no longer counts. */
+    private static function proof(string $userId): string
+    {
+        return hash('sha256', $userId . '|' . (string) (dbQueryOne('SELECT password_hash FROM users WHERE id = ?', [$userId])['password_hash'] ?? ''));
     }
 
     public static function pendingUser(): ?array
@@ -82,6 +98,9 @@ final class UthengaAccountVerification
     /** @return array{verified:bool,message:string} */
     public static function verify(array $user, string $code): array
     {
+        if (isset($_SESSION['verify_proof']) && !hash_equals((string) $_SESSION['verify_proof'], self::proof((string) $user['id']))) {
+            return ['verified' => false, 'message' => 'Someone started this sign-up again with a different password. If that was you, use the newest page. If not, please sign up again.'];
+        }
         $code = preg_replace('/\D/', '', $code);
         $row = dbQueryOne(
             'SELECT * FROM account_verification_codes WHERE user_id = ? AND consumed_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 1',
