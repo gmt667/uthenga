@@ -119,7 +119,7 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
   .ut-nav__links a { padding: .85rem 0; border-bottom: 1px solid var(--clr-border); font-size: 1.1rem; }
   .ut-nav__links a[aria-current] { color: var(--clr-accent); border-color: var(--clr-border); }
 }
-@media (min-width: 1021px) { .ut-nav__extra { display: none; } }
+@media (min-width: 1081px) { .ut-nav__extra { display: none; } }
 @media (max-width: 480px) { .ut-nav__side .ut-hide-small { display: none; } .ut-menu summary span { display: none; } .ut-menu summary { padding-right: .25rem; } }
 
 /* The pages inside one category */
