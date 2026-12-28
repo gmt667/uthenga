@@ -60,7 +60,7 @@ final class UthengaAccountVerification
     }
 
     /** @return array{sent:bool,message:string,wait:int,dev_code?:string} */
-    public static function send(array $user, string $channel = 'email'): array
+    public static function send(array $user, string $channel = 'email', bool $newAddress = false): array
     {
         $userId = (string) $user['id'];
         // Ages are computed by the database so PHP and MySQL time zones cannot disagree.
@@ -69,7 +69,7 @@ final class UthengaAccountVerification
              FROM account_verification_codes WHERE user_id = ? AND created_at > DATE_SUB(NOW(), INTERVAL 1 HOUR)",
             [$userId]
         );
-        if ((int) $recent['total'] > 0 && (int) $recent['newest_age'] < self::RESEND_SECONDS) {
+        if (!$newAddress && (int) $recent['total'] > 0 && (int) $recent['newest_age'] < self::RESEND_SECONDS) {
             return ['sent' => false, 'wait' => self::RESEND_SECONDS - (int) $recent['newest_age'], 'message' => 'A code was sent a moment ago. Please check your messages before asking for another.'];
         }
         if ((int) $recent['total'] >= self::MAX_CODES_PER_HOUR) {
@@ -93,6 +93,32 @@ final class UthengaAccountVerification
         // Local machines rarely have a mail server. Never exposed in production.
         if (APP_ENV === 'development') $result['dev_code'] = $code;
         return $result;
+    }
+
+    /** Says why the last code did not arrive, or '' if nothing came back. */
+    public static function undelivered(array $user): string
+    {
+        $last = dbQueryOne("SELECT TIMESTAMPDIFF(SECOND, created_at, NOW()) AS age FROM account_verification_codes WHERE user_id = ? AND channel = 'email' AND consumed_at IS NULL ORDER BY id DESC LIMIT 1", [(string) $user['id']]);
+        if (!$last || (int) $last['age'] > 3600) return '';
+        return match (uthenga_mail_returned((string) $user['email'], time() - (int) $last['age'] - 2)) {
+            'unknown' => 'There is no mailbox at ' . $user['email'] . '. Check the spelling and correct it below.',
+            'refused' => 'The mail service for ' . $user['email'] . ' refused our message. Use a different email address below.',
+            default => '',
+        };
+    }
+
+    /** Only a sign-up nobody has confirmed or used can swap its address here. */
+    public static function changeEmail(array $user, string $email): string
+    {
+        $email = strtolower(trim($email));
+        if (!uthenga_signup_unfinished($user)) return 'This account is already in use. Contact ' . SUPPORT_EMAIL . ' to change its email address.';
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 180) return 'Enter a full email address, like name@gmail.com.';
+        if (dbQueryOne('SELECT id FROM users WHERE email = ? AND id <> ?', [$email, (string) $user['id']])) return 'That email address already has an account. Sign in with it instead.';
+        // A code sent to the old address must not confirm the new one.
+        dbExecute('UPDATE account_verification_codes SET consumed_at = NOW() WHERE user_id = ? AND consumed_at IS NULL', [(string) $user['id']]);
+        dbExecute('UPDATE users SET email = ? WHERE id = ?', [$email, (string) $user['id']]);
+        dbExecute('UPDATE vendors SET business_email = ? WHERE user_id = ? AND business_email = ?', [$email, (string) $user['id'], (string) $user['email']]);
+        return '';
     }
 
     /** @return array{verified:bool,message:string} */

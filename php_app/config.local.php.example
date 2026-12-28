@@ -15,8 +15,8 @@ return [
     'DB_NAME' => 'uthenga_db',
     'DB_USER' => 'uthenga_user',
     'DB_PASS' => 'your_db_password',
-    'UTHENGA_SUPPORT_EMAIL' => 'support@uthenga.co',
-    'UTHENGA_MAIL_FROM_EMAIL' => 'support@uthenga.co',
+    'UTHENGA_SUPPORT_EMAIL' => 'info@uthenga.co',
+    'UTHENGA_MAIL_FROM_EMAIL' => 'info@uthenga.co',
     'UTHENGA_MAIL_FROM_NAME' => 'Uthenga',
     // Real road routing is server-side. Never put this provider key in React.
     'TIE_ROUTING_ENABLED' => false,

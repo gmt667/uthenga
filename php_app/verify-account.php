@@ -11,7 +11,17 @@ if (isLoggedIn()) redirectByRole(currentRole());
 $user = UthengaAccountVerification::pendingUser();
 if (!$user) redirect(BASE_URL . 'login.php');
 
+// The page asks now and then whether the message came back.
+if (isset($_GET['arrived'])) {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store');
+    echo json_encode(['problem' => UthengaAccountVerification::undelivered($user)]);
+    exit;
+}
+
+$canChange = uthenga_signup_unfinished($user);
 $error = '';
+$typed = '';
 $notice = '';
 $devCode = '';
 
@@ -34,6 +44,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $result = UthengaAccountVerification::send($user, (string) ($_POST['channel'] ?? 'email'));
         $result['sent'] ? $notice = $result['message'] : $error = $result['message'];
         $devCode = $result['dev_code'] ?? '';
+    } elseif (($_POST['step'] ?? '') === 'email') {
+        $typed = trim((string) ($_POST['email'] ?? ''));
+        if (strcasecmp($typed, (string) $user['email']) === 0) $error = 'That is the address we already used. Enter a different one.';
+        else $error = UthengaAccountVerification::changeEmail($user, $typed);
+        if ($error === '') {
+            $user = UthengaAccountVerification::pendingUser() ?? $user;
+            $typed = '';
+            $result = UthengaAccountVerification::send($user, 'email', true);
+            $result['sent'] ? $notice = $result['message'] : $error = $result['message'];
+            $devCode = $result['dev_code'] ?? '';
+        }
     } else {
         $result = UthengaAccountVerification::verify($user, (string) ($_POST['code'] ?? ''));
         if ($result['verified']) $finish(UthengaAccountVerification::pendingUser() ?? $user);
@@ -47,6 +68,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $devCode = $result['dev_code'] ?? '';
 }
 
+if ($error === '' && $notice === '') $error = UthengaAccountVerification::undelivered($user);
 $pageTitle = 'Confirm your account';
 $activeNav = '';
 require_once __DIR__ . '/includes/header.php';
@@ -54,8 +76,9 @@ require_once __DIR__ . '/includes/header.php';
 <section class="ut-auth">
   <div class="ut-auth__card">
     <h1>Enter your code</h1>
-    <p>We sent a <?= UthengaAccountVerification::CODE_LENGTH ?>-digit code to <strong><?= e(UthengaAccountVerification::mask($user)) ?></strong>. It works for <?= UthengaAccountVerification::TTL_MINUTES ?> minutes. Check your spam folder if you can't see it.</p>
+    <p>We sent a <?= UthengaAccountVerification::CODE_LENGTH ?>-digit code to <strong><?= e($canChange ? (string) $user['email'] : UthengaAccountVerification::mask($user)) ?></strong>. It works for <?= UthengaAccountVerification::TTL_MINUTES ?> minutes. Check your spam folder if you can't see it.</p>
     <?php if ($error): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+    <div class="alert alert-error" role="alert" data-undelivered hidden></div>
     <?php if ($notice): ?><div class="alert alert-success" role="status"><?= e($notice) ?></div><?php endif; ?>
     <?php if ($devCode !== ''): ?><div class="alert alert-info">Development only: the code is <strong><?= e($devCode) ?></strong></div><?php endif; ?>
 
@@ -77,6 +100,18 @@ require_once __DIR__ . '/includes/header.php';
       </form>
       <a href="<?= BASE_URL ?>logout.php">Use a different account</a>
     </div>
+    <?php if ($canChange): ?>
+    <details class="ut-auth__fix" data-fix-email<?= $typed !== '' || str_contains($error, 'below') ? ' open' : '' ?>>
+      <summary>Wrong email address?</summary>
+      <form method="post" class="ut-auth__form">
+        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
+        <input type="hidden" name="step" value="email">
+        <label class="form-label" for="new-email">Correct email address</label>
+        <input class="form-control" id="new-email" name="email" type="email" autocomplete="email" maxlength="180" value="<?= e($typed !== '' ? $typed : (string) $user['email']) ?>" required>
+        <button class="btn btn-secondary" type="submit">Change it and send a new code</button>
+      </form>
+    </details>
+    <?php endif; ?>
   </div>
 </section>
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
+<?php $pageFooterScripts = ['assets/js/account.js']; require_once __DIR__ . '/includes/footer.php'; ?>

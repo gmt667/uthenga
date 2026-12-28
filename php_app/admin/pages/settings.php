@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
 
     if ($action === 'update_settings') {
         $pName = trim($_POST['platform_name'] ?? 'Uthenga');
-        $pEmail = trim($_POST['platform_email'] ?? 'support@uthenga.co');
+        $pEmail = trim($_POST['platform_email'] ?? 'info@uthenga.co');
         $vReg = isset($_POST['allow_vendor_registration']) ? '1' : '0';
 
         if ($pName === '' || $pEmail === '') {
@@ -75,7 +75,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
 }
 
 $platformName = getSetting('platform_name', 'Uthenga');
-$platformEmail = getSetting('platform_email', 'support@uthenga.co');
+$platformEmail = getSetting('platform_email', 'info@uthenga.co');
 $allowVendorReg = (int) getSetting('allow_vendor_registration', 1);
 $coupons = uthenga_table_exists('coupons') ? (dbQuery('SELECT * FROM coupons ORDER BY expiry_date DESC') ?: []) : [];
 

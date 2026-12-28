@@ -154,6 +154,8 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-auth__form .btn { margin-top: .75rem; justify-content: center; }
 .ut-auth__alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.25rem; margin-top: 1.5rem; }
 .ut-auth__alt form { display: flex; gap: 1.25rem; }
+.ut-auth__fix { margin-top: 1.25rem; padding-top: 1rem; border-top: 1px solid var(--clr-border); }
+.ut-auth__fix summary { cursor: pointer; font-weight: 600; } .ut-auth__fix form { margin-top: 1rem; }
 .ut-code { font-size: 1.9rem; font-weight: 700; letter-spacing: .32em; text-align: center; min-height: 64px; font-variant-numeric: tabular-nums; }
 .ut-link { padding: 0; min-height: 0; line-height: inherit; vertical-align: baseline; border: 0; background: none; color: var(--clr-accent); font: inherit; cursor: pointer; }
 .ut-link:hover { text-decoration: underline; }

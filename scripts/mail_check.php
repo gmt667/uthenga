@@ -35,12 +35,19 @@ foreach (['MX' => [$domain, DNS_MX], 'SPF' => [$domain, DNS_TXT], 'DKIM' => ['de
 }
 foreach (['validate_current_dkims', 'validate_current_spfs'] as $check) foreach ($uapi("EmailAuth {$check} domain={$domain}")['data'] ?? [] as $r) echo $check, ': ', $r['state'] ?? '?', "\n";
 
+// Who may read or redirect the mail. Times only, never the contents.
+foreach (array_column($uapi('Email list_pops')['data'] ?? [], 'email') as $box) {
+    [$name, $at] = array_pad(explode('@', $box, 2), 2, '');
+    $folder = getenv('HOME') . "/mail/$at/$name";
+    if ($at !== '' && is_dir($folder)) echo $box, ': set up ', trim((string) shell_exec('stat -c %w ' . escapeshellarg($folder) . ' | cut -c1-16')), ', ', count(glob($folder . '/{new,cur}/*', GLOB_BRACE) ?: []), " messages\n";
+}
+foreach ($uapi("Email list_forwarders domain={$domain}")['data'] ?? [] as $r) echo 'forwards: ', $r['dest'] ?? '', ' to ', $hide($r['forward'] ?? ''), "\n";
 echo "\nlast messages\n";
 $rows = json_decode((string) shell_exec('cpapi2 --output=json EmailTrack search success=1 defer=1 failure=1 inprogress=1 2>/dev/null'), true)['cpanelresult'] ?? [];
 if (!empty($rows['error'])) echo substr((string) $rows['error'], 0, 200), "\n";
 $rows['data'] ??= [];
 usort($rows['data'], static fn($x, $y) => ($y['sendunixtime'] ?? 0) <=> ($x['sendunixtime'] ?? 0));
-$rows['data'] = array_slice($rows['data'], 0, 14);
+$rows['data'] = array_slice(array_filter($rows['data'], static fn($r) => !uthenga_mail_withheld((string) ($r['recipient'] ?? ''))), 0, 14);
 foreach ($rows['data'] ?? [] as $r) {
     echo date('d M H:i', (int) ($r['sendunixtime'] ?? 0)), ' ', $r['type'] ?? '', ' ', $hide($r['sender'] ?? ''), ' > ', $hide($r['recipient'] ?? ''), ' | ', $hide(substr((string) ($r['message'] ?? ''), 0, 230)), "\n";
 }
@@ -60,6 +67,7 @@ foreach (array_slice($files, 0, 60) as $file) {
 }
 echo $shown ? '' : count($files) . " messages in the mailbox, none returned\n";
 echo "\ncodes asked for, last 3 days\n";
-foreach (dbQuery('SELECT c.created_at, c.channel, c.consumed_at IS NOT NULL AS done, c.attempts, u.email, u.email_verified_at FROM account_verification_codes c JOIN users u ON u.id = c.user_id WHERE c.created_at > DATE_SUB(NOW(), INTERVAL 3 DAY) ORDER BY c.id DESC LIMIT 10') as $r) {
+foreach (dbQuery('SELECT c.created_at, c.channel, c.consumed_at IS NOT NULL AS done, c.attempts, u.email, u.email_verified_at FROM account_verification_codes c JOIN users u ON u.id = c.user_id WHERE c.created_at > DATE_SUB(NOW(), INTERVAL 3 DAY) ORDER BY c.id DESC LIMIT 12') as $r) {
+    if (uthenga_mail_withheld((string) $r['email'])) continue;
     echo $r['created_at'], ' ', $r['channel'], ' ', $hide($r['email']), ' ', $r['email_verified_at'] ? 'confirmed' : 'not confirmed', "\n";
 }

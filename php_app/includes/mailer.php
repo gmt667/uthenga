@@ -4,6 +4,37 @@
  * server's own mail() otherwise. Sign-up depends on these messages arriving, so
  * SMTP is the recommended setup for production.
  */
+
+/** The starter and sample accounts use made-up or other companies' addresses, and a test copy of the site must not write to anyone. */
+function uthenga_mail_withheld(string $to): bool
+{
+    static $samples = ['grace.banda@gmail.com', 'limbani@outlook.com', 'bookings@axacoach.mw', 'safari@wildmalawi.com', 'events@lakemalawi.com', 'stay@kayamawa.com', 'phiri@giantplus.com', 'admin@uthenga.com'];
+    $to = strtolower(trim($to));
+    return DB_NAME === 'uthenga_rehearsal' || uthenga_env('UTHENGA_MAIL', '') === 'off'
+        || in_array($to, $samples, true) || preg_match('/@(?:[\w.-]+\.)?(?:test|invalid|example(?:\.(?:com|org|net))?)$/', $to) === 1;
+}
+
+/**
+ * Whether a message sent since $since came back undelivered.
+ * Mail servers answer within seconds, and the answer lands in the sender's own mailbox.
+ * @return string '' when nothing came back, 'unknown' when the address does not exist, 'refused' for anything else
+ */
+function uthenga_mail_returned(string $to, int $since): string
+{
+    $from = MAIL_FROM_EMAIL !== '' ? MAIL_FROM_EMAIL : SUPPORT_EMAIL;
+    [$box, $domain] = array_pad(explode('@', $from, 2), 2, '');
+    $home = rtrim((string) uthenga_env('UTHENGA_MAIL_HOME', dirname(__DIR__, 3) . '/mail'), '/');
+    foreach (["$home/$domain/$box/new", "$home/$domain/$box/cur", "$home/new", "$home/cur"] as $folder) {
+        foreach (@scandir($folder, SCANDIR_SORT_DESCENDING) ?: [] as $name) {
+            if ((int) $name < $since) { if ((int) $name > 0) break; continue; } // names start with the time of arrival
+            $text = (string) @file_get_contents($folder . '/' . $name, false, null, 0, 12000);
+            if (!preg_match('/^X-Failed-Recipients:\s*(.+)$/mi', $text, $who) || strcasecmp(trim($who[1]), $to) !== 0) continue;
+            return preg_match('/\b5\.1\.[0-3]\b|does not exist|no such user|user unknown|unrouteable|domain may not exist/i', $text) ? 'unknown' : 'refused';
+        }
+    }
+    return '';
+}
+
 function uthenga_mail_deliver(string $to, string $subject, string $html, string $text = ''): bool
 {
     $from = MAIL_FROM_EMAIL !== '' ? MAIL_FROM_EMAIL : SUPPORT_EMAIL;
@@ -11,6 +42,7 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
         error_log('[Uthenga mail] Missing sender or invalid recipient.');
         return false;
     }
+    if (uthenga_mail_withheld($to)) return true;
     $clean = static fn(string $value): string => trim(preg_replace('/[\r\n]+/', ' ', $value));
     $encode = static fn(string $value): string => '=?UTF-8?B?' . base64_encode($clean($value)) . '?=';
     if ($text === '') {
@@ -21,6 +53,7 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
         'From: ' . $encode(MAIL_FROM_NAME) . ' <' . $from . '>',
         'Reply-To: ' . SUPPORT_EMAIL,
         'MIME-Version: 1.0',
+        'Auto-Submitted: auto-generated',
         'Date: ' . date(DATE_RFC2822),
         'Message-ID: <' . bin2hex(random_bytes(12)) . '@' . substr(strrchr($from, '@'), 1) . '>',
         'Content-Type: multipart/alternative; boundary="' . $boundary . '"',
@@ -32,11 +65,13 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
     $body .= "--{$boundary}--\r\n";
 
     try {
+        // The return address must be on our own domain too, or receivers trust the message less.
+        if (!preg_match('/^[\w.+-]+@[\w.-]+$/', $from)) throw new RuntimeException('The sender address is not valid.');
         if (uthenga_env('UTHENGA_SMTP_HOST', '') !== '') {
             uthenga_smtp_send($from, $to, array_merge(['To: ' . $to, 'Subject: ' . $encode($subject)], $headers), $body);
             return true;
         }
-        $sent = @mail($to, $encode($subject), $body, implode("\r\n", $headers));
+        $sent = @mail($to, $encode($subject), $body, implode("\r\n", $headers), '-f' . $from);
         if (!$sent) error_log('[Uthenga mail] The local mail transport refused a message.');
         return $sent;
     } catch (Throwable $error) {
