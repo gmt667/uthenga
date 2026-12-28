@@ -28,7 +28,7 @@ $places = [
 // What can be booked in each place right now, in one query.
 $offers = dbQuery("SELECT id, listing_type, title, location, meta FROM listings WHERE is_active = 1 AND listing_type IN ('event', 'accommodation', 'tour', 'transport')");
 $today = date('Y-m-d');
-$found = [];
+$found = $by = [];
 foreach ($places as $name => $p) {
     $found[$name] = ['accommodation' => 0, 'event' => 0, 'tour' => 0, 'bus' => ''];
     foreach ($offers as $o) {
@@ -36,10 +36,15 @@ foreach ($places as $name => $p) {
         if ($o['listing_type'] === 'event' && !empty($meta['date']) && $meta['date'] < $today) continue;
         foreach ($p[4] as $word) {
             if ($o['listing_type'] === 'transport') { if (strcasecmp((string) ($meta['routeTo'] ?? ''), $word) === 0) $found[$name]['bus'] = $word; continue; }
-            if (stripos($o['location'] . ' ' . $o['title'], $word) !== false) { $found[$name][$o['listing_type']]++; break; }
+            if (stripos($o['location'] . ' ' . $o['title'], $word) !== false) { $by[$name][$o['listing_type']][$word] = ($by[$name][$o['listing_type']][$word] ?? 0) + 1; }
         }
     }
 }
+require_once __DIR__ . '/includes/whats_on.php';
+$elsewhere = array_filter(uthenga_whats_on([]), static fn(array $w): bool => $w['starts_on'] !== null);
+foreach ($places as $name => $p) foreach ($p[4] as $word) foreach ($elsewhere as $w) if (stripos($w['city'] . ' ' . $w['venue'] . ' ' . uthenga_whats_on_title($w), $word) !== false) $by[$name]['event'][$word] = ($by[$name]['event'][$word] ?? 0) + 1;
+// Link with the word that finds the most, so the page it opens shows the number promised here.
+foreach ($by as $name => $kinds) foreach ($kinds as $kind => $words) { arsort($words); $found[$name][$kind] = current($words); $found[$name]['q'][$kind] = rawurlencode((string) key($words)); }
 $tours = marketplace_fetch_tours('', 3, false);
 $guides = uthenga_table_exists('destination_guides') ? dbQuery('SELECT slug, city, title, summary, cover_image FROM destination_guides WHERE is_active = 1 ORDER BY is_featured DESC, created_at DESC LIMIT 3') : [];
 $month = (int) date('n');
@@ -82,12 +87,12 @@ require __DIR__ . '/includes/header.php';
     <?php endforeach; ?></svg></div>
   <div class="tm-list">
     <?php foreach (['North', 'Centre', 'South'] as $region): ?><section><h2><?= $region ?></h2><ul>
-      <?php foreach ($places as $name => $p): if ($p[2] !== $region) continue; $f = $found[$name]; $q = rawurlencode($p[4][0]); ?>
+      <?php foreach ($places as $name => $p): if ($p[2] !== $region) continue; $f = $found[$name]; ?>
         <li id="<?= $slug($name) ?>"><h3><span><?= e($name) ?><?php if (isset($p[5])): ?> <small><?= e($p[5]) ?></small><?php endif; ?></span><span class="tm-now" data-lat="<?= $p[1] ?>" data-lon="<?= $p[0] ?>"></span></h3><p><?= e($p[3]) ?></p>
           <p class="tm-book"><?php
-            if ($f['accommodation']) echo '<a href="' . BASE_URL . 'hotels.php?q=' . $q . '">' . $f['accommodation'] . ($f['accommodation'] === 1 ? ' place' : ' places') . ' to stay</a>';
-            if ($f['event']) echo '<a href="' . BASE_URL . 'events.php?q=' . $q . '">' . $f['event'] . ($f['event'] === 1 ? ' event' : ' events') . '</a>';
-            if ($f['tour']) echo '<a href="' . BASE_URL . 'tours.php?q=' . $q . '">' . $f['tour'] . ($f['tour'] === 1 ? ' tour' : ' tours') . '</a>';
+            if ($f['accommodation']) echo '<a href="' . BASE_URL . 'hotels.php?q=' . $f['q']['accommodation'] . '">' . $f['accommodation'] . ($f['accommodation'] === 1 ? ' place' : ' places') . ' to stay</a>';
+            if ($f['event']) echo '<a href="' . BASE_URL . 'events.php?q=' . $f['q']['event'] . '">' . $f['event'] . ($f['event'] === 1 ? ' event' : ' events') . '</a>';
+            if ($f['tour']) echo '<a href="' . BASE_URL . 'tours.php?q=' . $f['q']['tour'] . '">' . $f['tour'] . ($f['tour'] === 1 ? ' tour' : ' tours') . '</a>';
             if ($f['bus'] !== '') echo '<a href="' . BASE_URL . 'bus-tickets.php?to=' . rawurlencode($f['bus']) . '">Buses here</a>';
           ?><a href="<?= BASE_URL ?>ai/chat.php?q=<?= rawurlencode('Plan a weekend in ' . $name . ' for two people') ?>">Plan a trip here</a></p></li>
       <?php endforeach; ?></ul></section><?php endforeach; ?>
