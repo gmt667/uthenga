@@ -63,7 +63,7 @@ $pendingVendorApprovals = dbCount("SELECT COUNT(*) FROM users WHERE role IN ('Ev
           <?php else: ?>
             <?php foreach ($recentLogs as $log): ?>
               <tr>
-                <td class="text-xs text-muted"><?= e(substr($log['created_at'], 0, 16)) ?></td>
+                <td class="text-xs text-muted"><?= e(office_when($log['created_at'] ?? null)) ?></td>
                 <td class="text-xs font-bold"><?= e($log['action']) ?></td>
                 <td class="text-xs text-muted"><?= e($log['details']) ?></td>
               </tr>

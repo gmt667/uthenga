@@ -100,8 +100,8 @@ $roleLabel = $_SESSION['user_role'] ?? 'Administrator';
     <p class="text-muted">Review your administrator identity, permissions, and recent platform activity.</p>
   </div>
   <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
-    <a href="<?= BASE_URL ?>admin/settings.php" class="btn btn-secondary btn-sm"><?= admin_icon_svg('settings') ?> Settings</a>
-    <a href="<?= BASE_URL ?>admin/logs.php" class="btn btn-secondary btn-sm"><?= admin_icon_svg('activity') ?> Audit Logs</a>
+    <?php if (adminHasPermission('settings.view')): ?><a href="<?= BASE_URL ?>admin/settings.php" class="btn btn-secondary btn-sm"><?= admin_icon_svg('settings') ?> Settings</a><?php endif; ?>
+    <?php if (adminHasPermission('audit.view')): ?><a href="<?= BASE_URL ?>admin/logs.php" class="btn btn-secondary btn-sm"><?= admin_icon_svg('activity') ?> Audit Logs</a><?php endif; ?>
   </div>
 </div>
 
@@ -120,7 +120,7 @@ $roleLabel = $_SESSION['user_role'] ?? 'Administrator';
   </div>
   <div class="stat-card">
     <div class="stat-icon stat-icon-green"><?= admin_icon_svg('calendar') ?></div>
-    <div><div class="stat-value"><?= e(substr((string)($user['last_login_at'] ?? 'N/A'), 0, 16)) ?></div><div class="stat-label">Last Login</div></div>
+    <div><div class="stat-value"><?= e(office_when(dbQueryOne("SELECT MAX(created_at) AS t FROM audit_logs WHERE user_id = ? AND action = 'Admin Login'", [$_SESSION['user_id']])['t'] ?? null)) ?></div><div class="stat-label">Last Login</div></div>
   </div>
 </div>
 
@@ -170,7 +170,7 @@ $roleLabel = $_SESSION['user_role'] ?? 'Administrator';
           <tbody>
             <tr><th style="width:220px;">Role</th><td><?= e($roleLabel) ?></td></tr>
             <tr><th>Status</th><td><span class="badge <?= !empty($user['is_approved']) ? 'badge-approved' : 'badge-cancelled' ?>"><?= e($accountState) ?></span></td></tr>
-            <tr><th>Joined</th><td><?= e(substr((string)($user['created_at'] ?? ''), 0, 16)) ?></td></tr>
+            <tr><th>Joined</th><td><?= e(office_when($user['created_at'] ?? null)) ?></td></tr>
             <tr><th>Must Change Password</th><td><?= !empty($user['must_change_pw']) ? 'Yes' : 'No' ?></td></tr>
           </tbody>
         </table>
@@ -192,7 +192,7 @@ $roleLabel = $_SESSION['user_role'] ?? 'Administrator';
     <div class="quick-actions-stack">
       <a class="btn btn-primary w-full" href="<?= BASE_URL ?>admin/dashboard.php"><?= admin_icon_svg('grid') ?> Dashboard</a>
       <a class="btn btn-secondary w-full" href="<?= BASE_URL ?>admin/reports.php"><?= admin_icon_svg('report') ?> Reports</a>
-      <a class="btn btn-secondary w-full" href="<?= BASE_URL ?>admin/settings.php"><?= admin_icon_svg('settings') ?> Settings</a>
+      <?php if (adminHasPermission('settings.view')): ?><a class="btn btn-secondary w-full" href="<?= BASE_URL ?>admin/settings.php"><?= admin_icon_svg('settings') ?> Settings</a><?php endif; ?>
       <form method="post" action="<?= BASE_URL ?>logout.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="btn btn-secondary w-full" type="submit"><?= admin_icon_svg('logout') ?> Sign Out</button></form>
     </div>
   </aside>
@@ -232,7 +232,7 @@ $roleLabel = $_SESSION['user_role'] ?? 'Administrator';
           <div class="simple-list-item simple-list-item-stack">
             <div class="simple-list-top">
               <strong><?= e($item['action']) ?></strong>
-              <span class="text-xs text-muted"><?= e(substr($item['created_at'], 0, 16)) ?></span>
+              <span class="text-xs text-muted"><?= e(office_when($item['created_at'] ?? null)) ?></span>
             </div>
             <div class="text-xs text-muted"><?= e($item['details']) ?></div>
           </div>

@@ -48,13 +48,13 @@ $states = ['paid' => 'upcoming', 'pending' => 'unpaid', 'refunded' => 'closed', 
         <tr><td><a href="<?= BASE_URL ?>admin/bookings.php?q=<?= rawurlencode((string) $b['id']) ?>"><?= e((string) $b['customer_name']) ?></a><small><?= e(uthenga_local_time((string) $b['created_at'], 'j M, H:i')) ?></small></td><td><?= e((string) $b['listing_title']) ?></td><td class="num"><?= formatMWK((float) $b['total_price']) ?></td><td><span class="tag tag-<?= $gone ? 'closed' : ($states[$pay] ?? 'unpaid') ?>"><?= $gone ? 'Cancelled' : e(ucfirst($pay)) ?></span></td></tr><?php endforeach; ?></tbody></table></div></section><?php endif; ?>
   </div>
   <div>
-    <?php if ($officeIsOwner): $setup = office_setup(); $charges = uthenga_charge_totals(); $owed = uthenga_table_exists('uthenga_vendor_payable_ledger') ? (float) dbQueryOne("SELECT COALESCE(SUM(net_payable), 0) AS m FROM uthenga_vendor_payable_ledger WHERE payout_status = 'PENDING'")['m'] : 0.0; ?>
+    <?php if ($officeIsOwner): $setup = office_setup(); $charges = uthenga_charge_totals(); $owed = office_money()['owed']; ?>
     <?php if ($setup): ?><section class="office-setup"><h2>Still to set up</h2><ul><?php foreach ($setup as [$what, $why]): ?><li><strong><?= e($what) ?></strong> <?= e($why) ?></li><?php endforeach; ?></ul></section><?php endif; ?>
     <section><div class="cx-head"><h2>Uthenga's money</h2><a href="<?= BASE_URL ?>admin/money-terms.php">Details</a></div>
       <table class="ws-table"><tbody>
         <tr><td>Fees earned, 2% of each sale</td><td class="num"><?= formatMWK($charges['fee']) ?></td></tr>
         <tr><td>Tax to hand over, 1%</td><td class="num"><?= formatMWK($charges['tax']) ?></td></tr>
-        <tr><td>Owed to businesses</td><td class="num"><?= formatMWK(max(0, $owed)) ?></td></tr>
+        <tr><td>Owed to businesses from online payments</td><td class="num"><?= formatMWK(max(0, $owed)) ?></td></tr>
         <tr><td>Drinks shop, paid orders</td><td class="num"><?= formatMWK((float) dbQueryOne("SELECT COALESCE(SUM(total_amount), 0) AS m FROM shop_orders WHERE payment_status = 'paid'")['m']) ?></td></tr>
       </tbody></table></section>
     <?php endif; ?>

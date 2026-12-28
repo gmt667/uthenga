@@ -39,7 +39,7 @@ if (!function_exists('admin_icon_svg')) {
             'grid' => '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" fill="currentColor"/>',
             'truck' => '<path d="M3 6h11v9H3zM14 9h3l3 3v3h-6zM7 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4Zm10 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4Z" fill="currentColor"/>',
             'plus' => '<path d="M11 5h2v14h-2zM5 11h14v2H5z" fill="currentColor"/>',
-            'download' => '<path d="M12 3v10m0 0 4-4m-4 4-4-4M4 19h16v2H4z" fill="currentColor"/>',
+            'download' => '<path d="M12 4v11m0 0 4.5-4.5M12 15l-4.5-4.5M4.5 20h15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
             'filter' => '<path d="M4 5h16l-6 7v5l-4 2v-7z" fill="currentColor"/>',
             'trash' => '<path d="M8 5V3h8v2h4v2H4V5Zm1 4h2v9H9Zm4 0h2v9h-2ZM6 9h12l-1 13H7L6 9Z" fill="currentColor"/>',
             'pencil' => '<path d="M4 16.5V20h3.5L18.9 8.6l-3.5-3.5L4 16.5Zm14.9-8.4 1.6-1.6a1.5 1.5 0 0 0 0-2.1l-1-1a1.5 1.5 0 0 0-2.1 0L15.8 4.9Z" fill="currentColor"/>',

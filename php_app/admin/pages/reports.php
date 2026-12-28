@@ -56,10 +56,10 @@ function uthenga_reports_load_data(): array
             LIMIT 5
         ") ?: [],
         'monthlyStats' => dbQuery("
-            SELECT DATE_FORMAT(created_at, '%b %Y') AS month, COUNT(*) AS count, SUM(total_price) AS total
+            SELECT DATE_FORMAT(created_at, '%b %Y') AS month, COUNT(*) AS count, SUM(IF(LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled', total_price, 0)) AS total
             FROM bookings
             GROUP BY DATE_FORMAT(created_at, '%Y-%m')
-            ORDER BY created_at ASC
+            ORDER BY MIN(created_at) DESC
             LIMIT 6
         ") ?: [],
         'totalBookings' => dbCount("SELECT COUNT(*) FROM bookings"),
@@ -295,7 +295,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
   </div>
 
   <div class="glass-panel report-panel">
-    <h3><?= admin_icon_svg('activity') ?><span>Monthly Booking Volume</span></h3>
+    <h3><?= admin_icon_svg('activity') ?><span>Bookings each month</span></h3>
     <?php if (empty($reportData['monthlyStats'])): ?>
       <p class="text-muted">No historical monthly data available.</p>
     <?php else: ?>
@@ -307,7 +307,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
             <div>
               <div style="display:flex;justify-content:space-between;gap:.75rem;font-size:.85rem;margin-bottom:.3rem;">
                 <strong><?= e($row['month']) ?></strong>
-                <span><?= number_format($row['count']) ?> bookings, <?= formatMWK((float)$row['total']) ?></span>
+                <span><?= number_format($row['count']) ?> bookings, <?= formatMWK((float)$row['total']) ?> paid</span>
               </div>
               <div class="report-progress"><span style="width:<?= max(8, $pct) ?>%;"></span></div>
             </div>

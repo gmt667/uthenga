@@ -129,7 +129,7 @@ $rider = !empty($delivery['rider_id']) ? dbQueryOne('SELECT * FROM delivery_ride
         <div class="shop-admin-stat"><span>Status</span><strong><?= e(uthenga_shop_status_label((string) $order['order_status'])) ?></strong><small class="text-muted"><?= e(uthenga_shop_status_hint((string) $order['order_status'])) ?></small></div>
         <div class="shop-admin-stat"><span>Payment</span><strong><?= e(uthenga_shop_status_label((string) $order['payment_status'])) ?></strong><small class="text-muted"><?= e(uthenga_shop_status_hint((string) $order['payment_status'])) ?></small></div>
         <div class="shop-admin-stat"><span>Total</span><strong><?= uthenga_shop_money((float) $order['total_amount']) ?></strong></div>
-        <div class="shop-admin-stat"><span>Placed</span><strong><?= e($order['placed_at']) ?></strong></div>
+        <div class="shop-admin-stat"><span>Placed</span><strong><?= e(office_when($order['placed_at'] ?? null)) ?></strong></div>
       </div>
       <?php if ($payment): ?>
         <div class="glass-panel" style="padding:0.9rem;margin-top:1rem;">
@@ -160,9 +160,9 @@ $rider = !empty($delivery['rider_id']) ? dbQueryOne('SELECT * FROM delivery_ride
           <h3>Delivery Record</h3>
           <div class="receipt-lines">
             <div class="receipt-line"><span>Status</span><strong><?= e(uthenga_shop_status_label((string) $delivery['delivery_status'])) ?></strong></div>
-            <div class="receipt-line"><span>Assigned</span><strong><?= e($delivery['assigned_at']) ?></strong></div>
-            <div class="receipt-line"><span>Dispatched</span><strong><?= e($delivery['dispatched_at'] ?: 'Pending') ?></strong></div>
-            <div class="receipt-line"><span>Delivered</span><strong><?= e($delivery['delivered_at'] ?: 'Pending') ?></strong></div>
+            <div class="receipt-line"><span>Assigned</span><strong><?= e(office_when($delivery['assigned_at'] ?? null)) ?></strong></div>
+            <div class="receipt-line"><span>Dispatched</span><strong><?= e(office_when($delivery['dispatched_at'] ?? null)) ?></strong></div>
+            <div class="receipt-line"><span>Delivered</span><strong><?= e(office_when($delivery['delivered_at'] ?? null)) ?></strong></div>
           </div>
           <p class="text-muted" style="margin-top:.75rem;">Rider: <?= e($rider['name'] ?? 'Unassigned') ?> <?= !empty($rider['phone_number']) ? '· ' . e($rider['phone_number']) : '' ?></p>
         </div>

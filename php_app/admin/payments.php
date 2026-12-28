@@ -178,27 +178,16 @@ function shopPaymentStatusBadge(string $status): string {
 <div class="page-header">
   <div>
     <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('credit-card') ?><span>Payments & Financials</span></h1>
-    <p class="text-muted">Review transactions, check billing gateways, and configure marketplace commissions, service fees, and payouts.</p>
-  </div>
-  <div class="glass-panel" style="padding:0.75rem 1.25rem;text-align:right;">
-    <div class="text-xs text-muted">Total Cleared Volume</div>
-    <div style="font-size:1.25rem;font-weight:800;color:var(--clr-accent);"><?= formatMWK((float)$totalCleared['total']) ?></div>
+    <p class="text-muted">What customers have paid, what Uthenga keeps and what businesses are owed.</p>
   </div>
 </div>
-
+<?php $money = office_money(); ?>
 <div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
-  <div class="stat-card"><div class="stat-icon stat-icon-green"><?= admin_icon_svg('wallet') ?></div><div><div class="stat-value"><?= formatMWK((float)($totalCommission['total'] ?? 0)) ?></div><div class="stat-label">Platform Commission</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-blue"><?= admin_icon_svg('store') ?></div><div><div class="stat-value"><?= formatMWK((float)($totalVendorEarnings['total'] ?? 0)) ?></div><div class="stat-label">Vendor Earnings</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-yellow"><?= admin_icon_svg('clock') ?></div><div><div class="stat-value"><?= formatMWK((float)($pendingSettlements['total'] ?? 0)) ?></div><div class="stat-label">Pending Settlements</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-purple"><?= admin_icon_svg('report') ?></div><div><div class="stat-value"><?= formatMWK((float)($processedPayouts['total'] ?? 0)) ?></div><div class="stat-label">Processed Payouts</div></div></div>
+  <?php foreach ([['Paid for bookings', $money['bookings']], ['Paid for drinks', $money['shop']], ['Fees earned', $money['fee']], ['Tax to hand over', $money['tax']], ['Owed from online payments', $money['owed']], ['Sent to businesses', $money['sent']]] as [$label, $value]): ?>
+  <div class="stat-card"><div class="stat-value"><?= formatMWK($value) ?></div><div class="stat-label"><?= $label ?></div></div>
+  <?php endforeach; ?>
 </div>
-
-<div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
-  <div class="stat-card"><div class="stat-icon stat-icon-green"><?= admin_icon_svg('credit-card') ?></div><div><div class="stat-value"><?= formatMWK((float)($shopPaymentsTotal['total'] ?? 0)) ?></div><div class="stat-label">Shop Payments</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-blue"><?= admin_icon_svg('cart') ?></div><div><div class="stat-value"><?= number_format((int) $shopPaymentsCount) ?></div><div class="stat-label">Shop Transactions</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-yellow"><?= admin_icon_svg('wallet') ?></div><div><div class="stat-value"><?= number_format((int) $shopPaidCount) ?></div><div class="stat-label">Paid Orders</div></div></div>
-  <div class="stat-card"><div class="stat-icon stat-icon-purple"><?= admin_icon_svg('clock') ?></div><div><div class="stat-value"><?= number_format((int) $shopProcessingCount) ?></div><div class="stat-label">Processing</div></div></div>
-</div>
+<p class="text-muted" style="margin:0 0 1.5rem;"><?= $money['online'] > 0 || uthenga_financial_callback_commit_allowed() ? formatMWK($money['online']) . ' of this came through online payment and is listed below.' : 'Online payment is off, so nothing below has come through it.' ?></p>
 
 <?php if ($message): ?><div class="alert alert-success">Success: <?= e($message) ?></div><?php endif; ?>
 <?php if ($err):     ?><div class="alert alert-error">Error: <?= e($err) ?></div><?php endif; ?>
@@ -298,7 +287,7 @@ function shopPaymentStatusBadge(string $status): string {
               </span>
               <div class="text-xs text-muted" style="margin-top:.35rem;line-height:1.35;"><?= e(txStatusHint((string) $t['status'])) ?></div>
             </td>
-            <td class="text-xs text-muted"><?= e(substr($t['created_at'],0,16)) ?></td>
+            <td class="text-xs text-muted"><?= e(office_when($t['created_at'] ?? null)) ?></td>
           </tr>
           <?php endforeach; ?>
         <?php endif; ?>
@@ -364,7 +353,7 @@ function shopPaymentStatusBadge(string $status): string {
                 </span>
                 <div class="text-xs text-muted" style="margin-top:.35rem;line-height:1.35;"><?= e(uthenga_shop_status_hint((string) ($payment['payment_status'] ?? 'pending'))) ?></div>
               </td>
-              <td class="text-xs text-muted"><?= e((string) ($payment['paid_at'] ?? $payment['created_at'] ?? '')) ?></td>
+              <td class="text-xs text-muted"><?= e(office_when($payment['paid_at'] ?? $payment['created_at'] ?? null)) ?></td>
             </tr>
           <?php endforeach; ?>
         <?php endif; ?>

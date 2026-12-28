@@ -160,13 +160,13 @@ $allRoles   = dbQuery("SELECT DISTINCT user_role FROM audit_logs ORDER BY user_r
               $badgeClass = auditLogActionBadgeClass($act);
           ?>
             <tr>
-              <td class="text-xs text-muted"><?= e($log['created_at']) ?></td>
+              <td class="text-xs text-muted"><?= e(office_when($log['created_at'] ?? null)) ?></td>
               <td><span class="badge <?= $badgeClass ?>"><?= e(auditLogActionLabel((string) $log['action'])) ?></span></td>
               <td>
                 <strong><?= e($log['user_name']) ?></strong>
                 <div class="text-xs text-muted"><?= e(auditLogRoleLabel((string) $log['user_role'])) ?></div>
               </td>
-              <td class="text-sm"><?= e($log['details']) ?></td>
+              <td class="text-sm"><?= e(office_detail((string) $log['details'])) ?></td>
             </tr>
           <?php endforeach; ?>
         </tbody>

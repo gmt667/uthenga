@@ -531,7 +531,7 @@ $section = trim((string) ($_GET['section'] ?? 'overview'));
         <tbody>
           <?php foreach ($orders as $order): ?>
             <tr>
-              <td><?= e($order['order_number']) ?><br><span class="text-xs text-muted"><?= e($order['placed_at']) ?></span></td>
+              <td><?= e($order['order_number']) ?><br><span class="text-xs text-muted"><?= e(office_when($order['placed_at'] ?? null)) ?></span></td>
               <td><?= e($order['customer_name']) ?><br><span class="text-xs text-muted"><?= e($order['customer_phone']) ?></span></td>
               <td><?= uthenga_shop_money((float) $order['total_amount']) ?></td>
               <td>
@@ -615,7 +615,7 @@ $section = trim((string) ($_GET['section'] ?? 'overview'));
                 <td><?= e($cartRow['product_name'] ?? 'Unknown product') ?><br><span class="text-xs text-muted"><?= e($cartRow['product_sku'] ?? '') ?></span></td>
                 <td><?= number_format((int) ($cartRow['quantity'] ?? 0)) ?></td>
                 <td><?= uthenga_shop_money((float) ($cartRow['unit_price'] ?? 0)) ?></td>
-                <td class="text-xs text-muted"><?= e((string) ($cartRow['updated_at'] ?? $cartRow['created_at'] ?? '')) ?></td>
+                <td class="text-xs text-muted"><?= e(office_when($cartRow['updated_at'] ?? $cartRow['created_at'] ?? null)) ?></td>
               </tr>
             <?php endforeach; ?>
           <?php endif; ?>
@@ -676,7 +676,7 @@ $section = trim((string) ($_GET['section'] ?? 'overview'));
             <tr>
               <td><strong><?= e($product['name']) ?></strong><br><span class="text-xs text-muted"><?= e($product['sku']) ?></span></td>
               <td><?= e($product['supplier_name'] ?? 'Uthenga Direct Stock') ?></td>
-              <td><?= e($product['deleted_at'] ?? '') ?></td>
+              <td><?= e(office_when($product['deleted_at'] ?? null)) ?></td>
               <td>
                 <form method="post" style="margin:0;">
                   <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">

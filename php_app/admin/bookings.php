@@ -92,7 +92,8 @@ if ($filterType !== 'all') {
     $params[] = $filterType;
 }
 if ($search !== '') {
-    $where[] = '(b.booking_code LIKE ? OR b.reference_name LIKE ? OR b.id LIKE ? OR u.name LIKE ? OR u.email LIKE ?)';
+    $params[] = "%$search%";
+    $where[] = '(b.listing_title LIKE ? OR b.booking_code LIKE ? OR b.reference_name LIKE ? OR b.id LIKE ? OR u.name LIKE ? OR u.email LIKE ?)';
     $params[] = "%$search%";
     $params[] = "%$search%";
     $params[] = "%$search%";
@@ -267,10 +268,9 @@ require_once __DIR__ . '/includes/admin_header.php';
 <div class="page-header">
   <div>
     <h1 class="page-title">Bookings Ledger</h1>
-    <p class="text-muted">Monitor reservations, manage booking status, and execute refunds.</p>
+    <p class="text-muted">Every booking customers have made. A refund button shows once a booking is paid.</p>
   </div>
   <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
-    <a href="<?= BASE_URL ?>admin/dashboard.php" class="btn btn-secondary btn-sm">Back to Dashboard</a>
   </div>
 </div>
 
@@ -291,7 +291,7 @@ require_once __DIR__ . '/includes/admin_header.php';
     <div class="stat-icon stat-icon-purple"><?= admin_icon_svg('wallet') ?></div>
     <div>
       <div class="stat-value" style="font-size:1.1rem;"><?= formatMWK((float)($revenue['total'] ?? 0)) ?></div>
-      <div class="stat-label">Total Revenue</div>
+      <div class="stat-label">Paid by customers</div>
     </div>
   </div>
 </div>
@@ -339,18 +339,16 @@ require_once __DIR__ . '/includes/admin_header.php';
         <tr>
           <th>Booking ID</th>
           <th>Customer</th>
-          <th>Listing</th>
-          <th>Type</th>
-          <th>Date</th>
+          <th>What</th>
+          <th>Booked</th>
           <th>Amount</th>
-          <th>Booking Status</th>
-          <th>Payment Status</th>
-          <th style="text-align:right;">Actions</th>
+          <th>Booking</th>
+          <th>Payment</th>
         </tr>
       </thead>
       <tbody>
         <?php if (empty($bookings)): ?>
-          <tr><td colspan="9" style="text-align:center;padding:2rem;color:var(--clr-text-muted);">No bookings found.</td></tr>
+          <tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--clr-text-muted);">No bookings found.</td></tr>
         <?php else: ?>
           <?php foreach ($bookings as $bk): ?>
             <tr id="booking-row-<?= e($bk['id']) ?>">
@@ -359,10 +357,9 @@ require_once __DIR__ . '/includes/admin_header.php';
                 <div style="font-weight:600;font-size:0.85rem;"><?= e($bk['customer_name']) ?></div>
                 <div class="text-xs text-muted"><?= e($bk['customer_email']) ?></div>
               </td>
-              <td style="max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"><?= e($bk['reference_name'] ?: $bk['booking_code']) ?></td>
-              <td class="text-xs" style="text-transform:capitalize;"><?= e($filterType !== 'all' ? $filterType : 'booking') ?></td>
-              <td class="text-xs text-muted"><?= e(substr($bk['booked_at'], 0, 16)) ?></td>
-              <td style="font-weight:700;color:var(--clr-accent);"><?= formatMWK((float)$bk['grand_total']) ?></td>
+              <td class="bk-what"><?= e($bk['listing_title'] ?: ($bk['reference_name'] ?: 'No longer listed')) ?><small><?= e(['event' => 'Event', 'accommodation' => 'Stay', 'tour' => 'Tour', 'transport' => 'Bus or taxi', 'bus' => 'Bus', 'airport_transfer' => 'Driver', 'car_rental' => 'Car hire'][strtolower((string) $bk['listing_type'])] ?? ucfirst((string) $bk['listing_type'])) ?></small></td>
+              <td class="text-xs text-muted nowrap"><?= e(uthenga_local_time((string) $bk['booked_at'], 'j M Y')) ?><br><?= e(uthenga_local_time((string) $bk['booked_at'], 'H:i')) ?></td>
+              <td class="nowrap" style="font-weight:700;"><?= formatMWK((float)$bk['grand_total']) ?></td>
               <td>
                 <select
                   class="admin-status-select form-control"
@@ -379,11 +376,8 @@ require_once __DIR__ . '/includes/admin_header.php';
               </td>
               <td>
                 <span class="badge <?= pyStatusBadge($bk['payment_status']) ?>"><?= e(pyStatusLabel((string) $bk['payment_status'])) ?></span>
-                <div class="text-xs text-muted" style="margin-top:.3rem;line-height:1.35;"><?= e(pyStatusHint((string) $bk['payment_status'])) ?></div>
-              </td>
-              <td style="text-align:right;">
-                <div style="display:inline-flex;gap:0.4rem;justify-content:flex-end;">
-                  <?php if ($bk['payment_status'] !== 'refunded' && $bk['booking_status'] !== 'cancelled'): ?>
+                <div style="margin-top:.4rem">
+                  <?php if (strtolower((string) $bk['payment_status']) === 'paid' && (float) $bk['grand_total'] > 0): ?>
                     <button class="btn btn-sm btn-danger btn-refund" data-booking-id="<?= e($bk['id']) ?>" id="refund-<?= e($bk['id']) ?>">Refund</button>
                   <?php endif; ?>
                 </div>

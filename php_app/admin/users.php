@@ -335,6 +335,7 @@ if ($permissionsReady && !empty($adminIds)) {
 }
 
 if (isset($_GET['export']) && in_array($_GET['export'], ['csv', 'xls', 'pdf'], true)) {
+    office_drop_page();
     $exportRows = dbQuery("SELECT * FROM users WHERE $whereSql ORDER BY role DESC, created_at DESC", $params);
     $exportHeader = ['ID', 'Name', 'Email', 'Phone', 'Role', 'Status', 'Created At', 'Permissions'];
 
@@ -370,7 +371,7 @@ if (isset($_GET['export']) && in_array($_GET['export'], ['csv', 'xls', 'pdf'], t
                   <td><?= e($hasPhoneColumn ? ($row['phone'] ?? '') : '') ?></td>
                   <td><?= e(adminManagementRoleLabel((string) $row['role'])) ?></td>
                   <td><?= e(adminManagementStatusLabel((bool) $row['is_approved'])) ?></td>
-                  <td><?= e($row['created_at'] ?? '') ?></td>
+                  <td><?= e(office_when($row['created_at'] ?? null)) ?></td>
                   <td><?= e(implode('|', $rowPermissions)) ?></td>
                 </tr>
               <?php endforeach; ?>
@@ -430,7 +431,7 @@ if (!empty($admins)) {
 <div class="page-header" id="admin-management">
   <div>
     <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('users') ?><span>Admin Management</span></h1>
-    <p class="text-muted">Create, review, edit, suspend, reset, and remove administrator accounts from a single secure workspace.</p>
+    <p class="text-muted">Who works in this office and what each person may do.</p>
   </div>
   <div class="dashboard-head-meta">
     <button class="btn btn-primary" type="button" onclick="openModal('create-admin-modal')" id="create-admin-btn">
@@ -532,15 +533,11 @@ if (!empty($admins)) {
                 <?php if (empty($permLabels)): ?>
                   <span class="text-xs text-muted">Inherited from role</span>
                 <?php else: ?>
-                  <div style="display:flex;flex-wrap:wrap;gap:0.35rem;">
-                    <?php foreach ($permLabels as $label): ?>
-                      <span class="badge badge-pending" style="text-transform:none;letter-spacing:0;"><?= e($label) ?></span>
-                    <?php endforeach; ?>
-                  </div>
+                  <details><summary><?= count($permLabels) ?> kinds of work</summary><?= e(implode(', ', $permLabels)) ?></details>
                 <?php endif; ?>
               </td>
               <td><span class="badge <?= $admin['is_approved'] ? 'badge-approved' : 'badge-rejected' ?>"><?= e(adminManagementStatusLabel((bool) $admin['is_approved'])) ?></span></td>
-              <td class="text-xs text-muted"><?= e(substr($admin['updated_at'] ?? $admin['created_at'], 0, 16)) ?></td>
+              <td class="text-xs text-muted"><?= e(office_when($admin['updated_at'] ?? $admin['created_at'] ?? null)) ?></td>
               <td style="text-align:right;">
                 <div style="display:inline-flex;gap:0.45rem;justify-content:flex-end;flex-wrap:wrap;">
                   <button

@@ -171,7 +171,7 @@ function reconBadge(string $status): string {
 <div class="page-header">
   <div>
     <h1 class="page-title">Payment Reconciliation</h1>
-    <p class="text-muted">Internal ledger cross-checks and the structured payment audit trail — every state-changing action against a payment intent, with actor, source, and before/after status.</p>
+    <p class="text-muted">Checks that online payments, fees and what businesses are owed all agree. Anything that does not add up is listed below.</p>
   </div>
 </div>
 
@@ -180,18 +180,18 @@ function reconBadge(string $status): string {
 
 <!-- Platform Settlement -->
 <div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Platform Settlement</h3>
-  <p class="text-muted text-sm">Where Uthenga's own commission revenue is banked — distinct from vendor payout profiles. No automated payout API exists to build a "click to withdraw" on top of, so this records a settlement an admin actually carried out outside the app.</p>
+  <h3 style="margin-top:0;">Banking Uthenga's own money</h3>
+  <p class="text-muted text-sm">The account Uthenga's own fees go into. Moving the money is done at the bank; write it down here afterwards.</p>
 
   <div style="display:flex;gap:1.5rem;margin-bottom:1.25rem;flex-wrap:wrap;">
-    <div><span class="text-muted text-xs">Total Net Revenue</span><br><strong>MK <?= number_format($totalNetRevenue, 2) ?></strong></div>
-    <div><span class="text-muted text-xs">Settled to Date</span><br><strong style="color:#10b981;">MK <?= number_format($totalSettled, 2) ?></strong></div>
-    <div><span class="text-muted text-xs">Unsettled</span><br><strong style="color:#f59e0b;">MK <?= number_format($totalUnsettled, 2) ?></strong></div>
+    <div><span class="text-muted text-xs">Uthenga has earned</span><br><strong>MK <?= number_format($totalNetRevenue, 2) ?></strong></div>
+    <div><span class="text-muted text-xs">Already banked</span><br><strong style="color:#10b981;">MK <?= number_format($totalSettled, 2) ?></strong></div>
+    <div><span class="text-muted text-xs">Still to bank</span><br><strong style="color:#f59e0b;">MK <?= number_format($totalUnsettled, 2) ?></strong></div>
   </div>
 
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;">
     <div>
-      <h4 style="font-size:0.9rem;text-transform:uppercase;color:var(--clr-text-soft);margin-bottom:0.75rem;">Settlement Account</h4>
+      <h4 style="font-size:0.9rem;margin-bottom:0.75rem;">Where it is banked</h4>
       <form method="POST">
         <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
         <input type="hidden" name="save_settlement_account" value="1">
@@ -211,31 +211,31 @@ function reconBadge(string $status): string {
           <div class="form-group"><label class="form-label">Provider</label><select name="mobile_money_provider" class="form-control"><option value="airtel" <?= ($settlementAccount['mobile_money_provider'] ?? '') === 'airtel' ? 'selected' : '' ?>>Airtel Money</option><option value="mpamba" <?= ($settlementAccount['mobile_money_provider'] ?? '') === 'mpamba' ? 'selected' : '' ?>>TNM Mpamba</option></select></div>
           <div class="form-group"><label class="form-label">Mobile Number</label><input type="text" name="mobile_money_number" class="form-control" value="<?= e($settlementAccount['mobile_money_number'] ?? '') ?>"></div>
         </div>
-        <button type="submit" class="btn btn-secondary">Save Settlement Account</button>
+        <button type="submit" class="btn btn-secondary">Save account</button>
       </form>
     </div>
     <div>
-      <h4 style="font-size:0.9rem;text-transform:uppercase;color:var(--clr-text-soft);margin-bottom:0.75rem;">Record a Settlement</h4>
+      <h4 style="font-size:0.9rem;margin-bottom:0.75rem;">Record money you have banked</h4>
       <form method="POST">
         <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
         <input type="hidden" name="record_settlement" value="1">
         <div class="form-group"><label class="form-label">Period Start</label><input type="date" name="period_start" class="form-control" required></div>
         <div class="form-group"><label class="form-label">Period End</label><input type="date" name="period_end" class="form-control" required></div>
         <div class="form-group"><label class="form-label">Amount (MWK)</label><input type="text" inputmode="decimal" name="amount" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Provider or channel</label><input type="text" name="provider_or_channel" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">External reference</label><input type="text" name="external_reference" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Evidence reference</label><input type="text" name="evidence_reference" class="form-control"></div>
-        <div class="form-group"><label class="form-label">Supporting note</label><input type="text" name="reference_note" class="form-control" required></div>
-        <div class="form-group"><label class="form-label">Idempotency key</label><input type="text" name="idempotency_key" class="form-control" minlength="16" required></div>
-        <p class="text-muted text-sm">Submitting records manually attested evidence for independent approval. It does not execute a transfer or claim provider verification.</p>
+        <div class="form-group"><label class="form-label">Bank or mobile money used</label><input type="text" name="provider_or_channel" class="form-control" required></div>
+        <div class="form-group"><label class="form-label">Bank reference number</label><input type="text" name="external_reference" class="form-control" required></div>
+        <div class="form-group"><label class="form-label">Receipt or slip number</label><input type="text" name="evidence_reference" class="form-control"></div>
+        <div class="form-group"><label class="form-label">Note</label><input type="text" name="reference_note" class="form-control" required></div>
+        <input type="hidden" name="idempotency_key" value="settle-<?= bin2hex(random_bytes(12)) ?>">
+        <p class="text-muted text-sm">This only writes down money you have already moved. It does not move any, and a second person approves it.</p>
         <button type="submit" class="btn btn-primary">Submit for approval</button>
       </form>
     </div>
   </div>
 
-  <h4 style="font-size:0.9rem;text-transform:uppercase;color:var(--clr-text-soft);margin:1.5rem 0 0.75rem;">Settlement History</h4>
+  <h4 style="font-size:0.9rem;margin:1.5rem 0 0.75rem;">Money banked before</h4>
   <?php if (empty($settlementHistory)): ?>
-    <p class="text-muted text-sm">No settlements recorded yet.</p>
+    <p class="text-muted text-sm">Nothing recorded yet.</p>
   <?php else: ?>
   <div class="table-responsive">
     <table class="admin-table">
@@ -247,7 +247,7 @@ function reconBadge(string $status): string {
             <td>MK <?= number_format((float) $s['amount'], 2) ?></td>
             <td class="text-sm"><?= e($s['reference_note'] ?? '') ?></td>
             <td class="text-xs"><?= e($s['actor_id']) ?></td>
-            <td class="text-xs text-muted"><?= e($s['created_at']) ?></td>
+            <td class="text-xs text-muted"><?= e(office_when($s['created_at'] ?? null)) ?></td>
           </tr>
         <?php endforeach; ?>
       </tbody>
@@ -266,15 +266,15 @@ uthengaToggleSettlementAccount(document.getElementById('settlement-account-type'
 
 <!-- Revenue by category -->
 <div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Platform Revenue Ledger (by category)</h3>
+  <h3 style="margin-top:0;">Fees by kind of sale</h3>
   <div class="table-responsive">
     <table class="admin-table">
       <thead>
-        <tr><th>Category</th><th>Gross</th><th>Platform Fee</th><th>Net Revenue</th><th>Vendor Payable (Pending)</th><th>Vendor Payable (Processed)</th><th>Ledger Rows</th></tr>
+        <tr><th>Category</th><th>Sold for</th><th>Uthenga fee</th><th>Uthenga keeps</th><th>Owed to businesses</th><th>Sent to businesses</th><th>Entries</th></tr>
       </thead>
       <tbody>
         <?php if (empty($revenueByCategory)): ?>
-          <tr><td colspan="7" class="text-muted" style="text-align:center;">No ledger activity yet.</td></tr>
+          <tr><td colspan="7" class="text-muted" style="text-align:center;">No online payments yet.</td></tr>
         <?php endif; ?>
         <?php foreach ($revenueByCategory as $row): $pay = $payableIndex[$row['service_category']] ?? ['pending_payable' => 0, 'processed_payable' => 0]; ?>
           <tr>
@@ -291,14 +291,14 @@ uthengaToggleSettlementAccount(document.getElementById('settlement-account-type'
     </table>
   </div>
   <div style="display:flex;gap:2rem;margin-top:1rem;flex-wrap:wrap;">
-    <div><span class="text-muted text-xs">Total customer ledger (net of refunds)</span><br><strong><?= reconMoney($totalCustomerPaid['total']) ?></strong></div>
-    <div><span class="text-muted text-xs">Total refunded (uthenga_refund_ledger)</span><br><strong><?= reconMoney($totalRefunded['total']) ?></strong></div>
+    <div><span class="text-muted text-xs">Paid by customers, less refunds</span><br><strong><?= reconMoney($totalCustomerPaid['total']) ?></strong></div>
+    <div><span class="text-muted text-xs">Given back to customers</span><br><strong><?= reconMoney($totalRefunded['total']) ?></strong></div>
   </div>
 </div>
 
 <!-- Intent status breakdown -->
 <div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Payment Intents by Status</h3>
+  <h3 style="margin-top:0;">Online payments by stage</h3>
   <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
     <?php foreach ($intentStatusCounts as $row): ?>
       <div style="background:rgba(255,255,255,0.04);border-radius:10px;padding:0.6rem 1rem;">
@@ -306,52 +306,52 @@ uthengaToggleSettlementAccount(document.getElementById('settlement-account-type'
         <div style="font-size:1.25rem;font-weight:800;margin-top:0.25rem;"><?= (int) $row['c'] ?></div>
       </div>
     <?php endforeach; ?>
-    <?php if (empty($intentStatusCounts)): ?><div class="text-muted">No payment intents yet.</div><?php endif; ?>
+    <?php if (empty($intentStatusCounts)): ?><div class="text-muted">No online payments yet.</div><?php endif; ?>
   </div>
 </div>
 
 <!-- Integrity exceptions -->
 <div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-top:0;">Exceptions Requiring Attention</h3>
+  <h3 style="margin-top:0;">Things that do not add up</h3>
 
-  <h4 style="font-size:0.85rem;text-transform:uppercase;color:var(--clr-text-soft);margin-bottom:0.5rem;">Settled intents missing a revenue ledger row (<?= count($settledWithoutRevenue) ?>)</h4>
+  <h4 style="font-size:0.85rem;margin-bottom:0.5rem;">Paid, but no fee written down (<?= count($settledWithoutRevenue) ?>)</h4>
   <?php if (empty($settledWithoutRevenue)): ?>
-    <p class="text-muted text-sm">None — every settled intent has posted revenue.</p>
+    <p class="text-muted text-sm">None.</p>
   <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Intent</th><th>Service</th><th>Amount</th><th>Updated</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Service</th><th>Amount</th><th>Updated</th></tr></thead><tbody>
       <?php foreach ($settledWithoutRevenue as $row): ?>
-        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e($row['updated_at']) ?></td></tr>
+        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e(office_when($row['updated_at'] ?? null)) ?></td></tr>
       <?php endforeach; ?>
     </tbody></table></div>
   <?php endif; ?>
 
-  <h4 style="font-size:0.85rem;text-transform:uppercase;color:var(--clr-text-soft);margin:1.25rem 0 0.5rem;">Settled intents missing a vendor payable row (<?= count($settledWithoutPayable) ?>)</h4>
+  <h4 style="font-size:0.85rem;margin:1.25rem 0 0.5rem;">Paid, but nothing owed to the business (<?= count($settledWithoutPayable) ?>)</h4>
   <?php if (empty($settledWithoutPayable)): ?>
-    <p class="text-muted text-sm">None — every settled intent has a vendor payable posting.</p>
+    <p class="text-muted text-sm">None.</p>
   <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Intent</th><th>Service</th><th>Amount</th><th>Updated</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Service</th><th>Amount</th><th>Updated</th></tr></thead><tbody>
       <?php foreach ($settledWithoutPayable as $row): ?>
-        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e($row['updated_at']) ?></td></tr>
+        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e(office_when($row['updated_at'] ?? null)) ?></td></tr>
       <?php endforeach; ?>
     </tbody></table></div>
   <?php endif; ?>
 
-  <h4 style="font-size:0.85rem;text-transform:uppercase;color:var(--clr-text-soft);margin:1.25rem 0 0.5rem;">Intents stuck past their own expiry, unswept (<?= count($stuckIntents) ?>)</h4>
+  <h4 style="font-size:0.85rem;margin:1.25rem 0 0.5rem;">Started, never finished, and past their time (<?= count($stuckIntents) ?>)</h4>
   <?php if (empty($stuckIntents)): ?>
-    <p class="text-muted text-sm">None — nothing is waiting on a sweep it hasn't had yet.</p>
+    <p class="text-muted text-sm">None.</p>
   <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Intent</th><th>Service</th><th>Status</th><th>Amount</th><th>Expired At</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Service</th><th>Status</th><th>Amount</th><th>Ran out</th></tr></thead><tbody>
       <?php foreach ($stuckIntents as $row): ?>
-        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconBadge($row['status']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e($row['expires_at']) ?></td></tr>
+        <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= e($row['service_type']) ?></td><td><?= reconBadge($row['status']) ?></td><td><?= reconMoney($row['gross_amount']) ?></td><td class="text-xs text-muted"><?= e(office_when($row['expires_at'] ?? null)) ?></td></tr>
       <?php endforeach; ?>
     </tbody></table></div>
   <?php endif; ?>
 
-  <h4 style="font-size:0.85rem;text-transform:uppercase;color:var(--clr-text-soft);margin:1.25rem 0 0.5rem;">Over-refunded intents (<?= count($overRefunded) ?>)</h4>
+  <h4 style="font-size:0.85rem;margin:1.25rem 0 0.5rem;">Refunded more than was paid (<?= count($overRefunded) ?>)</h4>
   <?php if (empty($overRefunded)): ?>
-    <p class="text-muted text-sm">None — no intent has been refunded beyond its gross amount.</p>
+    <p class="text-muted text-sm">None.</p>
   <?php else: ?>
-    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Intent</th><th>Gross</th><th>Total Refunded</th></tr></thead><tbody>
+    <div class="table-responsive"><table class="admin-table"><thead><tr><th>Payment</th><th>Paid</th><th>Refunded</th></tr></thead><tbody>
       <?php foreach ($overRefunded as $row): ?>
         <tr><td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td><td><?= reconMoney($row['gross_amount']) ?></td><td style="color:var(--clr-danger, #e63946);"><?= reconMoney($row['total_refunded']) ?></td></tr>
       <?php endforeach; ?>
@@ -361,7 +361,7 @@ uthengaToggleSettlementAccount(document.getElementById('settlement-account-type'
 
 <!-- Audit trail -->
 <div class="glass-panel" style="padding:1.5rem;">
-  <h3 style="margin-top:0;">Payment Audit Trail</h3>
+  <h3 style="margin-top:0;">What happened to each payment</h3>
   <form method="GET" style="display:flex;gap:0.5rem;margin-bottom:1rem;">
     <input type="text" name="intent_ref" class="form-control" placeholder="Search by intent reference (e.g. UTH-XXXXXXXX)" value="<?= e($searchRef) ?>" style="max-width:340px;">
     <button type="submit" class="btn btn-primary">Search</button>
@@ -372,19 +372,19 @@ uthengaToggleSettlementAccount(document.getElementById('settlement-account-type'
   <?php if ($searchRef !== ''): ?>
     <p class="text-muted text-sm">Showing <?= count($auditRows) ?> event(s) for <strong><?= e($searchRef) ?></strong>, oldest first.</p>
   <?php else: ?>
-    <p class="text-muted text-sm">Most recent 60 events across all intents.</p>
+    <p class="text-muted text-sm">The last 60 steps, all payments.</p>
   <?php endif; ?>
 
   <div class="table-responsive">
     <table class="admin-table">
-      <thead><tr><th style="width:150px;">Timestamp</th><th>Intent</th><th>Action</th><th>Source</th><th>Actor</th><th>From → To</th><th>Note</th></tr></thead>
+      <thead><tr><th style="width:150px;">When</th><th>Payment</th><th>Action</th><th>Source</th><th>Who</th><th>From → To</th><th>Note</th></tr></thead>
       <tbody>
         <?php if (empty($rowsToShow)): ?>
-          <tr><td colspan="7" class="text-muted" style="text-align:center;">No audit events found.</td></tr>
+          <tr><td colspan="7" class="text-muted" style="text-align:center;">Nothing yet.</td></tr>
         <?php endif; ?>
         <?php foreach ($rowsToShow as $row): ?>
           <tr>
-            <td class="text-xs text-muted"><?= e($row['created_at']) ?></td>
+            <td class="text-xs text-muted"><?= e(office_when($row['created_at'] ?? null)) ?></td>
             <td><a href="?intent_ref=<?= urlencode($row['intent_ref']) ?>"><?= e($row['intent_ref']) ?></a></td>
             <td><span class="badge badge-pending"><?= e($row['action']) ?></span></td>
             <td class="text-xs"><?= e($row['source']) ?></td>

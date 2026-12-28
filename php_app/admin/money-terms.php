@@ -79,7 +79,7 @@ $csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_tok
 
   <h2>What sales have been charged</h2>
   <p><?= number_format($totals['tickets']) ?> tickets and bookings, <?= formatMWK($totals['gross']) ?> paid by customers. Platform fee <?= formatMWK($totals['fee']) ?>, tax to hand over <?= formatMWK($totals['tax']) ?>.</p>
-  <?php if ($byVendor): ?><div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Business</th><th>Sold</th><th>Customers paid</th><th>Fee 2%</th><th>Tax 1%</th><th>Boosts</th><th>Theirs</th></tr></thead><tbody>
+  <?php if ($byVendor): ?><div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Business</th><th>Sold</th><th>Customers paid</th><th>Fee 2%</th><th>Tax 1%</th><th>Boosts</th><th>Left for the business</th></tr></thead><tbody>
     <?php foreach ($byVendor as $r): ?><tr><td><?= e((string) $r['name']) ?></td><td><?= (int) $r['tickets'] ?></td><td><?= formatMWK((float) $r['gross']) ?></td><td><?= formatMWK((float) $r['fee']) ?></td><td><?= formatMWK((float) $r['tax']) ?></td><td><?= formatMWK((float) $r['boosts']) ?></td><td><?= formatMWK((float) $r['net'] - (float) $r['boosts']) ?></td></tr><?php endforeach; ?>
   </tbody></table></div><?php endif; ?>
 </div>

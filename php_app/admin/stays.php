@@ -101,6 +101,7 @@ foreach ($listings as $l) {
 
 <?php
 if (($_GET['export'] ?? '') === 'csv') {
+    office_drop_page();
     header('Content-Type: text/csv');
     header('Content-Disposition: attachment; filename="stays-' . date('Y-m-d') . '.csv"');
     $all = dbQuery("SELECT id, title, vendor_name, location, rating, is_active, created_at FROM listings WHERE $whereStr ORDER BY created_at DESC", $params);
@@ -163,7 +164,7 @@ if (($_GET['export'] ?? '') === 'csv') {
                 <span class="text-xs text-muted">No room types</span>
               <?php endif; ?>
             </td>
-            <td style="color:var(--clr-yellow);font-weight:700;"><?= e($l['rating']) ?> ★</td>
+            <td class="nowrap"><?= (float) $l['rating'] > 0 ? e(number_format((float) $l['rating'], 1)) . ' ★' : 'No reviews yet' ?></td>
             <td>
               <form method="POST" style="display:inline;margin:0;">
                 <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">

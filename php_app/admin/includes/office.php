@@ -49,3 +49,40 @@ const OFFICE_TITLES = [
     'event-organizer-analytics.php' => 'Event figures', 'users.php' => 'Staff accounts', 'security.php' => 'Security', 'system-monitor.php' => 'Health', 'logs.php' => 'Audit log', 'audit-logs.php' => 'Audit log',
     'settings.php' => 'Settings', 'profile.php' => 'My profile', 'notifications.php' => 'Alerts', 'analytics.php' => 'Site figures', 'announcements.php' => 'Announcements', 'blog.php' => 'Travel stories', 'advertisements.php' => 'Adverts',
 ];
+
+/** A download starts clean: nothing of the page may be in the file. */
+function office_drop_page(): void
+{
+    while (ob_get_level() > 0) ob_end_clean();
+}
+
+/** One set of money figures, so every page of the office says the same. @return array<string,float> */
+function office_money(): array
+{
+    static $m = null;
+    if ($m !== null) return $m;
+    $sum = static fn(string $sql): float => (float) (dbQueryOne($sql)['v'] ?? 0);
+    $ledger = uthenga_table_exists('uthenga_vendor_payable_ledger');
+    $charges = uthenga_charge_totals();
+    return $m = [
+        'bookings' => $sum("SELECT COALESCE(SUM(total_price), 0) AS v FROM bookings WHERE LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled'"),
+        'shop' => $sum("SELECT COALESCE(SUM(total_amount), 0) AS v FROM shop_orders WHERE payment_status = 'paid'"),
+        'online' => $sum("SELECT COALESCE(SUM(amount), 0) AS v FROM transactions WHERE LOWER(status) IN ('success', 'paid')"),
+        'fee' => $charges['fee'], 'tax' => $charges['tax'],
+        'owed' => $ledger ? $sum("SELECT COALESCE(SUM(m), 0) AS v FROM (SELECT GREATEST(SUM(net_payable), 0) AS m FROM uthenga_vendor_payable_ledger WHERE payout_status = 'PENDING' GROUP BY vendor_id) x") : 0.0,
+        'sent' => $ledger ? $sum("SELECT COALESCE(SUM(net_payable), 0) AS v FROM uthenga_vendor_payable_ledger WHERE payout_status <> 'PENDING'") : 0.0,
+    ];
+}
+
+/** Log details in words instead of codes. */
+function office_detail(string $detail): string
+{
+    $words = ['result=success' => 'Signed in', 'reason=account_not_found' => 'No such account', 'reason=invalid_credentials' => 'Wrong password', 'reason=non_admin_role' => 'Not a staff account', 'permission=' => 'Not allowed: ', 'reason=account_disabled' => 'Account is suspended', 'reason=authentication_service_error' => 'Sign-in was not working'];
+    return trim(preg_replace('/\s*\bip[=:] ?([0-9a-f.:]+)/i', ', from $1', strtr($detail, $words)), ' ,');
+}
+
+/** A stored time as Malawi clock time. */
+function office_when(mixed $utc, string $empty = 'Not yet'): string
+{
+    return $utc ? uthenga_local_time((string) $utc, 'j M Y, H:i') : $empty;
+}

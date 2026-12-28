@@ -119,11 +119,11 @@ $loginAnomalies = $hasLoginAlerts ? dbQuery(
 
 $bruteForceAttempts = $hasAuditLogs ? dbQuery(
     "SELECT
-        SUBSTRING_INDEX(SUBSTRING_INDEX(details, 'IP: ', -1), ' ', 1) AS ip_address,
+        TRIM(TRAILING ',' FROM SUBSTRING_INDEX(TRIM(SUBSTRING_INDEX(REPLACE(REPLACE(details, 'IP:', 'ip='), 'ip= ', 'ip='), 'ip=', -1)), ' ', 1)) AS ip_address,
         COUNT(*) AS attempts_count,
         MAX(created_at) AS last_attempt_at
      FROM audit_logs
-     WHERE action IN ('Failed Login', 'Admin Login Failed')
+     WHERE action IN ('Failed Login', 'Admin Login Failed') AND (details LIKE '%ip=%' OR details LIKE '%IP:%')
      GROUP BY ip_address
      HAVING attempts_count >= 3
      ORDER BY attempts_count DESC"
@@ -132,10 +132,10 @@ $bruteForceAttempts = $hasAuditLogs ? dbQuery(
 <div class="page-header">
   <div>
     <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('shield') ?><span>Security Center</span></h1>
-    <p class="text-muted">Monitor fraud risk alerts, authentication anomalies, service health, and login reports.</p>
+    <p class="text-muted">Failed sign-ins, unusual payments and whether the website is running well.</p>
   </div>
   <div style="display:flex; gap:0.5rem;">
-    <a href="<?= BASE_URL ?>admin/audit-logs.php" class="btn btn-secondary btn-sm">System Audit Logs</a>
+    <a href="<?= BASE_URL ?>admin/audit-logs.php" class="btn btn-secondary btn-sm">Audit log</a>
   </div>
 </div>
 
@@ -145,19 +145,19 @@ $bruteForceAttempts = $hasAuditLogs ? dbQuery(
 <div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
   <div class="stat-card">
     <div class="stat-icon stat-icon-yellow"><?= admin_icon_svg('lock') ?></div>
-    <div><div class="stat-value"><?= number_format($failedLogins) ?></div><div class="stat-label">Failed Logins</div></div>
+    <div><div class="stat-value"><?= number_format($failedLogins) ?></div><div class="stat-label">Failed sign-ins</div></div>
   </div>
   <div class="stat-card">
     <div class="stat-icon stat-icon-red"><?= admin_icon_svg('shield') ?></div>
-    <div><div class="stat-value"><?= number_format($openFraudAlerts) ?></div><div class="stat-label">Open Fraud Alerts</div></div>
+    <div><div class="stat-value"><?= number_format($openFraudAlerts) ?></div><div class="stat-label">Fraud warnings open</div></div>
   </div>
   <div class="stat-card">
     <div class="stat-icon stat-icon-purple"><?= admin_icon_svg('notification') ?></div>
-    <div><div class="stat-value"><?= number_format($unreadAnomalies) ?></div><div class="stat-label">Unread Anomalies</div></div>
+    <div><div class="stat-value"><?= number_format($unreadAnomalies) ?></div><div class="stat-label">Unusual sign-ins not read</div></div>
   </div>
   <div class="stat-card">
     <div class="stat-icon stat-icon-green"><?= admin_icon_svg('database') ?></div>
-    <div><div class="stat-value"><?= e($coreHealth) ?></div><div class="stat-label">Platform Core</div></div>
+    <div><div class="stat-value"><?= e($coreHealth) ?></div><div class="stat-label">Website</div></div>
   </div>
 </div>
 
@@ -166,7 +166,7 @@ $bruteForceAttempts = $hasAuditLogs ? dbQuery(
     <div class="section-head">
       <div>
         <h3 style="display:flex;align-items:center;gap:0.45rem;"><?= admin_icon_svg('activity') ?><span>Service Status</span></h3>
-        <p class="text-xs text-muted">Core operational parameters check.</p>
+        <p class="text-xs text-muted">Is each part of the website working?</p>
       </div>
     </div>
     <div class="snapshot-list" style="margin-bottom:1.5rem;">
@@ -180,8 +180,8 @@ $bruteForceAttempts = $hasAuditLogs ? dbQuery(
 
     <div class="section-head">
       <div>
-        <h3 style="display:flex;align-items:center;gap:0.45rem;"><?= admin_icon_svg('shield') ?><span>IP Brute Force Report</span></h3>
-        <p class="text-xs text-muted">IPs with 3+ failed logins.</p>
+        <h3 style="display:flex;align-items:center;gap:0.45rem;"><?= admin_icon_svg('shield') ?><span>Many wrong passwords from one place</span></h3>
+        <p class="text-xs text-muted">Addresses with three or more failed sign-ins.</p>
       </div>
     </div>
     <div class="table-responsive">
@@ -211,8 +211,8 @@ $bruteForceAttempts = $hasAuditLogs ? dbQuery(
   <section class="glass-panel" style="grid-column: span 2;">
     <div class="section-head">
       <div>
-        <h3 style="display:flex;align-items:center;gap:0.45rem;"><?= admin_icon_svg('notification') ?><span>Fraud Risk Alerts</span></h3>
-        <p class="text-xs text-muted">Suspicious booking and payment velocity triggers.</p>
+        <h3 style="display:flex;align-items:center;gap:0.45rem;"><?= admin_icon_svg('notification') ?><span>Fraud warnings</span></h3>
+        <p class="text-xs text-muted">Bookings and payments that look wrong.</p>
       </div>
     </div>
 
@@ -296,7 +296,7 @@ $bruteForceAttempts = $hasAuditLogs ? dbQuery(
         <tbody>
           <?php foreach ($loginAnomalies as $la): ?>
             <tr>
-              <td class="text-xs text-muted"><?= e($la['created_at']) ?></td>
+              <td class="text-xs text-muted"><?= e(office_when($la['created_at'] ?? null)) ?></td>
               <td><strong><?= e($la['user_name'] ?? 'System') ?></strong></td>
               <td><span class="badge badge-pending"><?= e(securityAlertTypeLabel((string) ($la['alert_type'] ?? 'Alert'))) ?></span></td>
               <td class="text-xs text-muted"><?= e($la['user_agent'] ?? '') ?></td>

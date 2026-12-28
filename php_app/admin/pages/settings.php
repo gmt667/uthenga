@@ -19,19 +19,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
     $action = $_POST['action'] ?? '';
 
     if ($action === 'update_settings') {
-        $pName = trim($_POST['platform_name'] ?? 'Uthenga');
-        $pEmail = trim($_POST['platform_email'] ?? 'info@uthenga.co');
         $vReg = isset($_POST['allow_vendor_registration']) ? '1' : '0';
-
-        if ($pName === '' || $pEmail === '') {
-            $err = 'Platform name and email are required.';
-        } else {
-            setSetting('platform_name', $pName, $_SESSION['user_id'] ?? null);
-            setSetting('platform_email', $pEmail, $_SESSION['user_id'] ?? null);
-            setSetting('allow_vendor_registration', $vReg, $_SESSION['user_id'] ?? null);
-            logAction('Updated Platform Settings', 'Admin updated site configurations');
-            $message = 'Platform settings updated successfully.';
-        }
+        setSetting('allow_vendor_registration', $vReg, $_SESSION['user_id'] ?? null);
+        logAction($vReg === '1' ? 'Opened business sign-up' : 'Closed business sign-up', '');
+        $message = $vReg === '1' ? 'New businesses can sign up.' : 'New businesses can no longer sign up.';
     } elseif ($action === 'social') {
         try {
             $links = [];
@@ -82,8 +73,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
     }
 }
 
-$platformName = getSetting('platform_name', 'Uthenga');
-$platformEmail = getSetting('platform_email', 'info@uthenga.co');
 $allowVendorReg = (int) getSetting('allow_vendor_registration', 1);
 $coupons = uthenga_table_exists('coupons') ? (dbQuery('SELECT * FROM coupons ORDER BY expiry_date DESC') ?: []) : [];
 
@@ -157,32 +146,22 @@ require_once __DIR__ . '/../includes/admin_header.php';
     </form>
   </div>
   <div class="glass-panel settings-panel">
-    <h3><?= admin_icon_svg('home') ?><span>Platform Properties</span></h3>
+    <h3><?= admin_icon_svg('home') ?><span>New businesses</span></h3>
     <form method="POST">
       <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
       <input type="hidden" name="action" value="update_settings">
 
       <div class="form-group">
-        <label class="form-label">Platform Name</label>
-        <input type="text" name="platform_name" class="form-control" value="<?= e($platformName) ?>" required>
-      </div>
-
-      <div class="form-group">
-        <label class="form-label">Support Email Address</label>
-        <input type="email" name="platform_email" class="form-control" value="<?= e($platformEmail) ?>" required>
-      </div>
-
-      <div class="form-group">
         <label class="form-label" style="display:flex;align-items:center;gap:.5rem;cursor:pointer;">
           <input type="checkbox" name="allow_vendor_registration" value="1" <?= $allowVendorReg ? 'checked' : '' ?>>
-          Allow open vendor self-registration
+          Let businesses sign up by themselves
         </label>
         <div class="settings-note" style="margin-top:.75rem;">
-          When disabled, vendor accounts can only be created by administrators from the panel.
+          Untick this to close the sign-up page. Businesses already here keep working.
         </div>
       </div>
 
-      <button type="submit" class="btn btn-primary" style="width:100%;"><?= admin_icon_svg('settings') ?> Save Platform Settings</button>
+      <button type="submit" class="btn btn-primary" style="width:100%;"><?= admin_icon_svg('settings') ?> Save</button>
     </form>
   </div>
 

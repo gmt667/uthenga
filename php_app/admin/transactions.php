@@ -6,8 +6,10 @@ $pageTitle = 'Transaction Ledger';
 $activeNav = 'admin-transactions';
 
 require_once __DIR__ . '/includes/admin_header.php';
+require_once __DIR__ . '/../includes/vendor_workspace.php';
 
 if (isset($_GET['export']) && $_GET['export'] === 'csv') {
+    office_drop_page();
     $expStatus  = strtolower($_GET['status'] ?? 'all');
     $expGateway = trim($_GET['gateway'] ?? 'all');
     $expSearch  = trim($_GET['q'] ?? '');
@@ -152,23 +154,6 @@ $gatewayOptions = dbQuery(
      ORDER BY gateway_name"
 );
 
-$txnAnalytics = uthenga_transaction_status_summary(30);
-$txnDailyLabels = [];
-$txnDailyRevenue = [];
-$txnDailyCounts = [];
-foreach ($txnAnalytics['daily'] as $row) {
-    $txnDailyLabels[] = (string)($row['event_date'] ?? '');
-    $txnDailyRevenue[] = (float)($row['revenue'] ?? 0);
-    $txnDailyCounts[] = (int)($row['total_transactions'] ?? 0);
-}
-
-$txnMethodLabels = [];
-$txnMethodRevenue = [];
-foreach ($txnAnalytics['by_method'] as $row) {
-    $txnMethodLabels[] = (string)($row['payment_method'] ?? 'Unknown');
-    $txnMethodRevenue[] = (float)($row['revenue'] ?? 0);
-}
-
 function txStatusBadge(string $s): string {
     return match (strtolower($s)) {
         'success' => 'badge-approved',
@@ -219,69 +204,17 @@ $filterQs = array_filter([
 <div class="page-header">
   <div>
     <h1 class="page-title"><?= admin_icon_svg('credit-card') ?> Transaction Ledger</h1>
-    <p class="text-muted">Full audit trail of all platform payment transactions.</p>
+    <p class="text-muted">Payments that came through online payment. Bookings paid another way are under Bookings.</p>
   </div>
   <div class="dashboard-head-meta">
     <a href="<?= 'transactions.php?' . http_build_query(array_merge($filterQs, ['export' => 'csv'])) ?>" class="btn btn-secondary btn-sm" id="txn-export-csv">
       <?= admin_icon_svg('download') ?> Export CSV
     </a>
-    <a href="payments.php" class="btn btn-ghost btn-sm" id="txn-goto-payments"><?= admin_icon_svg('settings') ?> Financial Settings</a>
+    <a href="payments.php" class="btn btn-ghost btn-sm" id="txn-goto-payments"><?= admin_icon_svg('settings') ?> Payments</a>
   </div>
 </div>
 
-<div class="txn-kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:1rem;margin-bottom:2rem;">
-  <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-accent,#7c3aed);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Analytics Window</div>
-    <div style="font-size:1.5rem;font-weight:800;color:var(--clr-accent,#7c3aed);">30 Days</div>
-    <div class="text-xs text-muted">rolling transaction summary</div>
-  </div>
-  <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-success,#22c55e);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Successful</div>
-    <div style="font-size:1.5rem;font-weight:800;color:var(--clr-success,#22c55e);"><?= number_format($txnAnalytics['successful_payments']) ?></div>
-    <div class="text-xs text-muted"><?= formatMWK($txnAnalytics['revenue']) ?> revenue</div>
-  </div>
-  <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-warning,#f59e0b);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Pending</div>
-    <div style="font-size:1.5rem;font-weight:800;color:var(--clr-warning,#f59e0b);"><?= number_format($txnAnalytics['pending_payments']) ?></div>
-    <div class="text-xs text-muted">awaiting gateway confirmation</div>
-  </div>
-  <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-danger,#ef4444);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Failed</div>
-    <div style="font-size:1.5rem;font-weight:800;color:var(--clr-danger,#ef4444);"><?= number_format($txnAnalytics['failed_payments']) ?></div>
-    <div class="text-xs text-muted">needs retry or review</div>
-  </div>
-  <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-cyan,#06b6d4);">
-    <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Bookings Logged</div>
-    <div style="font-size:1.5rem;font-weight:800;color:var(--clr-cyan,#06b6d4);"><?= number_format($txnAnalytics['booking_count']) ?></div>
-    <div class="text-xs text-muted">from analytics events</div>
-  </div>
-</div>
-
-<div class="glass-panel animate-in" style="padding:1.5rem;margin-bottom:2rem;">
-  <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;flex-wrap:wrap;margin-bottom:1rem;">
-    <div>
-      <h3 style="margin:0 0 0.25rem;">Transaction Analytics</h3>
-      <p class="text-xs text-muted" style="margin:0;">Daily revenue and transaction counts from the new analytics ledger.</p>
-    </div>
-  </div>
-  <div style="display:grid;grid-template-columns:2fr 1fr;gap:1rem;">
-    <div style="min-height:280px;">
-      <canvas id="txnDailyChart"></canvas>
-    </div>
-    <div style="display:grid;gap:0.75rem;align-content:start;">
-      <?php foreach ($txnAnalytics['by_method'] as $row): ?>
-        <div style="padding:0.9rem 1rem;border:1px solid var(--clr-border);border-radius:0.75rem;background:var(--clr-surface-2,rgba(255,255,255,0.04));">
-          <div style="display:flex;justify-content:space-between;gap:1rem;align-items:center;">
-            <strong><?= e($row['payment_method'] ?? 'Unknown') ?></strong>
-            <span class="text-xs text-muted"><?= number_format((int)($row['total_transactions'] ?? 0)) ?> txns</span>
-          </div>
-          <div style="font-size:1.1rem;font-weight:800;margin-top:0.35rem;"><?= formatMWK((float)($row['revenue'] ?? 0)) ?></div>
-        </div>
-      <?php endforeach; ?>
-    </div>
-  </div>
-</div>
-
+<?php $byDay = array_fill_keys(array_map(static fn(int $d): string => date('Y-m-d', strtotime("-$d days")), range(29, 0)), 0.0); foreach (dbQuery("SELECT DATE(created_at) AS d, SUM(amount) AS m FROM transactions WHERE LOWER(status) IN ('success','paid') AND created_at >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) GROUP BY DATE(created_at)") as $r) if (isset($byDay[$r['d']])) $byDay[$r['d']] = (float) $r['m']; ?>
 <div class="txn-kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;margin-bottom:2rem;">
   <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-success,#22c55e);">
     <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">Cleared</div>
@@ -306,10 +239,11 @@ $filterQs = array_filter([
   <div class="glass-panel animate-in txn-kpi-card" style="padding:1.25rem;border-left:4px solid var(--clr-accent,#7c3aed);">
     <div style="font-size:0.75rem;text-transform:uppercase;letter-spacing:0.06em;color:var(--clr-text-muted);margin-bottom:0.35rem;">All Transactions</div>
     <div style="font-size:1.5rem;font-weight:800;color:var(--clr-accent,#7c3aed);"><?= number_format($kpi['total_count']) ?></div>
-    <div class="text-xs text-muted">across all gateways</div>
+    <div class="text-xs text-muted">online payments</div>
   </div>
 </div>
 
+<?php if (array_sum($byDay) > 0): ?><section style="margin-bottom:2rem"><h2>Received online, last 30 days</h2><?= vendor_sales_chart($byDay) ?></section><?php endif; ?>
 <div class="glass-panel animate-in" style="padding:1.5rem;">
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:1rem;flex-wrap:wrap;gap:0.5rem;">
     <h3 style="font-size:1.1rem;margin:0;display:flex;align-items:center;gap:0.5rem;"><?= admin_icon_svg('report') ?> Transaction History</h3>
@@ -386,7 +320,7 @@ $filterQs = array_filter([
               <span class="badge <?= txStatusBadge($t['status']) ?>"><?= e(txStatusLabel((string) $t['status'])) ?></span>
               <div class="text-xs text-muted" style="margin-top:.3rem;line-height:1.35;"><?= e(txStatusHint((string) $t['status'])) ?></div>
             </td>
-            <td class="text-xs text-muted"><?= e(substr((string)$t['created_at'], 0, 16)) ?></td>
+            <td class="text-xs text-muted"><?= e(office_when($t['created_at'] ?? null)) ?></td>
           </tr>
           <?php endforeach; ?>
         <?php endif; ?>
@@ -410,58 +344,5 @@ $filterQs = array_filter([
 
   <p class="text-xs text-muted" style="text-align:center;margin-top:1rem;">Showing <?= count($txns) ?> of <?= number_format($totalCount) ?> transactions</p>
 </div>
-
-<script src="<?= BASE_URL ?>assets/js/vendor/chart.min.js"></script>
-<script>
-(() => {
-  const el = document.getElementById('txnDailyChart');
-  if (!el || typeof Chart === 'undefined') {
-    return;
-  }
-
-  const labels = <?= json_encode($txnDailyLabels) ?>;
-  const revenue = <?= json_encode($txnDailyRevenue) ?>;
-  const counts = <?= json_encode($txnDailyCounts) ?>;
-
-  new Chart(el, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [
-        {
-          label: 'Daily Revenue',
-          data: revenue,
-          backgroundColor: 'rgba(6, 182, 212, 0.75)',
-          borderRadius: 8,
-        },
-        {
-          label: 'Transaction Count',
-          data: counts,
-          type: 'line',
-          borderColor: 'rgba(124, 58, 237, 0.95)',
-          backgroundColor: 'rgba(124, 58, 237, 0.15)',
-          tension: 0.35,
-          yAxisID: 'y1',
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: { legend: { labels: { color: '#94a3b8' } } },
-      scales: {
-        x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,.06)' } },
-        y: { beginAtZero: true, ticks: { color: '#94a3b8', callback: value => 'MK ' + Number(value).toLocaleString() }, grid: { color: 'rgba(255,255,255,.06)' } },
-        y1: {
-          position: 'right',
-          beginAtZero: true,
-          grid: { drawOnChartArea: false },
-          ticks: { color: '#94a3b8' },
-        },
-      },
-    },
-  });
-})();
-</script>
 
 <?php require_once __DIR__ . '/includes/admin_footer.php'; ?>

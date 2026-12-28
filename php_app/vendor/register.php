@@ -22,6 +22,14 @@ if (isLoggedIn()) {
     if (!$member) redirect(BASE_URL . 'logout.php');
 }
 
+if ((string) getSetting('allow_vendor_registration', '1') === '0') {
+    $pageTitle = 'List your business';
+    require __DIR__ . '/../includes/header.php';
+    echo '<main class="wrap" style="padding-block:4rem;max-width:640px"><h1>We are not taking new businesses just now</h1><p>Write to <a href="mailto:' . e(SUPPORT_EMAIL) . '">' . e(SUPPORT_EMAIL) . '</a> and we will tell you when sign-up opens again.</p></main>';
+    require __DIR__ . '/../includes/footer.php';
+    exit;
+}
+
 $errors = [];
 // What someone typed before being sent to sign in. Never their password or ID number.
 $old = (array) ($_SESSION['business_draft'] ?? []);

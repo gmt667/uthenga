@@ -163,7 +163,7 @@ if (isset($_GET['download']) && $_GET['download'] === 'pdf' && $selectedEvent) {
       <h4 style="margin-bottom:0.25rem;">Session Controls</h4>
       <p class="text-muted text-sm" style="margin:0;">
         <?php if ($activeSession): ?>
-          Session ID: <code style="font-size:0.82rem;"><?= e($activeSession['id']) ?></code> - started <?= date('d M Y H:i', strtotime($activeSession['started_at'])) ?>
+          Session ID: <code style="font-size:0.82rem;"><?= e($activeSession['id']) ?></code> - started <?= office_when($activeSession['started_at']) ?>
         <?php else: ?>
           No active session for this event.
         <?php endif; ?>

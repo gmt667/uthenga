@@ -52,3 +52,13 @@ html[data-theme="dark"] .office :is(.badge-approved, .badge-active, .badge-confi
 .office-bin { display: flex; align-items: center; gap: 1.2rem; margin: 1rem 0 .5rem; } .office-fares { grid-column: 1 / -1; } .office-fares .form-control { min-width: 110px; }
 .office .admin-content .tm-grid .tb { width: 88px !important; height: 92px !important; } .office .office-hero .tb { width: 29cqw !important; height: 31cqw !important; } .office .office-poster .ps__teams .tb { width: 29cqw !important; height: 31cqw !important; } .office .ws-check { display: flex; align-items: center; gap: .6rem; } .office .ws-check input { margin: 0; }
 @media (max-width: 900px) { .office .vw-split { grid-template-columns: minmax(0, 1fr) !important; } } .office .vw-split > div { min-width: 0; }
+
+/* Phones: the heading keeps the row; your name is in the menu under My profile. */
+@media (max-width: 620px) { .office .vw-top__end > a { display: none; } .office .vw-top { flex-wrap: nowrap; } .office .vw-top h1 { flex: 1 1 auto; overflow-wrap: normal; hyphens: none; } .office .vw-top__end { width: auto; margin-left: auto; flex: none; } }
+.office .admin-content form.table-toolbar { grid-template-columns: repeat(auto-fit, minmax(130px, max-content)) !important; } .office .admin-content form.table-toolbar .btn { width: auto; }
+.office .data-table th { text-align: left; } .office .bk-what { min-width: 150px; } .office .bk-what small { display: block; color: var(--clr-text-muted); } .office .admin-table .nowrap { white-space: nowrap; }
+@media (min-width: 900px) { .office .analytics-kpi-grid, .office .txn-kpi-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; } }
+@media (max-width: 899px) { .office .analytics-kpi-grid, .office .txn-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: .5rem 1rem; } }
+.office .admin-content-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .75rem 1.5rem; margin-bottom: 1.5rem; } .office .admin-table .btn { white-space: nowrap; }
+@media (min-width: 1000px) { .office #transport-table .availability-bar, .office #stays-table .availability-bar { min-width: 0; width: 110px; } .office #transport-table { font-size: .95rem; } }
+@media (min-width: 900px) { .office .grid .admin-table { min-width: 0; } .office .grid .admin-table td { overflow-wrap: anywhere; } }

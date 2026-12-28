@@ -134,6 +134,7 @@ if ($tab === 'mbanda') {
 
 <?php
 if (($_GET['export'] ?? '') === 'csv') {
+    office_drop_page();
     header('Content-Type: text/csv');
     header('Content-Disposition: attachment; filename="transport-' . date('Y-m-d') . '.csv"');
     $all = dbQuery("SELECT id, title, vendor_name, location, rating, is_active, created_at FROM listings WHERE $whereStr ORDER BY created_at DESC", $params);
@@ -210,9 +211,9 @@ if (($_GET['export'] ?? '') === 'csv') {
       <thead>
         <tr>
           <th>Image</th>
-          <th>Route / Title</th>
+          <th>Name</th>
           <th>Vendor</th>
-          <th>Origin &rarr; Dest</th>
+          <th>Route</th>
           <th>Seat Classes</th>
           <th>Rating</th>
           <th>Status</th>
@@ -240,8 +241,8 @@ if (($_GET['export'] ?? '') === 'csv') {
             </td>
             <td class="text-xs"><?= e($l['vendor_name']) ?></td>
             <td class="text-xs">
-              <?= e($meta['origin'] ?? $meta['departure_city'] ?? '—') ?>
-              <?php if (!empty($meta['destination'])): ?> &rarr; <?= e($meta['destination']) ?><?php endif; ?>
+              <?php $from = (string) ($meta['routeFrom'] ?? $meta['origin'] ?? $meta['departure_city'] ?? ''); $to = (string) ($meta['routeTo'] ?? $meta['destination'] ?? ''); ?>
+              <?= $from !== '' && $to !== '' ? e("$from to $to") : e($from ?: ($to ?: 'Goes where asked')) ?>
             </td>
             <td>
               <?php if (count($seats) > 0): ?>
@@ -256,7 +257,7 @@ if (($_GET['export'] ?? '') === 'csv') {
               <span class="text-xs text-muted">-</span>
               <?php endif; ?>
             </td>
-            <td style="color:var(--clr-yellow);font-weight:700;"><?= e($l['rating']) ?> ★</td>
+            <td class="nowrap"><?= (float) $l['rating'] > 0 ? e(number_format((float) $l['rating'], 1)) . ' ★' : 'No reviews yet' ?></td>
             <td>
               <form method="POST" style="display:inline;margin:0;">
                 <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
@@ -270,7 +271,7 @@ if (($_GET['export'] ?? '') === 'csv') {
             <td style="text-align:right;">
               <button class="btn btn-sm btn-secondary"
                 onclick="openSeatModal('<?= e($l['id']) ?>','<?= e(addslashes($l['title'])) ?>')">
-                <?= uthenga_public_icon_svg('ticket') ?> Manage Seats
+                <?= uthenga_public_icon_svg('ticket') ?> Seats
               </button>
             </td>
           </tr>

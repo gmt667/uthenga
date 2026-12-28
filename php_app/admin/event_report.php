@@ -374,7 +374,7 @@ if (isset($_GET['download']) && $_GET['download'] === 'pdf' && $event) {
         <tr>
           <td><code style="font-size:0.78rem;"><?= e($sess['id']) ?></code></td>
           <td><?= e($sess['started_name']) ?></td>
-          <td><?= date('d M Y H:i', strtotime($sess['started_at'])) ?></td>
+          <td><?= office_when($sess['started_at']) ?></td>
           <td>
             <?php
             $sc = $sess['status'] === 'active' ? 'var(--clr-green)' : ($sess['status'] === 'stopped' ? 'var(--clr-text-muted)' : 'var(--clr-accent)');

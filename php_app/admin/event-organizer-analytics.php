@@ -152,6 +152,7 @@ $recentBookings = dbQuery("
 ", $whereParams);
 
 require_once __DIR__ . '/includes/admin_header.php';
+require_once __DIR__ . '/../includes/vendor_workspace.php';
 ?>
 
 <style>
@@ -177,9 +178,9 @@ require_once __DIR__ . '/includes/admin_header.php';
     <div style="display:flex;align-items:center;gap:1rem;margin-bottom:2rem;flex-wrap:wrap;">
       <div>
         <h1 style="font-size:1.5rem;font-weight:800;margin:0;display:flex;align-items:center;gap:0.5rem;"><?= admin_icon_svg('chart') ?> Event Organizer Analytics</h1>
-        <div class="text-sm text-muted" style="margin-top:.25rem;">Sales performance · Ticket metrics · Promo tracking</div>
+        <div class="text-sm text-muted" style="margin-top:.25rem;">How events are selling.</div>
       </div>
-      <a href="<?= BASE_URL ?>admin/event_report.php" class="btn btn-secondary btn-sm" style="margin-left:auto;">&larr; Event Reports</a>
+      <a href="<?= BASE_URL ?>admin/event_report.php" class="btn btn-secondary btn-sm" style="margin-left:auto;">Event reports</a>
     </div>
 
     <!-- Filter Bar -->
@@ -194,9 +195,9 @@ require_once __DIR__ . '/includes/admin_header.php';
         </select>
       </div>
       <div class="form-group">
-        <label class="form-label" for="organizer-filter">Organizer</label>
+        <label class="form-label" for="organizer-filter">Organiser</label>
         <select name="organizer_id" id="organizer-filter" class="form-control" onchange="this.form.submit()">
-          <option value="">All Organizers</option>
+          <option value="">All organisers</option>
           <?php foreach ($organizers as $org): ?>
             <option value="<?= e($org['id']) ?>" <?= $organizerId === $org['id'] ? 'selected' : '' ?>>
               <?= e($org['name']) ?>
@@ -220,42 +221,43 @@ require_once __DIR__ . '/includes/admin_header.php';
     <!-- KPI Cards -->
     <div class="analytics-kpi-grid">
       <div class="kpi-card">
-        <div class="kpi-label">Total Bookings</div>
+        <div class="kpi-label">Bookings</div>
         <div class="kpi-value"><?= number_format($totalBookings) ?></div>
-        <div class="kpi-sub">All statuses · last <?= $period ?> days</div>
+        <div class="kpi-sub">In the last <?= $period ?> days</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Paid Bookings</div>
+        <div class="kpi-label">Paid</div>
         <div class="kpi-value"><?= number_format($paidBookings) ?></div>
-        <div class="kpi-sub"><?= $totalBookings > 0 ? round($paidBookings / $totalBookings * 100) : 0 ?>% conversion</div>
+        <div class="kpi-sub"><?= $totalBookings > 0 ? round($paidBookings / $totalBookings * 100) : 0 ?>% of all bookings</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Gross Revenue</div>
+        <div class="kpi-label">Money taken</div>
         <div class="kpi-value" style="font-size:1.3rem;"><?= formatMWK($totalRevenue) ?></div>
-        <div class="kpi-sub">Paid tickets only</div>
+        <div class="kpi-sub">Paid bookings only</div>
       </div>
       <div class="kpi-card">
-        <div class="kpi-label">Avg Ticket Value</div>
+        <div class="kpi-label">Average booking</div>
         <div class="kpi-value" style="font-size:1.3rem;"><?= formatMWK($avgTicketPrice) ?></div>
-        <div class="kpi-sub">Per paid booking</div>
+        <div class="kpi-sub">For each paid booking</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Cancellations</div>
         <div class="kpi-value" style="color:var(--clr-red);"><?= number_format($cancelledBookings) ?></div>
-        <div class="kpi-sub"><?= $totalBookings > 0 ? round($cancelledBookings / $totalBookings * 100) : 0 ?>% cancel rate</div>
+        <div class="kpi-sub"><?= $totalBookings > 0 ? round($cancelledBookings / $totalBookings * 100) : 0 ?>% of all bookings</div>
       </div>
     </div>
 
     <!-- Charts Row -->
     <div class="analytics-chart-grid">
       <div class="chart-card">
-        <div class="section-heading"><?= admin_icon_svg('chart') ?> Revenue Trend</div>
-        <canvas id="revenueTrendChart" height="80"></canvas>
+        <div class="section-heading"><?= admin_icon_svg('chart') ?> Money taken, day by day</div>
+        <?php $days = array_fill_keys(array_map(static fn(int $d): string => date('Y-m-d', strtotime("-$d days")), range($period - 1, 0)), 0.0);
+        foreach ($dailyTrend as $r) if (isset($days[$r['day']])) $days[$r['day']] = (float) $r['revenue']; ?>
+        <?= array_sum($days) > 0 ? vendor_sales_chart($days) : '<p class="text-muted">No money taken in this time.</p>' ?>
       </div>
       <div class="chart-card">
         <div class="section-heading"><?= uthenga_public_icon_svg('ticket') ?> Ticket Types</div>
-        <canvas id="ticketDonut" height="200"></canvas>
-        <div style="margin-top:1rem;">
+        <div>
           <?php foreach ($ticketTypeStats as $ttype => $tdata): ?>
             <?php if ($tdata['count'] > 0): ?>
             <div style="display:flex;align-items:center;justify-content:space-between;padding:.35rem 0;border-bottom:1px solid var(--clr-border);font-size:.85rem;">
@@ -268,192 +270,40 @@ require_once __DIR__ . '/includes/admin_header.php';
       </div>
     </div>
 
-    <!-- Top Events & Promo Codes Row -->
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:2rem;">
+    <section class="chart-card" style="margin-bottom:2rem">
+      <h2 class="section-heading">Events that took the most</h2>
+      <?php if (!$topEvents): ?><p class="text-muted">No event bookings in this time.</p><?php else: ?>
+      <div class="table-responsive"><table class="admin-table"><thead><tr><th>Event</th><th>Bookings</th><th>Money taken</th></tr></thead><tbody>
+        <?php foreach ($topEvents as $ev): ?><tr><td><strong><?= e((string) $ev['listing_title']) ?></strong></td><td><?= number_format((int) $ev['total_bookings']) ?></td><td class="nowrap"><?= formatMWK((float) $ev['revenue']) ?></td></tr><?php endforeach; ?>
+      </tbody></table></div><?php endif; ?>
+    </section>
 
-      <!-- Top Events -->
-      <div class="chart-card">
-        <div class="section-heading"><?= uthenga_public_icon_svg('star') ?> Top Events by Revenue</div>
-        <?php if (empty($topEvents)): ?>
-          <div class="text-sm text-muted" style="padding:1rem;text-align:center;">No event bookings in this period.</div>
-        <?php else: ?>
-          <?php
-            $maxRev = max(array_column($topEvents, 'revenue') ?: [1]);
-          ?>
-          <?php foreach ($topEvents as $i => $ev): ?>
-            <div style="margin-bottom:.85rem;">
-              <div style="display:flex;align-items:center;justify-content:space-between;font-size:.82rem;margin-bottom:.3rem;">
-                <span style="font-weight:600;"><?= e(mb_strimwidth($ev['listing_title'], 0, 38, '…')) ?></span>
-                <span class="text-muted"><?= formatMWK($ev['revenue']) ?></span>
-              </div>
-              <div class="progress-bar-wrap">
-                <div class="progress-bar-fill" style="width:<?= $maxRev > 0 ? round($ev['revenue'] / $maxRev * 100) : 0 ?>%;"></div>
-              </div>
-              <div class="text-xs text-muted" style="margin-top:.2rem;"><?= number_format($ev['total_bookings']) ?> bookings</div>
-            </div>
-          <?php endforeach; ?>
-        <?php endif; ?>
-      </div>
-
-      <!-- Promo Code Performance -->
-      <div class="chart-card">
-        <div class="section-heading"><?= uthenga_public_icon_svg('sparkles') ?> Promo Code Performance</div>
-        <?php if (empty($promoUsage)): ?>
-          <div class="text-sm text-muted" style="padding:1rem;text-align:center;">No promo codes configured yet.</div>
-          <a href="<?= BASE_URL ?>admin/settings.php" class="btn btn-sm btn-secondary" style="margin-top:.75rem;">Manage Promo Codes</a>
-        <?php else: ?>
-          <div style="overflow-x:auto;">
-            <table style="width:100%;border-collapse:collapse;font-size:.82rem;">
-              <thead>
-                <tr style="border-bottom:1px solid var(--clr-border);">
-                  <th style="padding:.5rem .75rem;text-align:left;font-weight:600;">Code</th>
-                  <th style="padding:.5rem .75rem;text-align:center;">Uses</th>
-                  <th style="padding:.5rem .75rem;text-align:right;">Total Discount</th>
-                  <th style="padding:.5rem .75rem;text-align:right;">Gross Rev</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php foreach ($promoUsage as $promo): ?>
-                <tr style="border-bottom:1px solid var(--clr-border);">
-                  <td style="padding:.5rem .75rem;">
-                    <span class="promo-badge"><?= e($promo['code']) ?></span>
-                    <div class="text-xs text-muted" style="margin-top:2px;">
-                      <?= $promo['discount_type'] === 'percentage' ? $promo['discount_value'] . '%' : formatMWK($promo['discount_value']) ?> off
-                    </div>
-                  </td>
-                  <td style="padding:.5rem .75rem;text-align:center;"><?= number_format($promo['uses']) ?></td>
-                  <td style="padding:.5rem .75rem;text-align:right;color:var(--clr-red);">-<?= formatMWK($promo['total_discount'] ?? 0) ?></td>
-                  <td style="padding:.5rem .75rem;text-align:right;color:var(--clr-green);"><?= formatMWK($promo['gross_rev'] ?? 0) ?></td>
-                </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-          </div>
-        <?php endif; ?>
-      </div>
-    </div>
-
-        <?php if (empty($promoUsage)): ?>
-          <div class="text-sm text-muted" style="padding:1rem;text-align:center;">No promo codes configured yet.</div>
-          <a href="<?= BASE_URL ?>admin/settings.php" class="btn btn-sm btn-secondary" style="margin-top:.75rem;">Manage Promo Codes</a>
-        <?php else: ?>
-          <div style="overflow-x:auto;">
-            <table style="width:100%;border-collapse:collapse;font-size:.82rem;">
-              <thead>
-                <tr style="border-bottom:1px solid var(--clr-border);">
-                  <th style="padding:.5rem .75rem;text-align:left;font-weight:600;">Code</th>
-                  <th style="padding:.5rem .75rem;text-align:center;">Uses</th>
-                  <th style="padding:.5rem .75rem;text-align:right;">Total Discount</th>
-                  <th style="padding:.5rem .75rem;text-align:right;">Gross Rev</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php foreach ($promoUsage as $promo): ?>
-                <tr style="border-bottom:1px solid var(--clr-border);">
-                  <td style="padding:.5rem .75rem;">
-                    <span class="promo-badge"><?= e($promo['code']) ?></span>
-                    <div class="text-xs text-muted" style="margin-top:2px;">
-                      <?= $promo['discount_type'] === 'percentage' ? $promo['discount_value'] . '%' : formatMWK($promo['discount_value']) ?> off
-                    </div>
-                  </td>
-                  <td style="padding:.5rem .75rem;text-align:center;"><?= number_format($promo['uses']) ?></td>
-                  <td style="padding:.5rem .75rem;text-align:right;color:var(--clr-red);">-<?= formatMWK($promo['total_discount'] ?? 0) ?></td>
-                  <td style="padding:.5rem .75rem;text-align:right;color:var(--clr-green);"><?= formatMWK($promo['gross_rev'] ?? 0) ?></td>
-                </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
-          </div>
-        <?php endif; ?>
-      </div>
-    </div>
+    <?php if ($promoUsage): ?>
+    <section class="chart-card" style="margin-bottom:2rem">
+      <h2 class="section-heading">Discount codes</h2>
+      <div class="table-responsive"><table class="admin-table"><thead><tr><th>Code</th><th>Used</th><th>Taken off</th><th>Sales with it</th></tr></thead><tbody>
+        <?php foreach ($promoUsage as $promo): ?><tr>
+          <td><strong><?= e((string) $promo['code']) ?></strong> <span class="text-muted"><?= $promo['discount_type'] === 'percentage' ? e((string) $promo['discount_value']) . '%' : formatMWK((float) $promo['discount_value']) ?> off</span></td>
+          <td><?= number_format((int) $promo['uses']) ?></td><td class="nowrap"><?= formatMWK((float) ($promo['total_discount'] ?? 0)) ?></td><td class="nowrap"><?= formatMWK((float) ($promo['gross_rev'] ?? 0)) ?></td>
+        </tr><?php endforeach; ?>
+      </tbody></table></div>
+    </section>
+    <?php endif; ?>
 
     <!-- Recent Bookings -->
     <div class="chart-card">
       <div class="section-heading"><?= uthenga_public_icon_svg('calendar') ?> Recent Event Bookings</div>
-
-  const trendCtx = document.getElementById('revenueTrendChart')?.getContext('2d');
-  if (trendCtx && trendLabels.length > 0) {
-    const gradient = trendCtx.createLinearGradient(0, 0, 0, 250);
-    gradient.addColorStop(0, 'rgba(6,182,212,0.35)');
-    gradient.addColorStop(1, 'rgba(6,182,212,0.0)');
-
-    new Chart(trendCtx, {
-      type: 'line',
-      data: {
-        labels: trendLabels,
-        datasets: [
-          {
-            label: 'Revenue (MK)',
-            data: trendRevenue,
-            borderColor: accent,
-            backgroundColor: gradient,
-            borderWidth: 2,
-            pointRadius: 3,
-            fill: true,
-            tension: 0.4,
-            yAxisID: 'yRev'
-          },
-          {
-            label: 'Bookings',
-            data: trendCount,
-            borderColor: green,
-            backgroundColor: 'transparent',
-            borderWidth: 1.5,
-            pointRadius: 2,
-            borderDash: [4,3],
-            yAxisID: 'yCnt'
-          }
-        ]
-      },
-      options: {
-        responsive: true,
-        interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { labels: { color: textClr, font: { size: 11 } } }, tooltip: { callbacks: {
-          label: ctx => ctx.datasetIndex === 0 ? 'MK ' + ctx.raw.toLocaleString() : ctx.raw + ' bookings'
-        }}},
-        scales: {
-          x: { grid: { color: gridClr }, ticks: { color: textClr, maxTicksLimit: 8 }},
-          yRev: { position: 'left', grid: { color: gridClr }, ticks: { color: textClr, callback: v => 'MK ' + v.toLocaleString() }},
-          yCnt: { position: 'right', grid: { drawOnChartArea: false }, ticks: { color: textClr }}
-        }
-      }
-    });
-  } else if (trendCtx) {
-    const p = document.createElement('p');
-    p.textContent = 'No revenue data for this period.';
-    p.style.cssText = 'text-align:center;color:#64748b;padding:2rem;';
-    trendCtx.canvas.replaceWith(p);
-  }
-
-  // ── Ticket Type Donut ───────────────────────────────────────────────────────
-  const ticketStats = <?= json_encode($ticketTypeStats) ?>;
-  const donutCtx    = document.getElementById('ticketDonut')?.getContext('2d');
-  if (donutCtx) {
-    const labels  = Object.keys(ticketStats).filter(k => ticketStats[k].count > 0);
-    const counts  = labels.map(k => ticketStats[k].count);
-    const colours = [accent, purple, green, red];
-
-    if (counts.reduce((a, b) => a + b, 0) > 0) {
-      new Chart(donutCtx, {
-        type: 'doughnut',
-        data: {
-          labels,
-          datasets: [{ data: counts, backgroundColor: colours, borderWidth: 2, borderColor: '#0f0f1a' }]
-        },
-        options: {
-          cutout: '65%',
-          plugins: {
-            legend: { position: 'bottom', labels: { color: textClr, font: { size: 11 }, padding: 12 } },
-            tooltip: { callbacks: { label: ctx => ctx.label + ': ' + ctx.raw + ' tickets' }}
-          }
-        }
-      });
-    } else {
-      donutCtx.canvas.replaceWith(Object.assign(document.createElement('p'), {
-        textContent: 'No ticket data available.', style: 'text-align:center;color:#64748b;padding:1.5rem;'
-      }));
-    }
-  }
-})();
-</script>
+      <?php if (!$recentBookings): ?><p class="text-muted">No event bookings in this time.</p><?php else: ?>
+      <div class="table-responsive"><table class="admin-table"><thead><tr><th>Event</th><th>Customer</th><th>Booked</th><th>Amount</th><th>Payment</th></tr></thead><tbody>
+        <?php foreach ($recentBookings as $b): ?><tr>
+          <td><strong><?= e((string) $b['listing_title']) ?></strong></td>
+          <td><?= e((string) ($b['customer_name'] ?? '')) ?></td>
+          <td class="text-muted"><?= e(office_when($b['created_at'])) ?></td>
+          <td class="nowrap"><?= formatMWK((float) $b['total_price']) ?></td>
+          <td><span class="badge <?= strtolower((string) $b['payment_status']) === 'paid' ? 'badge-approved' : 'badge-pending' ?>"><?= e(ucfirst(strtolower((string) $b['payment_status']))) ?></span></td>
+        </tr><?php endforeach; ?>
+      </tbody></table></div><?php endif; ?>
+    </div>
+  </div>
+</main>
+<?php require_once __DIR__ . '/includes/admin_footer.php';

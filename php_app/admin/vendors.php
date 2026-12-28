@@ -77,16 +77,16 @@ if ($statusFilter !== 'all' && in_array($statusFilter, ['pending', 'approved', '
 }
 
 if ($search !== '') {
-    $where[] = "(u.name LIKE ? OR u.email LIKE ? OR vp.category LIKE ? OR vp.city LIKE ?)";
+    $where[] = "(vp.business_name LIKE ? OR u.name LIKE ? OR u.email LIKE ? OR vp.category LIKE ? OR vp.city LIKE ?)";
     $term = "%$search%";
-    $params[] = $term; $params[] = $term; $params[] = $term; $params[] = $term;
+    array_push($params, $term, $term, $term, $term, $term);
 }
 
 $whereStr = implode(" AND ", $where);
 
 $vendors = dbQuery("
     SELECT vp.vendor_id AS id,
-           u.name AS business_name,
+           COALESCE(NULLIF(vp.business_name, ''), u.name) AS business_name,
            vp.phone, vp.address, vp.city, vp.category, vp.description,
            COALESCE(vp.business_reg_number, 'Not given') AS reg_number,
            vp.nationality, vp.id_type, vp.id_last4, vp.id_number_enc, vp.date_of_birth, vp.district, vp.tax_number,
@@ -128,10 +128,10 @@ function vendorStatusBadge(string $status): string {
 
 function vendorStatusLabel(string $status): string {
     return match (strtolower(trim($status))) {
-        'approved'  => '✓ Verified & Approved',
-        'rejected'  => '✕ Rejected',
-        'suspended' => '⚠ Suspended',
-        'pending'   => '● Pending Verification',
+        'approved'  => 'Approved',
+        'rejected'  => 'Rejected',
+        'suspended' => 'Suspended',
+        'pending'   => 'Waiting',
         default     => ucwords(str_replace(['_', '-'], ' ', strtolower(trim($status)))),
     };
 }
@@ -140,10 +140,9 @@ function vendorStatusLabel(string $status): string {
 <div class="page-header">
   <div>
     <h1 class="page-title" style="display:flex;align-items:center;gap:0.55rem;"><?= admin_icon_svg('store') ?><span>Vendor Verification & Validation</span></h1>
-    <p class="text-muted">Review, validate, approve, or suspend provider business profiles.</p>
+    <p class="text-muted">Check who a business is before it can sell.</p>
   </div>
   <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
-    <a href="<?= BASE_URL ?>admin/dashboard.php" class="btn btn-secondary btn-sm">Back to Dashboard</a>
   </div>
 </div>
 
@@ -170,7 +169,7 @@ function vendorStatusLabel(string $status): string {
                 <?= e(ucfirst((string) $pp['mobile_money_provider'])) ?> — <?= e($pp['mobile_money_number']) ?>
               <?php endif; ?>
             </td>
-            <td class="text-xs text-muted"><?= e($pp['updated_at']) ?></td>
+            <td class="text-xs text-muted"><?= e(office_when($pp['updated_at'] ?? null)) ?></td>
             <td style="white-space:nowrap;">
               <form method="POST" style="display:inline;"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="action" value="verify_payment_profile"><input type="hidden" name="vendor_id" value="<?= e($pp['vendor_id']) ?>"><button type="submit" class="btn btn-sm btn-primary">Verify</button></form>
               <form method="POST" style="display:inline;"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="action" value="reject_payment_profile"><input type="hidden" name="vendor_id" value="<?= e($pp['vendor_id']) ?>"><button type="submit" class="btn btn-sm btn-secondary">Reject</button></form>
@@ -213,12 +212,12 @@ function vendorStatusLabel(string $status): string {
       <table class="admin-table">
         <thead>
           <tr>
-            <th>Vendor / Business</th>
+            <th>Business</th>
             <th>Contact Email</th>
             <th>Category</th>
             <th>Location</th>
             <th>Status</th>
-            <th style="text-align:right;">Verification Actions</th>
+            <th style="text-align:right;">Decide</th>
           </tr>
         </thead>
         <tbody>
@@ -226,10 +225,10 @@ function vendorStatusLabel(string $status): string {
             <tr>
               <td>
                 <div style="font-weight:800;color:var(--clr-text);"><?= e($vendor['business_name']) ?></div>
-                <div class="text-xs text-muted">Owner: <?= e($vendor['full_name']) ?> · Joined <?= e(substr($vendor['created_at'], 0, 10)) ?></div>
+                <div class="text-xs text-muted">Owner: <?= e($vendor['full_name']) ?><br>Joined <?= e(uthenga_local_time((string) $vendor['created_at'], 'j M Y')) ?></div>
               </td>
               <td><?= e($vendor['email']) ?></td>
-              <td><span class="badge" style="background:rgba(6,182,212,0.12);color:var(--clr-primary);"><?= e($vendor['category'] ?: 'Event Organizer') ?></span></td>
+              <td><span class="badge" style="background:rgba(6,182,212,0.12);color:var(--clr-primary);"><?= e($vendor['category'] ?: 'Not said') ?></span></td>
               <td><?= e(trim(($vendor['city'] ? $vendor['city'] . ', ' : '') . ($vendor['address'] ?? '')) ?: 'Malawi') ?></td>
               <td>
                 <span class="badge <?= vendorStatusBadge($vendor['status']) ?>"><?= e(vendorStatusLabel((string) $vendor['status'])) ?></span>
@@ -246,7 +245,7 @@ function vendorStatusLabel(string $status): string {
                       <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
                       <input type="hidden" name="vendor_id" value="<?= e($vendor['id']) ?>">
                       <input type="hidden" name="action" value="approve">
-                      <button type="submit" class="btn btn-sm btn-primary">Approve & Verify</button>
+                      <button type="submit" class="btn btn-sm btn-primary">Approve</button>
                     </form>
                   <?php endif; ?>
 
@@ -259,7 +258,7 @@ function vendorStatusLabel(string $status): string {
                       <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
                       <input type="hidden" name="vendor_id" value="<?= e($vendor['id']) ?>">
                       <input type="hidden" name="action" value="reactivate">
-                      <button type="submit" class="btn btn-sm btn-primary">Re-activate</button>
+                      <button type="submit" class="btn btn-sm btn-primary">Bring back</button>
                     </form>
                   <?php endif; ?>
 
@@ -352,9 +351,9 @@ function vendorStatusLabel(string $status): string {
 
 <script>
 function viewDetails(vendor) {
-  document.getElementById('modal-vendor-name').textContent = (vendor.business_name || vendor.full_name) + ' — Verification Profile';
+  document.getElementById('modal-vendor-name').textContent = (vendor.business_name || vendor.full_name);
   document.getElementById('modal-vendor-id').textContent = vendor.id || '';
-  document.getElementById('modal-vendor-reg').textContent = vendor.reg_number || 'REG-MW-' + (vendor.id || '001');
+  document.getElementById('modal-vendor-reg').textContent = vendor.reg_number || 'Not given';
   // Everything here was typed by an applicant, so it is only ever written as text.
   var contact = document.getElementById('modal-vendor-contact');
   contact.style.whiteSpace = 'pre-line';

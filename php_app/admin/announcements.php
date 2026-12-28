@@ -157,7 +157,7 @@ $announcements = dbQuery('SELECT * FROM system_announcements ORDER BY created_at
             </div>
             <div class="text-xs text-muted" style="line-height:1.6;"><?= e($a['message']) ?></div>
             <div class="simple-list-top">
-              <span class="text-xs text-muted"><?= e($a['audience']) ?> • <?= e($a['priority']) ?> • <?= e(substr($a['created_at'], 0, 16)) ?></span>
+              <span class="text-xs text-muted"><?= e($a['audience']) ?> • <?= e($a['priority']) ?> • <?= e(office_when($a['created_at'] ?? null)) ?></span>
               <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
                 <form method="POST" style="margin:0;">
                   <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">

@@ -74,6 +74,10 @@ $dailyRows = $transactionsTableExists ? stats_q(
     [$dateFrom, $dateTo]
 ) : [];
 
+if ($dailyRows) { // days with nothing still belong on the chart
+    $have = array_column($dailyRows, null, 'txn_date'); $dailyRows = [];
+    for ($d = strtotime(max($dateFrom, date('Y-m-d', strtotime($dateTo . ' -89 days')))); $d <= strtotime($dateTo); $d += 86400) $dailyRows[] = $have[date('Y-m-d', $d)] ?? ['txn_date' => date('Y-m-d', $d), 'total' => 0, 'success_ct' => 0, 'failed_ct' => 0, 'revenue' => 0];
+}
 $dailyLabels   = json_encode(array_column($dailyRows, 'txn_date'));
 $dailyTotal    = json_encode(array_map(fn($r) => (int)$r['total'], $dailyRows));
 $dailySuccess  = json_encode(array_map(fn($r) => (int)$r['success_ct'], $dailyRows));
@@ -149,10 +153,10 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 <div class="admin-content-header">
   <div>
     <h1 class="admin-content-title">Transaction Statistics</h1>
-    <p class="admin-content-subtitle">Payment performance, gateway analytics, and revenue trends</p>
+    <p class="admin-content-subtitle">Payments that came through online payment.</p>
   </div>
   <div style="display:flex;gap:.75rem;align-items:center;">
-    <a href="<?= BASE_URL ?>admin/transactions.php" class="btn btn-secondary btn-sm">View Ledger</a>
+    <a href="<?= BASE_URL ?>admin/transactions.php" class="btn btn-secondary btn-sm">See each payment</a>
     <a href="transactions.php?export=csv&date_from=<?= urlencode($dateFrom) ?>&date_to=<?= urlencode($dateTo) ?>" class="btn btn-sm btn-outline"><?= admin_icon_svg('download') ?> Export CSV</a>
   </div>
 </div>
@@ -177,19 +181,19 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 <div class="kpi-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:1.25rem;margin-bottom:2rem;">
 
   <div class="kpi-card" style="background:var(--clr-surface);border:1px solid var(--clr-border);border-radius:var(--radius-lg);padding:1.5rem;">
-    <div style="font-size:.75rem;color:var(--clr-muted);text-transform:uppercase;font-weight:600;letter-spacing:.05em;margin-bottom:.5rem;">Total Transactions</div>
+    <div style="font-size:.75rem;color:var(--clr-muted);text-transform:uppercase;font-weight:600;letter-spacing:.05em;margin-bottom:.5rem;">Payments</div>
     <div style="font-size:2rem;font-weight:800;"><?= number_format($kpiRow['total_txns']) ?></div>
     <div style="font-size:.75rem;color:var(--clr-muted);margin-top:.25rem;"><?= e($dateFrom) ?> &rarr; <?= e($dateTo) ?></div>
   </div>
 
   <div class="kpi-card" style="background:var(--clr-surface);border:1px solid var(--clr-border);border-radius:var(--radius-lg);padding:1.5rem;">
-    <div style="font-size:.75rem;color:var(--clr-muted);text-transform:uppercase;font-weight:600;letter-spacing:.05em;margin-bottom:.5rem;">Revenue Cleared</div>
+    <div style="font-size:.75rem;color:var(--clr-muted);text-transform:uppercase;font-weight:600;letter-spacing:.05em;margin-bottom:.5rem;">Received</div>
     <div style="font-size:2rem;font-weight:800;color:var(--clr-success);">MK <?= number_format($kpiRow['total_revenue']) ?></div>
-    <div style="font-size:.75rem;color:var(--clr-muted);margin-top:.25rem;">Avg MK <?= number_format($kpiRow['avg_txn_value']) ?> / txn</div>
+    <div style="font-size:.75rem;color:var(--clr-muted);margin-top:.25rem;">Avg MK <?= number_format($kpiRow['avg_txn_value']) ?> each</div>
   </div>
 
   <div class="kpi-card" style="background:var(--clr-surface);border:1px solid var(--clr-border);border-radius:var(--radius-lg);padding:1.5rem;">
-    <div style="font-size:.75rem;color:var(--clr-muted);text-transform:uppercase;font-weight:600;letter-spacing:.05em;margin-bottom:.5rem;">Success Rate</div>
+    <div style="font-size:.75rem;color:var(--clr-muted);text-transform:uppercase;font-weight:600;letter-spacing:.05em;margin-bottom:.5rem;">Went through</div>
     <div style="font-size:2rem;font-weight:800;color:<?= $conversionRate >= 70 ? 'var(--clr-success)' : ($conversionRate >= 40 ? 'var(--clr-warning, #f59e0b)' : 'var(--clr-danger)') ?>;"><?= $conversionRate ?>%</div>
     <div style="font-size:.75rem;color:var(--clr-muted);margin-top:.25rem;"><?= number_format($kpiRow['success_count']) ?> of <?= number_format($kpiRow['total_txns']) ?> successful</div>
   </div>
@@ -206,7 +210,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.5rem;">
 
   <div class="glass-panel" style="padding:1.5rem;">
-    <h3 style="margin-bottom:1rem;font-size:1rem;">Daily Transaction Volume</h3>
+    <h3 style="margin-bottom:1rem;font-size:1rem;">Payments each day</h3>
     <?php if (empty($dailyRows)): ?>
       <div style="text-align:center;padding:3rem 0;color:var(--clr-muted);">No data for the selected period.</div>
     <?php else: ?>
@@ -215,7 +219,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
   </div>
 
   <div class="glass-panel" style="padding:1.5rem;">
-    <h3 style="margin-bottom:1rem;font-size:1rem;">Monthly Revenue (Last 12 Months)</h3>
+    <h3 style="margin-bottom:1rem;font-size:1rem;">Received each month</h3>
     <?php if (empty($monthlyRows)): ?>
       <div style="text-align:center;padding:3rem 0;color:var(--clr-muted);">No data available.</div>
     <?php else: ?>
@@ -229,7 +233,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1.5rem;margin-bottom:1.5rem;">
 
   <div class="glass-panel" style="padding:1.5rem;">
-    <h3 style="margin-bottom:1rem;font-size:1rem;">Revenue by Payment Gateway</h3>
+    <h3 style="margin-bottom:1rem;font-size:1rem;">Received by way of paying</h3>
     <?php if (empty($gatewayRows)): ?>
       <div style="text-align:center;padding:3rem 0;color:var(--clr-muted);">No gateway data for this period.</div>
     <?php else: ?>
@@ -238,7 +242,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
   </div>
 
   <div class="glass-panel" style="padding:1.5rem;">
-    <h3 style="margin-bottom:1rem;font-size:1rem;">Transactions by Hour of Day</h3>
+    <h3 style="margin-bottom:1rem;font-size:1rem;">Time of day people pay</h3>
     <?php if (array_sum($hourlyMap) === 0): ?>
       <div style="text-align:center;padding:3rem 0;color:var(--clr-muted);">No hourly data for this period.</div>
     <?php else: ?>
@@ -251,15 +255,15 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 <!-- Gateway breakdown table -->
 <?php if (!empty($gatewayRows)): ?>
 <div class="glass-panel" style="padding:1.5rem;margin-bottom:1.5rem;">
-  <h3 style="margin-bottom:1rem;font-size:1rem;">Gateway Performance Breakdown</h3>
+  <h3 style="margin-bottom:1rem;font-size:1rem;">Ways of paying</h3>
   <div style="overflow-x:auto;">
     <table class="table">
       <thead>
         <tr>
-          <th>Gateway</th>
-          <th>Total Txns</th>
-          <th>Revenue (MWK)</th>
-          <th>Success Rate</th>
+          <th>Way of paying</th>
+          <th>Payments</th>
+          <th>Received (MWK)</th>
+          <th>Went through</th>
           <th>Status Bar</th>
         </tr>
       </thead>
@@ -287,17 +291,17 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
 </div>
 <?php endif; ?>
 
-<!-- Recent Failed Transactions -->
+<!-- Payments that failed -->
 <?php if (!empty($recentFailed)): ?>
 <div class="glass-panel" style="padding:1.5rem;margin-bottom:2rem;">
-  <h3 style="margin-bottom:1rem;font-size:1rem;color:var(--clr-danger);display:flex;align-items:center;gap:0.5rem;"><?= uthenga_public_icon_svg('warning') ?> Recent Failed Transactions</h3>
+  <h3 style="margin-bottom:1rem;font-size:1rem;color:var(--clr-danger);display:flex;align-items:center;gap:0.5rem;"><?= uthenga_public_icon_svg('warning') ?> Payments that failed</h3>
   <div style="overflow-x:auto;">
     <table class="table">
       <thead>
         <tr>
           <th>Reference</th>
           <th>Customer</th>
-          <th>Gateway</th>
+          <th>Way of paying</th>
           <th>Amount (MWK)</th>
           <th>Date</th>
         </tr>
@@ -312,7 +316,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
             </td>
             <td><?= e($f['gateway_name'] ?? '—') ?></td>
             <td><?= number_format((float)$f['amount']) ?></td>
-            <td style="font-size:.8rem;color:var(--clr-muted);"><?= e($f['created_at']) ?></td>
+            <td style="font-size:.8rem;color:var(--clr-muted);"><?= e(office_when($f['created_at'] ?? null)) ?></td>
           </tr>
         <?php endforeach; ?>
       </tbody>
@@ -350,38 +354,23 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
     const dailyEl = document.getElementById('chartDaily');
     if (dailyEl) {
         new Chart(dailyEl, {
-            type: 'line',
+            type: 'bar',
             data: {
                 labels: <?= $dailyLabels ?>,
                 datasets: [
                     {
-                        label: 'Total',
-                        data: <?= $dailyTotal ?>,
-                        borderColor: '#6366f1',
-                        backgroundColor: 'rgba(99,102,241,0.1)',
-                        fill: true,
-                        tension: 0.4,
-                        pointRadius: 3,
-                    },
-                    {
-                        label: 'Success',
+                        label: 'Went through',
                         data: <?= $dailySuccess ?>,
-                        borderColor: '#22c55e',
-                        backgroundColor: 'transparent',
-                        tension: 0.4,
-                        pointRadius: 3,
+                        backgroundColor: '#0a66b0',
                     },
                     {
                         label: 'Failed',
                         data: <?= $dailyFailed ?>,
-                        borderColor: '#ef4444',
-                        backgroundColor: 'transparent',
-                        tension: 0.4,
-                        pointRadius: 3,
+                        backgroundColor: '#d5101f',
                     }
                 ]
             },
-            options: { ...baseOpts, plugins: { ...baseOpts.plugins } }
+            options: { ...baseOpts, scales: { ...baseOpts.scales, y: { ...(baseOpts.scales || {}).y, beginAtZero: true, ticks: { precision: 0 } } } }
         });
     }
 
@@ -394,7 +383,7 @@ $hourlyLabels = json_encode(array_map(fn($h) => sprintf('%02d:00', $h), range(0,
                 labels: <?= $monthLabels ?>,
                 datasets: [
                     {
-                        label: 'Revenue (MWK)',
+                        label: 'Received (MWK)',
                         data: <?= $monthRevenue ?>,
                         backgroundColor: 'rgba(99,102,241,0.7)',
                         borderColor: '#6366f1',

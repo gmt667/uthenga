@@ -8,6 +8,7 @@ require_once __DIR__ . '/../../includes/auth_check.php';
 require_once __DIR__ . '/admin_icons.php';
 
 requireAdminPagePermission();
+if (isset($_GET['export']) || isset($_GET['download'])) ob_start(); // a download throws this page away
 
 require_once __DIR__ . '/office.php';
 require_once __DIR__ . '/../../includes/dashboard_shell.php';

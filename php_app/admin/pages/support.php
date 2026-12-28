@@ -177,7 +177,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
             <div class="support-meta" style="margin-top:.35rem;">
               <span><?= admin_icon_svg('user') ?> <?= e($ticket['requester_name']) ?></span>
               <span>Category: <?= e($ticket['category']) ?></span>
-              <span><?= admin_icon_svg('calendar') ?> <?= e(substr($ticket['created_at'], 0, 16)) ?></span>
+              <span><?= admin_icon_svg('calendar') ?> <?= e(office_when($ticket['created_at'] ?? null)) ?></span>
             </div>
           </div>
           <span class="badge <?= $badgeClass ?>"><?= e(supportTicketStatusLabel((string) $ticket['status'])) ?></span>
@@ -189,7 +189,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
             <p><?= nl2br(e($ticket['message'])) ?></p>
             <div class="chat-meta">
               <span><?= e($ticket['requester_name']) ?> (Customer)</span>
-              <span><?= e(substr($ticket['created_at'], 11, 5)) ?></span>
+              <span><?= e(uthenga_local_time((string) $ticket['created_at'], 'H:i')) ?></span>
             </div>
           </div>
 
@@ -199,7 +199,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
               <p><?= nl2br(e($response['message'])) ?></p>
               <div class="chat-meta">
                 <span><?= e($response['sender']) ?></span>
-                <span><?= e(substr($response['created_at'], 11, 5)) ?></span>
+                <span><?= e(uthenga_local_time((string) $response['created_at'], 'H:i')) ?></span>
               </div>
             </div>
           <?php endforeach; ?>

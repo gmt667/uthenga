@@ -155,7 +155,7 @@ if ($hasPopupsTable) {
 <div class="page-header">
   <div>
     <h1 class="page-title">Promotional Popups</h1>
-    <p class="text-muted">Manage homepage marketing popups, schedules, and CTA links.</p>
+    <p class="text-muted">A small notice that opens over the home page.</p>
   </div>
 </div>
 
@@ -170,13 +170,13 @@ if ($hasPopupsTable) {
   
   <!-- Left Side: List of existing popups -->
   <div class="glass-panel" style="padding:1.5rem;">
-    <h2 style="font-size:1.2rem;margin-bottom:1rem;color:var(--clr-text);">Active Campaigns</h2>
+    <h2 style="font-size:1.2rem;margin-bottom:1rem;color:var(--clr-text);">Pop-ups</h2>
     
     <div class="table-wrap">
       <table class="admin-table">
         <thead>
           <tr>
-            <th>Popup Campaign</th>
+            <th>Pop-up</th>
             <th>Schedule</th>
             <th>Delay</th>
             <th>Status</th>
@@ -242,7 +242,7 @@ if ($hasPopupsTable) {
       <input type="hidden" name="existing_image_url" value="<?= e($editPopup['image_url'] ?? '') ?>">
       
       <div class="form-group">
-        <label class="form-label">Popup Title *</label>
+        <label class="form-label">Heading *</label>
         <input type="text" name="title" class="form-control" placeholder="e.g. 50% Off Summer Festival Tickets!" 
                value="<?= e($editPopup['title'] ?? '') ?>" required>
       </div>
@@ -265,12 +265,12 @@ if ($hasPopupsTable) {
 
       <div class="grid grid-cols-2 gap-2">
         <div class="form-group">
-          <label class="form-label">CTA Button Label</label>
+          <label class="form-label">Button words</label>
           <input type="text" name="cta_text" class="form-control" placeholder="e.g. Claim Now" 
                  value="<?= e($editPopup['cta_text'] ?? 'Learn More') ?>">
         </div>
         <div class="form-group">
-          <label class="form-label">CTA Destination URL</label>
+          <label class="form-label">Where the button goes</label>
           <input type="text" name="cta_url" class="form-control" placeholder="e.g. events.php" 
                  value="<?= e($editPopup['cta_url'] ?? '#') ?>">
         </div>
