@@ -1,19 +1,22 @@
 /* Uthenga AI. Everything from the server goes in as text, never as markup. */
 (function () {
   'use strict';
-  var page = document.getElementById('amai'), talk = document.getElementById('am-talk'), form = document.getElementById('am-form'), box = document.getElementById('am-q');
+  var page = document.getElementById('amai'), talk = document.getElementById('am-talk'), form = document.getElementById('am-form'), box = document.getElementById('am-q'), clear = document.getElementById('am-clear');
   if (!page) return;
-  var base = document.querySelector('meta[name="base-url"]').content, token = document.querySelector('meta[name="csrf-token"]').content, busy = false;
+  var base = document.querySelector('meta[name="base-url"]').content, token = document.querySelector('meta[name="csrf-token"]').content, busy = false, hello = talk.querySelector('.am-hello'), key = 'uthenga-ai', said = [];
   function make(tag, cls, text) { var el = document.createElement(tag); if (cls) el.className = cls; if (text !== undefined) el.textContent = text; return el; }
-  function show(area, data) {
+  // The talk is still here after looking at something and coming back.
+  function keep() { try { sessionStorage.setItem(key, JSON.stringify(said.slice(-12))); } catch (e) { /* private mode */ } }
+  function send(body) { return fetch(base + 'api/ai/chat.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify(body) }).then(function (r) { return r.json(); }); }
+  function show(area, data, question) {
     area.textContent = ''; area.append(make('p', '', data.reply));
     if (data.items && data.items.length) {
       var list = make('ul', 'am-found');
       data.items.forEach(function (i) {
         var row = make('li'), a = make('a', i.image ? '' : 'is-plain'), what = make('span'), price = make('span', 'am-price');
         a.href = base + i.url;
-        if (i.image) { var pic = make('img'); pic.src = i.image; pic.alt = ''; pic.loading = 'lazy'; a.append(pic); }
-        what.append(make('strong', '', i.title), document.createTextNode(i.about)); price.append(make('b', '', i.price), document.createTextNode(' ' + i.left)); a.append(what, price); row.append(a); list.append(row);
+        if (i.image) { var pic = make('img'); pic.src = i.image; pic.alt = ''; pic.loading = 'lazy'; pic.onerror = function () { pic.remove(); a.className = 'is-plain'; }; a.append(pic); }
+        what.append(make('strong', '', i.title), document.createTextNode(i.about)); if (i.price || i.left) price.append(make('b', '', i.price), document.createTextNode(' ' + i.left)); a.append(what, price); row.append(a); list.append(row);
       });
       area.append(list);
     }
@@ -21,17 +24,30 @@
     (data.links || []).forEach(function (l) { var a = make('a', 'btn btn-secondary btn-sm', l[0]); var out = /^https:/.test(l[1]); a.href = out ? l[1] : base + l[1]; if (out) { a.target = '_blank'; a.rel = 'noopener'; } next.append(a); });
     (data.ask || []).forEach(function (q) { var b = make('button', '', q); b.type = 'button'; b.setAttribute('data-ask', ''); next.append(b); });
     if (next.children.length) area.append(next);
+    if (question) {
+      var wrong = make('button', 'am-wrong', data.told ? 'Thank you. Our team will look at it.' : 'This is wrong'); wrong.type = 'button'; wrong.disabled = !!data.told;
+      wrong.onclick = function () { wrong.disabled = true; send({ message: question, wrong: true }).then(function (d) { wrong.textContent = d.message; if (d.success) { data.told = true; keep(); } }, function () { wrong.disabled = false; wrong.textContent = 'That did not send. Try again'; }); };
+      area.append(wrong);
+    }
   }
+  function add(question) { if (hello) hello.hidden = true; if (clear) clear.hidden = false; var q = make('p', 'am-q', question), area = make('div', 'am-a'); talk.append(q, area); return [q, area]; }
   function ask(question) {
-    if (busy || !question.trim()) return;
+    question = question.trim();
+    if (busy || !question) return;
     busy = true;
-    var hello = talk.querySelector('.am-hello'); if (hello) hello.remove();
-    var said = make('p', 'am-q', question), area = make('div', 'am-a'); area.append(make('p', 'am-wait', 'Looking…')); talk.append(said, area); box.value = ''; said.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    fetch(base + 'api/ai/chat.php', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': token }, body: JSON.stringify({ message: question }) })
-      .then(function (r) { return r.json(); }).then(function (d) { show(area, d.success ? d : { reply: d.message }); }, function () { show(area, { reply: 'I cannot reach Uthenga. Check your connection and ask again.' }); })
+    var pair = add(question), area = pair[1]; area.append(make('p', 'am-wait', 'Looking…')); box.value = ''; pair[0].scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    send({ message: question }).then(function (d) { if (d.success) { var one = { q: question, a: d }; said.push(one); keep(); show(area, d, question); } else show(area, { reply: d.message }); }, function () { show(area, { reply: 'I cannot reach Uthenga. Check your connection and ask again.', ask: [question] }); })
       .then(function () { busy = false; if (matchMedia('(pointer: fine)').matches) box.focus({ preventScroll: true }); });
   }
   form.addEventListener('submit', function (e) { e.preventDefault(); ask(box.value); });
   document.addEventListener('click', function (e) { var b = e.target.closest('[data-ask]'); if (b) ask(b.textContent); });
-  if (page.dataset.first) ask(page.dataset.first);
+  if (clear) clear.addEventListener('click', function () { said = []; keep(); talk.querySelectorAll('.am-q, .am-a').forEach(function (el) { el.remove(); }); hello.hidden = false; clear.hidden = true; box.focus(); });
+  var first = page.dataset.first;
+  try { said = JSON.parse(sessionStorage.getItem(key)) || []; } catch (e) { said = []; }
+  // A question in the address is asked once. Coming back to the page shows the answer instead of asking again.
+  var again = first && said.length && said[said.length - 1].q === first;
+  said.forEach(function (one) { show(add(one.q)[1], one.a, one.q); });
+  if (first && !again) ask(first);
+  else if (said.length) { var last = talk.querySelectorAll('.am-q'); last[last.length - 1].scrollIntoView({ block: 'start' }); }
+  if (first) history.replaceState(null, '', location.pathname);
 })();

@@ -15,6 +15,7 @@ $menuGroups = [
         ['key' => 'admin-vendors', 'label' => 'Businesses', 'href' => 'admin/vendors.php', 'icon' => 'store'],
         ['key' => 'admin-signups', 'label' => 'Waiting for a code', 'href' => 'admin/signups.php', 'icon' => 'users'],
         ['key' => 'admin-support', 'label' => 'Support', 'href' => 'admin/support.php', 'icon' => 'help'],
+        ['key' => 'admin-ai', 'label' => 'Uthenga AI', 'href' => 'admin/uthenga-ai.php', 'icon' => 'announcement'],
     ]],
     ['label' => 'On the site', 'items' => [
         ['key' => 'admin-events', 'label' => 'Events', 'href' => 'admin/listings.php?type=event', 'icon' => 'calendar'],
@@ -58,7 +59,7 @@ $itemPermissions = [
     'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view',
     'admin-reconciliation' => 'payments.view', 'admin-terms' => 'marketing.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
     'admin-promotions' => 'marketing.view', 'admin-whatson' => 'marketing.view', 'admin-teams' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',
-    'admin-support' => 'support.view', 'admin-signups' => 'support.view', 'admin-logs' => 'audit.view', 'admin-security' => 'security.view',
+    'admin-support' => 'support.view', 'admin-ai' => 'support.view', 'admin-signups' => 'support.view', 'admin-logs' => 'audit.view', 'admin-security' => 'security.view',
     'admin-system-monitor' => 'platform_health.view', 'admin-settings' => 'settings.view', 'admin-profile' => null,
 ];
 foreach ($menuGroups as $groupIndex => $group) {

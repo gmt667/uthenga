@@ -113,3 +113,4 @@ html[data-theme="dark"] .office :is(.badge-approved, .badge-active, .badge-confi
 .office .ws-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .5rem 1.5rem; } .office .ws-head form { margin: 0; }
 .office .ws-form > div > .form-control { width: 100%; margin-bottom: .6rem; } .office .ws-table + section, .office section + .vw-split, .office .vw-figures + .vw-split { margin-top: 2.75rem; }
 @media (min-width: 900px) { .office .logs td:nth-child(-n+2) { white-space: nowrap; } .office .logs td:nth-child(3) { min-width: 11rem; } }
+.office .ai-tried { max-width: 46rem; padding: 1rem 1.2rem; border-radius: 10px; background: var(--clr-surface2); } .office .ai-tried p { margin: 0 0 .6rem; } .office .ai-tried ul { margin: 0 0 .6rem; padding-left: 1.2rem; }
