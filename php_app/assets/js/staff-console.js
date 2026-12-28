@@ -5,10 +5,16 @@
 (function () {
   'use strict';
 
+  // The app may live at the domain root or in a sub-folder.
+  function uthengaBase() {
+    var meta = document.querySelector('meta[name="base-url"]');
+    return (meta && meta.content) || '/';
+  }
+
   var root = document.getElementById('staff-root');
   if (!root) return;
 
-  var base = (root.dataset.baseUrl || '/uthenga/').replace(/\/$/, '') + '/';
+  var base = (root.dataset.baseUrl || uthengaBase() + '').replace(/\/$/, '') + '/';
   var api = base + 'api/tie/vendor/events/staff.php';
 
   var state = {

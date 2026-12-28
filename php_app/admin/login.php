@@ -107,7 +107,7 @@ $themePreference = uthenga_theme_preference();
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= rawurlencode(APP_VERSION) ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .admin-login-body {
       background: radial-gradient(ellipse at top, rgba(14,165,233,0.14), transparent 40%), linear-gradient(180deg, #f8fafc, #eef3f8);
@@ -232,7 +232,7 @@ $themePreference = uthenga_theme_preference();
     <?php endif; ?>
 
     <form method="POST" action="" id="admin-login-form" data-auth-type="admin_login">
-      <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+      <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= uthenga_asset_version('assets/js/auth-inline-validation.js') ?>"></script>
       <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
 
       <div class="form-group">
@@ -302,7 +302,7 @@ $themePreference = uthenga_theme_preference();
     </p>
   </div>
 </div>
-<script src="<?= BASE_URL ?>assets/js/main.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
 <script>
 function utPwToggle(inputId, btn) {
   var inp = document.getElementById(inputId);

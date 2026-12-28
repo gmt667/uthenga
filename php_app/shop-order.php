@@ -616,7 +616,7 @@ renderDashboardChromeStart([
 </div>
 
 <?php if ($order['payment_method'] === 'pay_online' && $order['payment_status'] === 'pending'): ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>assets/css/uthenga-payment.css?v=<?= rawurlencode(APP_VERSION) ?>">
+<link rel="stylesheet" href="<?= BASE_URL ?>assets/css/uthenga-payment.css?v=<?= uthenga_asset_version('assets/css/uthenga-payment.css') ?>">
 <?php require_once __DIR__ . '/includes/payment_modal.php'; ?>
 <script>
   document.addEventListener('DOMContentLoaded', function () {

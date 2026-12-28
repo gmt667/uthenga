@@ -7,6 +7,12 @@
 (function (window) {
   'use strict';
 
+  // The app may live at the domain root or in a sub-folder.
+  function uthengaBase() {
+    var meta = document.querySelector('meta[name="base-url"]');
+    return (meta && meta.content) || '/';
+  }
+
   var ShopCheckout = {
     csrfToken: function () {
       var meta = document.querySelector('meta[name="csrf-token"]');
@@ -17,7 +23,7 @@
       var original = btn ? btn.textContent : '';
       if (btn) { btn.disabled = true; btn.textContent = 'Adding…'; }
 
-      fetch('/uthenga/api/shop/cart.php', {
+      fetch(uthengaBase() + 'api/shop/cart.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'add', product_id: productId, quantity: 1, csrf_token: this.csrfToken() })
@@ -47,7 +53,7 @@
       msg.textContent = 'Loading your cart…';
       openModal('shop-checkout-modal');
 
-      fetch('/uthenga/api/shop/cart.php?action=list')
+      fetch(uthengaBase() + 'api/shop/cart.php?action=list')
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (!data.success || !data.items || data.items.length === 0) {
@@ -95,7 +101,7 @@
 
       msg.textContent = 'Placing your order…';
 
-      fetch('/uthenga/api/shop/checkout.php', {
+      fetch(uthengaBase() + 'api/shop/checkout.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)

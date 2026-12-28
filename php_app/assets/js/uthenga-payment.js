@@ -5,6 +5,12 @@
 (function(window) {
   'use strict';
 
+  // The app may live at the domain root or in a sub-folder.
+  function uthengaBase() {
+    var meta = document.querySelector('meta[name="base-url"]');
+    return (meta && meta.content) || '/';
+  }
+
   var UthengaPay = {
     currentIntent: null,
     selectedMethod: 'airtel',
@@ -39,31 +45,30 @@
 
       // Create Intent via API
       var self = this;
-      fetch('/uthenga/api/payment/process.php?action=create_intent', {
+      fetch(uthengaBase() + 'api/payment/process.php?action=create_intent', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          service_type: params.serviceType || 'accommodation',
-          service_id: params.serviceId || 's1',
+          service_type: params.serviceType || '',
           booking_id: params.bookingId || '',
-          amount: gross,
-          currency: 'MWK',
-          idempotency_key: 'idemp_' + Date.now(),
           csrf_token: csrf
         })
       })
       .then(function(res) { return res.json(); })
       .then(function(data) {
-        if (data.success) {
-          self.currentIntent = data.intent;
-        } else {
-          self.closeModal(false);
-          alert(data.error || 'Unable to start payment. Please try again.');
+        if (!data.success) {
+          self.showProblem(data.error || 'Unable to start payment. Please try again.');
+          return;
+        }
+        self.currentIntent = data.intent;
+        // The server owns the price; show exactly what will be charged.
+        document.getElementById('uth-pay-amount-total').textContent = self.money(data.intent.gross_amount);
+        if (data.payments_available === false) {
+          self.showProblem('Online payment is temporarily unavailable. You have not been charged. Please try again later or contact support.');
         }
       })
       .catch(function(err) {
-        self.closeModal(false);
-        alert('Unable to start payment. Please check your connection and try again.');
+        self.showProblem('We could not reach the payment service. Check your connection and try again. You have not been charged.');
       });
     },
 
@@ -74,11 +79,30 @@
       this.selectedMethod = el.getAttribute('data-method') || 'airtel';
     },
 
+    money: function(amount) {
+      return 'MK ' + parseFloat(amount || 0).toLocaleString();
+    },
+
+    /** One place for every "payment did not start" message, inside the dialog. */
+    showProblem: function(message) {
+      document.getElementById('uth-pay-failed-reason').textContent = message;
+      this.showStep('failed');
+    },
+
+    post: function(action, body) {
+      var csrf = document.querySelector('meta[name="csrf-token"]');
+      body.csrf_token = csrf ? csrf.content : '';
+      return fetch(uthengaBase() + 'api/payment/process.php?action=' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      }).then(function(res) { return res.json(); });
+    },
+
     proceedToDetails: function() {
+      if (!this.currentIntent) return; // still being created
       if (this.selectedMethod === 'bank') {
-        var ref = this.currentIntent ? this.currentIntent.intent_ref : 'UTH-8F42K9';
-        document.getElementById('uth-pay-bank-ref').textContent = ref;
-        this.showStep('bank');
+        this.requestBankAccount();
       } else {
         var label = (this.selectedMethod === 'mpamba' ? 'TNM Mpamba' : 'Airtel Money') + ' Payment';
         document.getElementById('uth-pay-phone-title').textContent = label;
@@ -88,6 +112,30 @@
         this.showStep('phone');
         input.focus();
       }
+    },
+
+    // The account is issued by the payment provider for this one payment. It is
+    // never a fixed number: money sent to a wrong account cannot be recovered.
+    requestBankAccount: function() {
+      var self = this;
+      var ref = this.currentIntent.intent_ref;
+      this.post('select_method', { intent_ref: ref, method: 'bank', phone: '' }).then(function(data) {
+        var bank = (data.charge_details && data.charge_details.data) || {};
+        if (!data.success || !bank.account_number) {
+          self.showProblem(data.error || 'Bank transfer is not available right now. Please choose another method.');
+          return;
+        }
+        document.getElementById('uth-pay-bank-name').textContent = bank.bank_name || '';
+        document.getElementById('uth-pay-bank-holder').textContent = bank.account_name || '';
+        document.getElementById('uth-pay-bank-account').textContent = bank.account_number;
+        document.getElementById('uth-pay-bank-ref').textContent = ref;
+        document.getElementById('uth-pay-bank-expiry').textContent = bank.expires_at
+          ? 'Account valid until ' + new Date(bank.expires_at * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          : '';
+        self.showStep('bank');
+      }).catch(function() {
+        self.showProblem('We could not reach the payment service. You have not been charged.');
+      });
     },
 
     // Real-time feedback as the customer types — never blocks typing, just
@@ -134,28 +182,24 @@
       }
       var phone = result.normalized;
 
-      var ref = this.currentIntent ? this.currentIntent.intent_ref : 'UTH-8F42K9';
+      if (!this.currentIntent) return;
+      var self = this;
+      var ref = this.currentIntent.intent_ref;
       document.getElementById('uth-pay-waiting-ref').textContent = ref;
       this.showStep('waiting');
 
-      var csrf = document.querySelector('meta[name="csrf-token"]');
-      csrf = csrf ? csrf.content : '';
-
-      // Call API select method
-      var self = this;
-      fetch('/uthenga/api/payment/process.php?action=select_method', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          intent_ref: ref,
-          method: self.selectedMethod,
-          phone: phone,
-          csrf_token: csrf
-        })
+      // Wait for the request to be accepted before telling anyone to check
+      // their phone; a refused charge would otherwise spin forever.
+      this.post('select_method', { intent_ref: ref, method: self.selectedMethod, phone: phone }).then(function(data) {
+        if (!data.success) {
+          self.showProblem(data.error || 'The payment request could not be sent. You have not been charged.');
+          return;
+        }
+        self.startPolling(ref);
+      }).catch(function() {
+        // The request may have reached the provider, so keep checking.
+        self.startPolling(ref);
       });
-
-      // Start Polling for status
-      this.startPolling(ref);
     },
 
     startPolling: function(intentRef) {
@@ -163,7 +207,7 @@
       if (this.pollInterval) clearInterval(this.pollInterval);
 
       this.pollInterval = setInterval(function() {
-        fetch('/uthenga/api/payment/process.php?action=check_status&intent_ref=' + encodeURIComponent(intentRef))
+        fetch(uthengaBase() + 'api/payment/process.php?action=check_status&intent_ref=' + encodeURIComponent(intentRef))
         .then(function(r) { return r.json(); })
         .then(function(data) {
           if (data.success && (data.intent.status === 'CONFIRMED' || data.intent.status === 'SETTLED')) {
@@ -183,23 +227,16 @@
 
     simulateSandboxSuccess: function() {
       if (this.pollInterval) clearInterval(this.pollInterval);
-      var ref = this.currentIntent ? this.currentIntent.intent_ref : 'UTH-8F42K9';
-      var csrf = document.querySelector('meta[name="csrf-token"]');
-      csrf = csrf ? csrf.content : '';
-
+      if (!this.currentIntent) return;
       var self = this;
-      fetch('/uthenga/api/payment/process.php?action=demo_simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ intent_ref: ref, csrf_token: csrf })
-      })
-      .then(function(r) { return r.json(); })
-      .then(function(data) {
-        var amount = (data.intent && data.intent.gross_amount) || (self.currentIntent ? self.currentIntent.gross_amount : 0);
-        self.showSuccessState(data.receipt_number || ('UTH-RCP-' + ref), amount);
-      })
-      .catch(function() {
-        self.showSuccessState('UTH-RCP-20260810-' + ref, 82000);
+      this.post('demo_simulate', { intent_ref: this.currentIntent.intent_ref }).then(function(data) {
+        if (data.success) {
+          self.showSuccessState(data.receipt_number, data.intent.gross_amount);
+        } else {
+          self.showProblem(data.error || 'Simulation failed.');
+        }
+      }).catch(function() {
+        self.showProblem('Simulation failed.');
       });
     },
 
@@ -211,7 +248,7 @@
       if (!ref) return;
 
       var self = this;
-      fetch('/uthenga/api/payment/process.php?action=check_status&intent_ref=' + encodeURIComponent(ref))
+      fetch(uthengaBase() + 'api/payment/process.php?action=check_status&intent_ref=' + encodeURIComponent(ref))
         .then(function(r) { return r.json(); })
         .then(function(data) {
           if (data.success && (data.intent.status === 'CONFIRMED' || data.intent.status === 'SETTLED')) {
@@ -264,7 +301,7 @@
 
     downloadReceipt: function() {
       var receiptNo = document.getElementById('uth-pay-receipt-no').textContent;
-      window.open('/uthenga/payments/receipt.php?receipt=' + encodeURIComponent(receiptNo), '_blank');
+      window.open(uthengaBase() + 'payments/receipt.php?receipt=' + encodeURIComponent(receiptNo), '_blank');
     },
 
     showStep: function(step) {
@@ -284,7 +321,7 @@
       if (!reloadPage && this.currentIntent && this.currentIntent.intent_ref) {
         var csrf = document.querySelector('meta[name="csrf-token"]');
         csrf = csrf ? csrf.content : '';
-        fetch('/uthenga/api/payment/process.php?action=cancel_intent', {
+        fetch(uthengaBase() + 'api/payment/process.php?action=cancel_intent', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ intent_ref: this.currentIntent.intent_ref, csrf_token: csrf })

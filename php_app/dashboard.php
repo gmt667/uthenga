@@ -157,8 +157,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_dashboard_prof
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= rawurlencode(APP_VERSION) ?>">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/customer-dashboard.css?v=<?= rawurlencode(APP_VERSION) ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/customer-dashboard.css?v=<?= uthenga_asset_version('assets/css/customer-dashboard.css') ?>">
   <script>
     (function () {
       try {
@@ -2575,7 +2575,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_dashboard_prof
         <div class="cd-card">
           <div class="cd-card-header">
             <div class="cd-card-title">💳 Financial &amp; Wallet Center</div>
-            <button class="cd-btn-add-money" onclick="typeof UthengaPay !== 'undefined' ? UthengaPay.initiate({serviceType:'wallet',serviceId:'wallet-topup',bookingId:'',amount:10000,title:'Wallet Top-Up',sub:'Add funds to your Uthenga wallet'}) : alert('Uthenga Pay initializing...')">+ Top Up Wallet</button>
           </div>
 
           <div style="overflow-x:auto;">
@@ -3190,11 +3189,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['update_dashboard_prof
   };
   function closeModal(id) { var el = document.getElementById(id); if (el) el.classList.remove('active'); }
 </script>
-<script src="<?= BASE_URL ?>assets/js/accommodation-checkout.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
-<script src="<?= BASE_URL ?>assets/js/event-checkout.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
-<script src="<?= BASE_URL ?>assets/js/tour-checkout.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
-<script src="<?= BASE_URL ?>assets/js/shop-checkout.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
-<script src="<?= BASE_URL ?>assets/js/bus-checkout.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/accommodation-checkout.js?v=<?= uthenga_asset_version('assets/js/accommodation-checkout.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/event-checkout.js?v=<?= uthenga_asset_version('assets/js/event-checkout.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/tour-checkout.js?v=<?= uthenga_asset_version('assets/js/tour-checkout.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/shop-checkout.js?v=<?= uthenga_asset_version('assets/js/shop-checkout.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/bus-checkout.js?v=<?= uthenga_asset_version('assets/js/bus-checkout.js') ?>"></script>
 <?php require_once __DIR__ . '/includes/payment_modal.php'; ?>
 
 </body>

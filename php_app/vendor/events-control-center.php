@@ -84,9 +84,9 @@ $userRoleLabel = 'Event Organizer';
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
   <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/events-control-center.css?v=<?= rawurlencode(APP_VERSION) ?>-12">
-  <script src="<?= BASE_URL ?>assets/js/qrcode-generator.js"></script>
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/events-control-center.css?v=<?= uthenga_asset_version('assets/css/events-control-center.css') ?>">
+  <script src="<?= BASE_URL ?>assets/js/qrcode-generator.js?v=<?= uthenga_asset_version('assets/js/qrcode-generator.js') ?>"></script>
   <script>!function(){var t=document.documentElement,s=null;try{s=localStorage.getItem('uthenga-theme')}catch(e){}if(!s){var c=document.cookie.split('; ').find(function(r){return r.startsWith('uthenga-theme=')});if(c)s=decodeURIComponent(c.split('=').slice(1).join('='))}if(s==='dark'||s==='light')t.dataset.theme=s}();</script>
   <style>
     /* ─── Accommodation Control Center Header Complete Style System ─────── */
@@ -10097,16 +10097,16 @@ save().then(function(res) {
   });
 })();
 </script>
-<script src="<?= BASE_URL ?>assets/js/finance-console.js"></script>
-<script src="<?= BASE_URL ?>assets/js/analytics-console.js"></script>
-<script src="<?= BASE_URL ?>assets/js/messages-console.js"></script>
-<script src="<?= BASE_URL ?>assets/js/reviews-console.js?v=<?= rawurlencode(APP_VERSION) ?>-events-reviews-1"></script>
-<script src="<?= BASE_URL ?>assets/js/documents-console.js?v=<?= rawurlencode(APP_VERSION) ?>-events-docs-1"></script>
-<script src="<?= BASE_URL ?>assets/js/staff-console.js?v=<?= rawurlencode(APP_VERSION) ?>-events-staff-1"></script>
-<script src="<?= BASE_URL ?>assets/js/settings-console.js?v=<?= rawurlencode(APP_VERSION) ?>-events-settings-1"></script>
-<script src="<?= BASE_URL ?>assets/js/tie-location.js"></script>
-<script src="<?= BASE_URL ?>assets/js/venues-console.js?v=<?= rawurlencode(APP_VERSION) ?>-events-venue-fix-4"></script>
-<script src="<?= BASE_URL ?>assets/js/events-marketing-actions.js?v=<?= rawurlencode(APP_VERSION) ?>-marketing-actions-1"></script>
+<script src="<?= BASE_URL ?>assets/js/finance-console.js?v=<?= uthenga_asset_version('assets/js/finance-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/analytics-console.js?v=<?= uthenga_asset_version('assets/js/analytics-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/messages-console.js?v=<?= uthenga_asset_version('assets/js/messages-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/reviews-console.js?v=<?= uthenga_asset_version('assets/js/reviews-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/documents-console.js?v=<?= uthenga_asset_version('assets/js/documents-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/staff-console.js?v=<?= uthenga_asset_version('assets/js/staff-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/settings-console.js?v=<?= uthenga_asset_version('assets/js/settings-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/tie-location.js?v=<?= uthenga_asset_version('assets/js/tie-location.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/venues-console.js?v=<?= uthenga_asset_version('assets/js/venues-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/events-marketing-actions.js?v=<?= uthenga_asset_version('assets/js/events-marketing-actions.js') ?>"></script>
 <script>
 /* Last-resort in-document bridge: this page is no-store, so campaign controls
    remain live even if a browser or proxy fails to fetch a cached asset. */
@@ -10150,6 +10150,6 @@ save().then(function(res) {
   }, true);
 }());
 </script>
-<script src="<?= BASE_URL ?>assets/js/main.js"></script>
+<script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
 </body>
 </html>

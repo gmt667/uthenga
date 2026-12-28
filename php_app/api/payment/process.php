@@ -19,6 +19,27 @@ function uthenga_payment_csrf_ok(array $input): bool {
         && hash_equals((string) $_SESSION['csrf_token'], (string) $input['csrf_token']);
 }
 
+/** Every action works on one signed-in customer's own payment. */
+function uthenga_payment_deny(int $status, string $error): never {
+    http_response_code($status);
+    echo json_encode(['success' => false, 'error' => $error]);
+    exit;
+}
+
+$paymentCustomerId = (string) ($_SESSION['user_id'] ?? '');
+if ($paymentCustomerId === '') {
+    uthenga_payment_deny(401, 'Please sign in to continue with your payment.');
+}
+
+$requestBody = json_decode((string) file_get_contents('php://input'), true);
+$requestBody = is_array($requestBody) ? $requestBody : $_POST;
+if (!in_array($action, ['create_intent', 'create_balance_intent'], true)) {
+    $ownedRef = trim((string) ($requestBody['intent_ref'] ?? $_GET['intent_ref'] ?? ''));
+    if ($ownedRef !== '' && !UthengaPaymentEngine::customerOwnsIntent($ownedRef, $paymentCustomerId)) {
+        uthenga_payment_deny(404, 'Payment not found.');
+    }
+}
+
 try {
     if ($action === 'create_intent') {
         $input = json_decode(file_get_contents('php://input'), true) ?: $_POST;
@@ -29,15 +50,14 @@ try {
             exit;
         }
 
+        // No amount is accepted from the client: see resolvePayable().
         $result = UthengaPaymentEngine::createIntent([
-            'customer_id'     => $_SESSION['user_id'] ?? 'guest',
-            'service_type'    => $input['service_type'] ?? 'accommodation',
-            'service_id'      => $input['service_id'] ?? 'serv-1',
+            'customer_id'     => $paymentCustomerId,
+            'service_type'    => $input['service_type'] ?? '',
             'booking_id'      => $input['booking_id'] ?? '',
-            'amount'          => (float)($input['amount'] ?? 0),
-            'currency'        => $input['currency'] ?? 'MWK',
             'idempotency_key' => $input['idempotency_key'] ?? '',
         ]);
+        $result['payments_available'] = uthenga_financial_callback_commit_allowed();
 
         echo json_encode($result);
         exit;
@@ -83,6 +103,7 @@ try {
             'service_id'      => $reservation['listing_id'],
             'booking_id'      => $bookingId,
             'amount'          => $balanceDue,
+            'balance_payment' => true,
             'currency'        => $reservation['currency'] ?: 'MWK',
             'idempotency_key' => 'balance_' . $bookingId . '_' . bin2hex(random_bytes(6)),
         ]);
@@ -182,7 +203,11 @@ try {
 
     echo json_encode(['success' => false, 'error' => 'Invalid action specified.']);
 
-} catch (Throwable $e) {
-    http_response_code(500);
+} catch (UthengaPaymentRejected $e) {
+    http_response_code(422);
     echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+} catch (Throwable $e) {
+    error_log('[Uthenga payment API] ' . $e->getMessage());
+    http_response_code(500);
+    echo json_encode(['success' => false, 'error' => 'Something went wrong with this payment. Please try again.']);
 }

@@ -18,7 +18,7 @@ $activeNav = '';
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .about-hero {
       background: linear-gradient(135deg, #1e1b4b 0%, #311042 100%);
@@ -93,7 +93,7 @@ $activeNav = '';
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="about-hero animate-in">
   <div class="container">

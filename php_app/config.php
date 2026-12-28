@@ -478,6 +478,33 @@ function formatMWK(float $amount): string {
     return htmlspecialchars((string)($str ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8');
 }
 
+/**
+ * Sample vendors, reviews, cars and trips exist only to develop screens
+ * against. They must never be stored or shown on a real deployment, where a
+ * visitor would take them for genuine offers, so this needs both an explicit
+ * opt-in and a development environment.
+ */
+function uthenga_demo_content_enabled(): bool {
+    return APP_ENV === 'development'
+        && in_array(strtolower((string) uthenga_env('UTHENGA_DEMO_CONTENT', 'false')), ['1', 'true', 'yes', 'on'], true);
+}
+
+/** Cache-busting token: assets are served with a one-year cache lifetime. */
+function uthenga_asset_version(string $path): string {
+    static $versions = [];
+    if (!isset($versions[$path])) {
+        $modified = @filemtime(__DIR__ . '/' . ltrim($path, '/'));
+        $versions[$path] = $modified ? base_convert((string) $modified, 10, 36) : APP_VERSION;
+    }
+    return $versions[$path];
+}
+
+/** CSRF check for JSON endpoints: accepts the X-CSRF-Token header, a JSON field or a form field. */
+function uthenga_request_csrf_ok(array $input = []): bool {
+    $token = (string) ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? $input['csrf_token'] ?? $_POST['csrf_token'] ?? '');
+    return $token !== '' && !empty($_SESSION['csrf_token']) && hash_equals((string) $_SESSION['csrf_token'], $token);
+}
+
 function redirect($url) {
     header('Location: ' . $url);
     exit;

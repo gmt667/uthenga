@@ -31,10 +31,10 @@ if (!$listing) {
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
       <title>Event Not Found | Uthenga</title>
-      <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+      <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
     </head>
     <body>
-    <?php require_once __DIR__ . '/includes/header.php'; ?>
+    <?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
     <div class="container" style="padding: 4rem 0; text-align: center;">
       <h2>Event Not Found</h2>
       <p class="text-muted">The event ID is missing, invalid, or the listing has been removed.</p>
@@ -214,7 +214,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
   <title><?= e($listing['title']) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <!-- Leaflet Map CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
   <style>
@@ -365,7 +365,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="container" style="padding-top:2rem;padding-bottom:3rem;">
 
@@ -495,7 +495,7 @@ function uthenga_booking_btn_label(string $listingType, bool $immediate = false)
                 <label class="text-xs text-muted" style="display: block; margin-bottom: 0.25rem;">Check Out</label>
                 <input type="date" id="avail-checkout" class="form-control text-xs" min="<?= date('Y-m-d', time()+86400) ?>" style="padding: 0.4rem;">
               </div>
-              <button type="button" class="btn btn-primary btn-sm" onclick="checkAccommodationAvailability(<?= (int)$listing['id'] ?>)">Check Availability</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="checkAccommodationAvailability(<?= e(json_encode((string)$listing['id'])) ?>)">Check Availability</button>
             </div>
             <div id="avail-status-msg" class="text-xs text-muted" style="margin-top: 0.75rem;">Select check-in and check-out dates to confirm availability.</div>
           </div>
@@ -1320,7 +1320,7 @@ function checkAccommodationAvailability(propertyId) {
   statusMsg.textContent = '⏳ Checking room availability...';
   statusMsg.style.color = 'var(--clr-muted)';
   
-  fetch('<?= BASE_URL ?>api/room-availability.php?property_id=' + propertyId + '&check_in=' + checkin + '&check_out=' + checkout)
+  fetch('<?= BASE_URL ?>api/room-availability.php?property_id=' + encodeURIComponent(propertyId) + '&check_in=' + checkin + '&check_out=' + checkout)
     .then(r => r.json())
     .then(data => {
       if (data.success) {
@@ -1349,6 +1349,7 @@ function submitReview(event) {
   var form = document.getElementById('submit-review-form');
   var status = document.getElementById('review-status');
   var formData = new FormData(form);
+  formData.set('csrf_token', document.querySelector('meta[name="csrf-token"]')?.content || '');
   
   status.textContent = 'Submitting...';
   status.style.color = 'var(--clr-muted)';

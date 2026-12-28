@@ -12,7 +12,7 @@
  * browsers dedupe an identical stylesheet URL.
  */
 ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>assets/css/uthenga-payment.css?v=<?= rawurlencode(APP_VERSION) ?>">
+<link rel="stylesheet" href="<?= BASE_URL ?>assets/css/uthenga-payment.css?v=<?= uthenga_asset_version('assets/css/uthenga-payment.css') ?>">
 <!-- UTHENGA PAYMENT MODAL CONTAINER -->
 <div class="uth-pay-overlay" id="uth-pay-overlay">
   <div class="uth-pay-modal" id="uth-pay-modal">
@@ -98,22 +98,22 @@
       <!-- STEP 2B: BANK TRANSFER DETAILS -->
       <div id="uth-pay-step-bank" style="display:none;">
         <h3 class="uth-pay-title">Bank Transfer Instructions</h3>
-        <p class="uth-pay-subtitle">Transfer the exact amount to our National Bank account below.</p>
+        <p class="uth-pay-subtitle">Transfer the exact amount to the account below. It was issued for this payment only.</p>
 
         <div class="uth-pay-bank-box">
           <div style="font-size:0.72rem;color:#94a3b8;text-transform:uppercase;">Bank Name</div>
-          <strong style="font-size:1rem;color:#fff;">National Bank of Malawi</strong>
+          <strong style="font-size:1rem;color:#fff;" id="uth-pay-bank-name"></strong>
+
+          <div style="margin-top:0.75rem;font-size:0.72rem;color:#94a3b8;text-transform:uppercase;">Account Name</div>
+          <strong style="font-size:1rem;color:#fff;" id="uth-pay-bank-holder"></strong>
 
           <div style="margin-top:0.75rem;font-size:0.72rem;color:#94a3b8;text-transform:uppercase;">Account Number</div>
-          <strong style="font-size:1.2rem;color:#10b981;" id="uth-pay-bank-account">1004829103</strong>
+          <strong style="font-size:1.2rem;color:#10b981;" id="uth-pay-bank-account"></strong>
 
           <div style="margin-top:0.75rem;font-size:0.72rem;color:#94a3b8;text-transform:uppercase;">Transaction Reference</div>
-          <strong style="font-size:1.1rem;color:#e63946;" id="uth-pay-bank-ref">UTH-8F42K9</strong>
+          <strong style="font-size:1.1rem;color:#e63946;" id="uth-pay-bank-ref"></strong>
         </div>
-
-        <div style="font-size:0.75rem;color:#94a3b8;text-align:center;margin-bottom:1rem;">
-          Session expires in: <span id="uth-pay-timer" style="color:#f59e0b;font-weight:700;">59:42</span>
-        </div>
+        <div style="font-size:0.75rem;color:#94a3b8;text-align:center;margin-bottom:1rem;" id="uth-pay-bank-expiry"></div>
 
         <button type="button" class="uth-pay-btn-primary" onclick="UthengaPay.checkStatusNow()">
           I Have Made the Transfer
@@ -127,7 +127,7 @@
         <p class="uth-pay-subtitle">A payment request has been sent to your phone.<br>Please authorize the transaction on your mobile device.</p>
 
         <div style="background:#090d16;border:1px solid rgba(255,255,255,0.08);border-radius:10px;padding:0.75rem;font-size:0.8rem;margin:1rem 0;color:#cbd5e1;">
-          Reference: <strong id="uth-pay-waiting-ref" style="color:#e63946;">UTH-8F42K9</strong>
+          Reference: <strong id="uth-pay-waiting-ref" style="color:#e63946;"></strong>
         </div>
 
         <?php if (APP_ENV === 'development'): ?>
@@ -181,5 +181,5 @@
   </div>
 </div>
 
-<script src="<?= BASE_URL ?>assets/js/phone-validate.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
-<script src="<?= BASE_URL ?>assets/js/uthenga-payment.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/phone-validate.js?v=<?= uthenga_asset_version('assets/js/phone-validate.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/uthenga-payment.js?v=<?= uthenga_asset_version('assets/js/uthenga-payment.js') ?>"></script>

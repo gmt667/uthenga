@@ -9,6 +9,12 @@
 (function (window) {
   'use strict';
 
+  // The app may live at the domain root or in a sub-folder.
+  function uthengaBase() {
+    var meta = document.querySelector('meta[name="base-url"]');
+    return (meta && meta.content) || '/';
+  }
+
   var EventCheckout = {
     listingId: null,
     listingTitle: null,
@@ -33,7 +39,7 @@
       var typesEl = document.getElementById('evt-checkout-types');
       var self = this;
 
-      fetch('/uthenga/api/event-ticket-types.php?event_id=' + encodeURIComponent(this.listingId))
+      fetch(uthengaBase() + 'api/event-ticket-types.php?event_id=' + encodeURIComponent(this.listingId))
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (!data.success) {
@@ -82,7 +88,7 @@
       formData.append('gateway', 'uthenga pay');
       formData.append('csrf_token', this.csrfToken());
 
-      fetch('/uthenga/request_api.php', { method: 'POST', body: formData })
+      fetch(uthengaBase() + 'request_api.php', { method: 'POST', body: formData })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (!data.success) {

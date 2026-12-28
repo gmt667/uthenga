@@ -20,10 +20,10 @@ if (!$post) {
     <head>
       <meta charset="UTF-8">
       <title>Article Not Found | Uthenga</title>
-      <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+      <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
     </head>
     <body>
-    <?php require_once __DIR__ . '/includes/header.php'; ?>
+    <?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
     <div class="container" style="padding: 4rem 0; text-align: center;">
       <h2>Article Not Found</h2>
       <p class="text-muted">The requested blog post could not be found.</p>
@@ -52,7 +52,7 @@ $recent = dbQuery("SELECT * FROM blog_posts WHERE id != ? ORDER BY post_date DES
   <title><?= e($post['title']) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .post-hero {
       position: relative;
@@ -111,7 +111,7 @@ $recent = dbQuery("SELECT * FROM blog_posts WHERE id != ? ORDER BY post_date DES
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <div class="container" style="padding-top: 2rem; padding-bottom: 4rem;">
   

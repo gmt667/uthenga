@@ -13,7 +13,7 @@ requireAdminPermission('reports.view');
 
 // ── Filters ─────────────────────────────────────────────────────────────────
 $organizerId = trim($_GET['organizer_id'] ?? '');
-$period      = in_array($_GET['period'] ?? '30', ['7','30','90','365']) ? (int)$_GET['period'] : 30;
+$period      = in_array($_GET['period'] ?? '30', ['7','30','90','365']) ? (int)($_GET['period'] ?? 30) : 30;
 $eventId     = trim($_GET['event_id'] ?? '');
 
 // ── Organizer list (vendors) ─────────────────────────────────────────────────

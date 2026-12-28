@@ -14,7 +14,18 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     exit;
 }
 
+if (!isLoggedIn()) {
+    http_response_code(401);
+    echo json_encode(['error' => 'Please sign in.']);
+    exit;
+}
+
 $data = json_decode(file_get_contents('php://input'), true) ?: [];
+if (!uthenga_request_csrf_ok($data)) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Your session has expired. Please refresh the page.']);
+    exit;
+}
 $bookingId = trim($data['booking_id'] ?? ($_POST['booking_id'] ?? ''));
 $reason    = trim($data['reason'] ?? ($_POST['reason'] ?? ''));
 $userId    = $_SESSION['user_id'];
@@ -51,34 +62,13 @@ if (strtolower((string)($booking['payment_status'] ?? '')) !== 'paid') {
     exit;
 }
 
-$existing = dbQueryOne(
-    "SELECT id FROM support_tickets WHERE requester_user_id = ? AND subject LIKE ? AND status IN ('open', 'in_progress')",
-    [$userId, '%REFUND-' . $bookingId . '%']
-);
-if ($existing) {
-    echo json_encode([
-        'success' => false,
-        'message' => 'A refund request for this booking is already under review.',
-    ]);
-    exit;
-}
-
-$ticketCode = generateId('TKT');
-dbExecute(
-    "INSERT INTO support_tickets (ticket_code, requester_user_id, requester_name, requester_email, subject, category, status, priority, message, created_at)
-     VALUES (?, ?, ?, ?, ?, 'billing', 'open', 'high', ?, NOW())",
-    [
-        $ticketCode,
-        $userId,
-        $_SESSION['user_name'] ?? 'Customer',
-        $_SESSION['user_email'] ?? null,
-        'REFUND-' . $bookingId . ' - Refund Request',
-        "Booking ID: $bookingId\nAmount Paid: MK " . number_format((float)($booking['paid_amount'] ?? $booking['grand_total'] ?? 0)) . "\n\nRefund Reason:\n$reason"
-    ]
-);
-
-echo json_encode([
+$ticket = uthenga_create_refund_ticket($booking, $reason);
+echo json_encode($ticket['created'] ? [
     'success'   => true,
-    'message'   => 'Refund request submitted successfully! Our team will review it within 2 business days.',
-    'ticket_id' => $ticketCode,
+    'message'   => 'Refund request submitted. Our team will review it within 2 business days.',
+    'ticket_id' => $ticket['ticket_id'],
+] : [
+    'success'   => false,
+    'message'   => 'A refund request for this booking is already under review.',
+    'ticket_id' => $ticket['ticket_id'],
 ]);

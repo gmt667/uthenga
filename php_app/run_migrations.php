@@ -5,14 +5,18 @@
  * Access via: http://localhost/uthenga/php_app/run_migrations.php
  */
 
-if (php_sapi_name() !== 'cli' && !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1', 'localhost'])) {
-    http_response_code(403);
-    exit('Forbidden: This script can only be run from localhost.');
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/includes/migration_support.php';
+
+// REMOTE_ADDR is always loopback behind a local reverse proxy, so an address
+// check alone is not an access control. Browser use is for development only.
+if (PHP_SAPI !== 'cli' && (APP_ENV !== 'development' || !in_array($_SERVER['REMOTE_ADDR'] ?? '', ['127.0.0.1', '::1'], true))) {
+    http_response_code(404);
+    exit('Not found.');
 }
 
 ini_set('display_errors', 1);
 error_reporting(E_ALL);
-require_once __DIR__ . '/config.php';
 
 $isWeb = (php_sapi_name() !== 'cli');
 $nl    = $isWeb ? '<br>' : "\n";
@@ -81,10 +85,11 @@ $installSQL = __DIR__ . '/install/setup.sql';
 // The install/setup.sql is treated as migration "000_setup"
 $migrations = [
     '000_install_setup.sql'                     => $installSQL,  // Base schema (treated as first migration)
-    '001_event_analytics.sql'                   => $base . '001_event_analytics.sql',
     '001_add_missing_tables.sql'                => $base . '001_add_missing_tables.sql',
+    '001_event_analytics.sql'                   => $base . '001_event_analytics.sql',  // reads wishlist, created above
     '002_add_social_accounts.sql'               => $base . '002_add_social_accounts.sql',
     '002_promotional_popups.sql'                => $base . '002_promotional_popups.sql',
+    '002_support_and_stats.sql'                 => $base . '002_support_and_stats.sql',
     '003_gate_sessions.sql'                     => $base . '003_gate_sessions.sql',
     '004_admin_permissions_and_system_logs.sql' => $base . '004_admin_permissions_and_system_logs.sql',
     '005_core_schema_compatibility.sql'         => $base . '005_core_schema_compatibility.sql',
@@ -93,7 +98,9 @@ $migrations = [
     '008_feature_enhancements.sql'              => $base . '008_feature_enhancements.sql',
     '009_marketing_security_phase.sql'          => $base . '009_marketing_security_phase.sql',
     '010_microsoft_oauth.sql'                   => $base . '010_microsoft_oauth.sql',
+    '011_transaction_analytics.sql'             => $base . '011_transaction_analytics.sql',
     '012_shop_module.sql'                       => $base . '012_shop_module.sql',
+    '013_security_schema_compat.sql'            => $base . '013_security_schema_compat.sql',
     '014_tie_location_provenance.sql'           => $base . '014_tie_location_provenance.sql',
     '015_tie_vendor_coordinate_governance.sql'  => $base . '015_tie_vendor_coordinate_governance.sql',
     '016_tie_trip_planning.sql'                 => $base . '016_tie_trip_planning.sql',
@@ -166,11 +173,16 @@ $migrations = [
     '083_provider_callback_receipt_processing.sql'    => $base . '083_provider_callback_receipt_processing.sql',
     '084_fee_rule_actor_compatibility.sql'            => $base . '084_fee_rule_actor_compatibility.sql',
     '085_fee_rule_actor_relationship.php'             => $base . '085_fee_rule_actor_relationship.php',
+    '086_event_ticketing_and_vendor_wallets.sql'      => $base . '086_event_ticketing_and_vendor_wallets.sql',
+    // Only adds columns that a legacy wallet schema (created before 086) lacks.
+    '011_vendor_settlement_columns.sql'               => $base . '011_vendor_settlement_columns.sql',
 ];
 
 out("", 'info');
 out("── Running Migrations ──", 'info');
 $conn->exec("SET FOREIGN_KEY_CHECKS = 0");
+$support = new UthengaMigrationSupport($conn);
+$failedMigrations = [];
 
 foreach ($migrations as $name => $file) {
     if (!file_exists($file)) {
@@ -193,13 +205,15 @@ foreach ($migrations as $name => $file) {
             markRun($conn, $name);
             out("  ✅ Applied successfully: {$name}", 'ok');
         } catch (Throwable $e) {
-            out("  ⚠ Warning [migration_failed]: {$name}", 'warn');
+            $failedMigrations[] = $name;
+            out("  ⚠ Warning [migration_failed]: {$name}: " . htmlspecialchars(substr($e->getMessage(), 0, 200)), 'warn');
             out('  ⚠ Not marking migration as applied so it can be retried.', 'warn');
         }
         continue;
     }
     $sql        = file_get_contents($file);
     // Strip comment-only lines first to prevent chunks that start with comments from being filtered out
+    $sql        = preg_replace('/^\xEF\xBB\xBF/', '', $sql); // editors add a BOM that MySQL rejects
     $sql        = preg_replace('/^--.*$/m', '', $sql);
     $sql        = preg_replace('/^#.*$/m', '', $sql);
     $statements = array_filter(
@@ -214,34 +228,27 @@ foreach ($migrations as $name => $file) {
 
         // For setup.sql skip CREATE TABLE (tables may already exist) — use CREATE TABLE IF NOT EXISTS
         // We wrap each statement so errors don't abort the whole migration
-        try {
-            $sth = $conn->prepare($stmt);
-            $sth->execute();
-            $sth->closeCursor();
-        } catch (PDOException $e) {
-            $code = $e->getCode();
-            $msg  = $e->getMessage();
-
-            // Ignore "already exists" / "duplicate column" / "duplicate key" errors gracefully
-            if (in_array($code, ['42S01', '42S21', '42000', '23000'])
-                || str_contains($msg, 'Duplicate column')
-                || str_contains($msg, 'already exists')
-                || str_contains($msg, 'Duplicate entry')
-                || str_contains($msg, 'Can\'t DROP')
-                || str_contains($msg, 'check that column')
-            ) {
-                // Benign — column/table already exists
-            } else {
-                out("  ⚠ Warning [{$code}]: " . htmlspecialchars(substr($msg, 0, 200)), 'warn');
+        foreach ($support->adapt($stmt) as $adapted) {
+            try {
+                $sth = $conn->prepare($adapted);
+                $sth->execute();
+                $sth->closeCursor();
+            } catch (PDOException $e) {
+                // Only "already in place" is benign. Everything else, syntax
+                // errors included, must surface and leave the file retryable.
+                if (UthengaMigrationSupport::isAlreadyApplied($e)) continue;
+                out('  ⚠ Warning [' . ($e->errorInfo[1] ?? $e->getCode()) . ']: ' . htmlspecialchars(substr($e->getMessage(), 0, 240)), 'warn');
                 $errors++;
             }
         }
     }
+    if ($name === '000_install_setup.sql') $support->refresh();
 
     if ($errors === 0) {
         markRun($conn, $name);
         out("  ✅ Applied successfully: {$name}", 'ok');
     } else {
+        $failedMigrations[] = $name;
         out("  ⚠ Applied with {$errors} warning(s): {$name}", 'warn');
         out("  ⚠ Not marking migration as applied so it can be retried.", 'warn');
     }
@@ -301,9 +308,15 @@ foreach ($checks as $label => $query) {
 }
 
 out("", 'info');
-out("══ Done! ══", 'ok');
+if ($failedMigrations) {
+    out('❌ ' . count($failedMigrations) . ' migration(s) need attention: ' . implode(', ', $failedMigrations), 'err');
+} else {
+    out("══ Done! ══", 'ok');
+}
 
 if ($isWeb) {
     echo "<hr><p class='info'>Visit <a href='/uthenga/php_app/' style='color:#09f'>/uthenga/php_app/</a> to use the application.</p>";
     echo "</body></html>";
 }
+
+if (!$isWeb) exit($failedMigrations ? 1 : 0);

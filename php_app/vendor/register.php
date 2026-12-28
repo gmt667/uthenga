@@ -213,7 +213,7 @@ require_once __DIR__ . '/../includes/header.php';
         <?php endif; ?>
 
         <form method="POST" action="" style="margin-top:1.25rem;display:grid;gap:1rem;" data-auth-type="vendor_register" novalidate>
-          <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+          <script src="<?= BASE_URL ?>assets/js/auth-inline-validation.js?v=<?= uthenga_asset_version('assets/js/auth-inline-validation.js') ?>"></script>
           <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
 
           <div class="form-group">

@@ -4,6 +4,12 @@
 (function (window) {
   'use strict';
 
+  // The app may live at the domain root or in a sub-folder.
+  function uthengaBase() {
+    var meta = document.querySelector('meta[name="base-url"]');
+    return (meta && meta.content) || '/';
+  }
+
   var AccommodationCheckout = {
     listingId: null,
     listingTitle: null,
@@ -38,7 +44,7 @@
       roomsEl.innerHTML = '';
 
       var self = this;
-      fetch('/uthenga/api/room-availability.php?property_id=' + encodeURIComponent(this.listingId) +
+      fetch(uthengaBase() + 'api/room-availability.php?property_id=' + encodeURIComponent(this.listingId) +
             '&check_in=' + encodeURIComponent(checkIn) + '&check_out=' + encodeURIComponent(checkOut))
         .then(function (r) { return r.json(); })
         .then(function (data) {
@@ -77,7 +83,7 @@
       msg.textContent = 'Holding your room…';
 
       var self = this;
-      fetch('/uthenga/api/accommodation/checkout.php', {
+      fetch(uthengaBase() + 'api/accommodation/checkout.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

@@ -8,14 +8,14 @@ require_once __DIR__ . '/../../includes/auth_check.php';
 requireApprovedVendor();
 
 $pageTitle = 'Withdrawals & Settlements';
-$vendorUserId = (int) ($_SESSION['user_id'] ?? 0);
+$vendorUserId = (string) $_SESSION['user_id'];
 $vendorRecord = uthenga_vendor_record_for_user($vendorUserId) ?: [];
 
 if (empty($vendorRecord['id'])) {
     redirect(BASE_URL . 'vendor/pending.php');
 }
 
-$vendorId = (int) $vendorRecord['id'];
+$vendorId = (string) $vendorRecord['id'];
 $vendor = dbQueryOne('SELECT * FROM users WHERE id = ?', [$vendorUserId]) ?: [];
 $wallet = uthenga_finance_ensure_vendor_wallet($vendorId) ?: ['id' => null, 'balance' => 0, 'pending_balance' => 0, 'currency' => APP_CURRENCY];
 $wallet = dbQueryOne('SELECT * FROM vendor_wallets WHERE vendor_id = ? LIMIT 1', [$vendorId]) ?: $wallet;

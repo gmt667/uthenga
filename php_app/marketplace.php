@@ -232,9 +232,8 @@ if ($hasLocalBusinessListings) {
     }
 }
 
-// Fallback: If DB table is absent, or has no entries, filter the mock listings in memory.
-// This ensures all page filters work perfectly even with empty/missing tables!
-if (empty($listings)) {
+// Fallback: If DB table is absent, or has no entries, filter the mock listings in memory (development only).
+if (empty($listings) && uthenga_demo_content_enabled()) {
     $filteredMocks = [];
     foreach ($mockListingsList as $biz) {
         if ($type !== '' && $biz['business_type'] !== $type) {
@@ -307,7 +306,7 @@ if ($viewId !== '') {
             $viewListing = null;
         }
     }
-    if (!$viewListing) {
+    if (!$viewListing && uthenga_demo_content_enabled()) {
         foreach ($mockListingsList as $mock) {
             if ($mock['id'] === $viewId) {
                 $viewListing = $mock;
@@ -327,7 +326,7 @@ if ($viewId !== '') {
   <meta name="description" content="Discover local businesses in Malawi — restaurants, cafes, tour guides, car hire, photographers, curio shops and boat operators on Uthenga.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
     /* ── Marketplace Styles ─────────────────────────────────────── */

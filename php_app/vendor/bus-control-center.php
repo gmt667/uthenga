@@ -26,7 +26,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
   <title>Bus Operations Control Center — Uthenga Vendor</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/bus-ticket-templates.css?v=<?= rawurlencode(APP_VERSION) ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/bus-ticket-templates.css?v=<?= uthenga_asset_version('assets/css/bus-ticket-templates.css') ?>">
   <style>
     
     :root {
@@ -2089,8 +2089,8 @@ function switchSubTab(tabId, el) {
 }
 </script>
 
-<script src="<?= BASE_URL ?>assets/js/vendor/jsQR.min.js"></script>
-<script src="<?= BASE_URL ?>assets/js/qrcode-generator.js"></script>
+<script src="<?= BASE_URL ?>assets/js/vendor/jsQR.min.js?v=<?= uthenga_asset_version('assets/js/vendor/jsQR.min.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/qrcode-generator.js?v=<?= uthenga_asset_version('assets/js/qrcode-generator.js') ?>"></script>
 <script>
 var BusOps = (function () {
   'use strict';

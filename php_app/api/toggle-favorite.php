@@ -23,6 +23,11 @@ if (!isLoggedIn()) {
 }
 
 $data     = json_decode(file_get_contents('php://input'), true) ?: [];
+if (!uthenga_request_csrf_ok($data)) {
+    http_response_code(403);
+    echo json_encode(['error' => 'Your session has expired. Please refresh the page.']);
+    exit;
+}
 $itemId   = trim($data['item_id']   ?? ($_POST['item_id']   ?? ''));
 $itemType = trim($data['item_type'] ?? ($_POST['item_type'] ?? 'listing'));
 $userId   = $_SESSION['user_id'];

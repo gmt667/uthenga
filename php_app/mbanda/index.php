@@ -46,7 +46,7 @@ if ($hasRideSharingTables) {
     $trips = dbQuery($sql, $params);
 }
 
-if (empty($trips) && $pickup === '' && $dest === '') {
+if (uthenga_demo_content_enabled() && empty($trips) && $pickup === '' && $dest === '') {
     $trips = [
         [
             'id' => 'mbanda-mock-1',

@@ -123,7 +123,7 @@ try {
             $ticketTypeId = (int)($_POST['ticket_type_id'] ?? 0);
             $seatClassId  = (int)($_POST['seat_class_id']  ?? 0);
             $roomTypeId   = (int)($_POST['room_type_id']   ?? 0);
-            $ticketType   = trim($_POST['ticket_type'] ?? 'Standard');
+            $ticketType   = strtolower(trim($_POST['ticket_type'] ?? '')) === 'vip' ? 'VIP' : 'Standard';
 
             $gatewayMap = [
                 'airtel' => 'Airtel Money',
@@ -150,6 +150,17 @@ try {
 
             if ($listingType === 'accommodation' && class_exists('UthengaTieFeatureFlags') && UthengaTieFeatureFlags::enabled('accommodation_v2')) {
                 echo json_encode(['success' => false, 'message' => 'This property now requires date-safe Uthenga checkout. Return to the property page, select verified dates and use the secure payment flow.']);
+                break;
+            }
+
+            // Bus seats are sold per departure with a verified charge. This route
+            // has no payment step for transport and must never issue a paid ticket.
+            if ($listingType === 'transport') {
+                echo json_encode([
+                    'success' => false,
+                    'message' => 'Bus tickets are booked by departure. Choose your trip on the Bus Tickets page.',
+                    'redirect' => BASE_URL . 'bus-tickets.php',
+                ]);
                 break;
             }
 
@@ -223,6 +234,12 @@ try {
             $discount = 0;
             if ($couponCode) {
                 $coupon = dbQueryOne('SELECT * FROM coupons WHERE code = ? AND is_active = 1 AND expiry_date >= CURDATE()', [$couponCode]);
+                if (!$coupon || ($coupon['min_spend'] !== null && $grossTotal < (float) $coupon['min_spend'])) {
+                    echo json_encode(['success' => false, 'message' => $coupon
+                        ? 'This coupon needs a minimum spend of ' . formatMWK((float) $coupon['min_spend']) . '.'
+                        : 'This coupon is not valid or has expired.']);
+                    break;
+                }
                 if ($coupon) {
                     if ($coupon['discount_type'] === 'percentage') {
                         $discount = ($grossTotal * $coupon['value']) / 100;
@@ -286,6 +303,7 @@ try {
                     if ($ticketType === 'VIP') {
                         $available = (int)($meta['vipAvailable'] ?? 0);
                         if ($available < $qty) {
+                            $pdo->rollBack();
                             echo json_encode(['success' => false, 'message' => "Only $available VIP tickets left."]);
                             break;
                         }
@@ -293,6 +311,7 @@ try {
                     } else {
                         $available = (int)($meta['standardAvailable'] ?? 0);
                         if ($available < $qty) {
+                            $pdo->rollBack();
                             echo json_encode(['success' => false, 'message' => "Only $available Standard tickets left."]);
                             break;
                         }
@@ -528,6 +547,9 @@ try {
                 logAction('Authorized Payment', "Paid " . formatMWK($totalPrice) . " via $gatewayLabel for {$listing['title']}. Ref: $bookingRef");
             }
 
+            // Commit before answering: the client starts payment on this response.
+            $pdo->commit();
+            uthenga_cache_invalidate();
             echo json_encode([
                 'success' => true,
                 'message' => $isPaymentEnginePending ? 'Booking created — complete payment to confirm.' : 'Booking confirmed!',
@@ -550,14 +572,12 @@ try {
                     'requires_payment' => $isPaymentEnginePending,
                 ]
             ]);
-            $pdo->commit();
-            uthenga_cache_invalidate();
             break;
 
         // ── Cancel Booking ────────────────────────────────────────────────────
         case 'cancel_booking':
             if (!isLoggedIn()) {
-                echo json_encode(['success' => false, 'message' => 'Not authenticated.']);
+                echo json_encode(['success' => false, 'message' => 'Please sign in first.']);
                 break;
             }
             $bookingId = trim($_POST['booking_id'] ?? '');
@@ -577,25 +597,44 @@ try {
                 echo json_encode(['success' => false, 'message' => 'Permission denied.']);
                 break;
             }
+            // Cancelling does not move money. A paid booking stays Paid and opens a
+            // refund request; it becomes Refunded only when a refund is recorded.
+            $wasPaid = $paymentStatus === 'paid';
             $pdo->beginTransaction();
-            dbExecute("UPDATE bookings SET booking_status='cancelled', payment_status='refunded' WHERE id=?", [$bookingId]);
+            $claimed = dbExecuteAffected(
+                "UPDATE bookings SET booking_status = 'cancelled', payment_status = ?, cancelled_at = NOW() WHERE id = ? AND LOWER(booking_status) <> 'cancelled'",
+                [$wasPaid ? $booking['payment_status'] : 'Failed', $bookingId]
+            );
+            if ($claimed !== 1) {
+                $pdo->rollBack();
+                echo json_encode(['success' => true, 'message' => 'Booking is already cancelled.']);
+                break;
+            }
             uthenga_restore_booking_inventory($booking);
-            uthenga_finance_reverse_sale($booking);
-            logAction('Cancelled Booking', "Booking $bookingId cancelled. Refund: " . formatMWK($booking['total_price']));
+            if ($wasPaid) {
+                uthenga_create_refund_ticket($booking, 'Booking cancelled by ' . (hasRole(ADMIN_ROLES) ? 'an administrator' : 'the customer') . '.');
+            }
+            logAction('Cancelled Booking', "Booking $bookingId cancelled." . ($wasPaid ? ' Refund requested: ' . formatMWK($booking['total_price']) : ''));
             $pdo->commit();
             uthenga_cache_invalidate();
-            echo json_encode(['success' => true, 'message' => 'Booking cancelled and refunded.']);
+            echo json_encode(['success' => true, 'refund_requested' => $wasPaid, 'message' => $wasPaid
+                ? 'Booking cancelled. Your refund request has been sent to our team.'
+                : 'Booking cancelled. You had not been charged.']);
             break;
 
         // ── Admin: Update Booking ─────────────────────────────────────────────
         case 'admin_update_booking':
-            requireAdmin();
             $bookingId = trim($_POST['booking_id'] ?? '');
-            $field     = $_POST['field'] ?? '';
-            $value     = $_POST['value'] ?? '';
-            $allowed   = ['booking_status','payment_status'];
-            if (!in_array($field, $allowed)) {
-                echo json_encode(['success' => false, 'message' => 'Invalid field.']);
+            $field     = (string)($_POST['field'] ?? '');
+            $value     = trim((string)($_POST['value'] ?? ''));
+            $allowed   = [
+                'booking_status' => ['pending', 'confirmed', 'completed', 'cancelled'],
+                'payment_status' => ['Pending', 'Paid', 'Failed', 'Refunded'],
+            ];
+            // Declaring money received or returned is a finance decision.
+            requireAdminPermission($field === 'payment_status' ? 'finance.manage' : 'bookings.view');
+            if (!isset($allowed[$field]) || !in_array($value, $allowed[$field], true)) {
+                echo json_encode(['success' => false, 'message' => 'Invalid field or value.']);
                 break;
             }
             dbExecute("UPDATE bookings SET $field = ? WHERE id = ?", [$value, $bookingId]);
@@ -605,7 +644,7 @@ try {
 
         // ── Refund Booking ────────────────────────────────────────────────────
         case 'refund_booking':
-            requireAdmin();
+            requireAdminPermission('refunds.manage');
             $bookingId = trim($_POST['booking_id'] ?? '');
             $booking   = dbQueryOne('SELECT * FROM bookings WHERE id=?', [$bookingId]);
             if (!$booking) { echo json_encode(['success' => false, 'message' => 'Booking not found.']); break; }
@@ -652,7 +691,7 @@ try {
 
         // ── Blog CRUD ────────────────────────────────────────────────────────
         case 'create_blog_post':
-            requireAdmin();
+            requireAdminPermission('marketing.manage');
             $title    = trim($_POST['title'] ?? '');
             $excerpt  = trim($_POST['excerpt'] ?? '');
             $content  = trim($_POST['content'] ?? '');
@@ -674,7 +713,7 @@ try {
             break;
 
         case 'update_blog_post':
-            requireAdmin();
+            requireAdminPermission('marketing.manage');
             $postId   = $_POST['post_id'] ?? '';
             $title    = trim($_POST['title'] ?? '');
             $excerpt  = trim($_POST['excerpt'] ?? '');
@@ -696,7 +735,7 @@ try {
             break;
 
         case 'delete_blog_post':
-            requireAdmin();
+            requireAdminPermission('marketing.manage');
             $postId = $_POST['post_id'] ?? '';
             if (empty($postId)) {
                 echo json_encode(['success' => false, 'message' => 'Post ID is required.']);
@@ -709,7 +748,7 @@ try {
 
         // ── Platform Settings ────────────────────────────────────────────────
         case 'update_settings':
-            requireAdmin();
+            requireAdminPermission('settings.manage');
             $pName   = trim($_POST['platform_name'] ?? '');
             $pEmail  = trim($_POST['platform_email'] ?? '');
             $vReg    = isset($_POST['allow_vendor_registration']) ? ($_POST['allow_vendor_registration'] ? '1' : '0') : '0';
@@ -728,7 +767,7 @@ try {
 
         // ── Coupon CRUD ──────────────────────────────────────────────────────
         case 'create_coupon':
-            requireAdmin();
+            requireAdminPermission('marketing.manage');
             $code      = strtoupper(trim($_POST['code'] ?? ''));
             $type      = $_POST['discount_type'] ?? 'percentage';
             $val       = (float)($_POST['value'] ?? 0);
@@ -753,7 +792,7 @@ try {
             break;
 
         case 'toggle_coupon':
-            requireAdmin();
+            requireAdminPermission('marketing.manage');
             $code = $_POST['coupon_code'] ?? '';
             $state = isset($_POST['state']) ? (int)$_POST['state'] : 0;
             if (empty($code)) {
@@ -766,7 +805,7 @@ try {
             break;
 
         case 'delete_coupon':
-            requireAdmin();
+            requireAdminPermission('marketing.manage');
             $code = $_POST['coupon_code'] ?? '';
             if (empty($code)) {
                 echo json_encode(['success' => false, 'message' => 'Coupon code is required.']);
@@ -802,7 +841,7 @@ try {
 
         // ── Reply Support Ticket ──────────────────────────────────────────────
         case 'reply_ticket':
-            requireAdmin();
+            requireAdminPermission('support.manage');
             $ticketId = trim($_POST['ticket_id'] ?? '');
             $message  = trim($_POST['message']   ?? '');
             if (empty($message)) { echo json_encode(['success' => false, 'message' => 'Reply cannot be empty.']); break; }
@@ -885,6 +924,10 @@ try {
                 echo json_encode(['success' => false, 'message' => 'User not found.']);
                 break;
             }
+            // Vendors, administrators and customers each need the matching right;
+            // only a Super Administrator may touch another Super Administrator.
+            if ($user['role'] === ROLE_SUPER_ADMIN) requireSuperAdmin();
+            requireAdminPermission(in_array($user['role'], VENDOR_ROLES, true) ? 'vendors.manage' : 'admins.manage');
             $newStatus = $user['is_approved'] ? 0 : 1;
             dbExecute("UPDATE users SET is_approved = ? WHERE id = ?", [$newStatus, $userId]);
             

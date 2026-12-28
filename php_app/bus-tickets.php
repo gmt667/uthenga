@@ -114,9 +114,9 @@ function bt_render_ticket_card(array $t): string {
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/bus-ticket-templates.css?v=<?= rawurlencode(APP_VERSION) ?>">
-  <script src="<?= BASE_URL ?>assets/js/qrcode-generator.js"></script>
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/bus-ticket-templates.css?v=<?= uthenga_asset_version('assets/css/bus-ticket-templates.css') ?>">
+  <script src="<?= BASE_URL ?>assets/js/qrcode-generator.js?v=<?= uthenga_asset_version('assets/js/qrcode-generator.js') ?>"></script>
   <style>
     .bus-search-bar { background: #090d16; border-bottom: 1px solid var(--clr-border); padding: 2.5rem 0; color: #fff; }
     .bus-form-grid { display: grid; grid-template-columns: 1.2fr 1.2fr 1fr 1fr auto; gap: 1rem; align-items: flex-end; background: rgba(30, 41, 59, 0.6); padding: 1.25rem; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.1); }
@@ -146,7 +146,7 @@ function bt_render_ticket_card(array $t): string {
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="bus-search-bar">
   <div class="container">

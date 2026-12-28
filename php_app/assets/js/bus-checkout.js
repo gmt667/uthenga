@@ -9,6 +9,12 @@
 (function (window) {
   'use strict';
 
+  // The app may live at the domain root or in a sub-folder.
+  function uthengaBase() {
+    var meta = document.querySelector('meta[name="base-url"]');
+    return (meta && meta.content) || '/';
+  }
+
   var BusCheckout = {
     departures: [],
     selectedDeparture: null,
@@ -47,7 +53,7 @@
       this.showStep('results');
 
       var qs = 'origin=' + encodeURIComponent(origin) + '&destination=' + encodeURIComponent(destination) + '&date=' + encodeURIComponent(date);
-      fetch('/uthenga/api/tie/transport/search.php?' + qs, { credentials: 'same-origin' })
+      fetch(uthengaBase() + 'api/tie/transport/search.php?' + qs, { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (!data.success) {
@@ -128,7 +134,7 @@
     loadPaymentMethods: function () {
       var msg = document.getElementById('bus-payment-msg');
       var self = this;
-      fetch('/uthenga/api/tie/transport/payment-methods.php?action=list', { credentials: 'same-origin' })
+      fetch(uthengaBase() + 'api/tie/transport/payment-methods.php?action=list', { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           if (!data.success) { msg.textContent = 'Could not load payment methods.'; return; }
@@ -157,7 +163,7 @@
     loadOperators: function () {
       var wrap = document.getElementById('bus-add-method-form');
       wrap.style.display = 'block';
-      fetch('/uthenga/api/tie/transport/payment-methods.php?action=operators', { credentials: 'same-origin' })
+      fetch(uthengaBase() + 'api/tie/transport/payment-methods.php?action=operators', { credentials: 'same-origin' })
         .then(function (r) { return r.json(); })
         .then(function (data) {
           var operators = (data.success && data.result.operators) || [];
@@ -176,7 +182,7 @@
       if (!check.valid) { msg.textContent = check.message; return; }
 
       msg.textContent = 'Saving…';
-      fetch('/uthenga/api/tie/transport/payment-methods.php', {
+      fetch(uthengaBase() + 'api/tie/transport/payment-methods.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken() },
         body: JSON.stringify({ action: 'add_mobile_money', mobile: check.normalized, operator_ref_id: operatorRefId })
@@ -198,7 +204,7 @@
       if (!this.paymentMethodId) { msg.textContent = 'Choose a payment method first.'; return; }
       msg.textContent = 'Charging…';
 
-      fetch('/uthenga/api/tie/transport/purchase.php', {
+      fetch(uthengaBase() + 'api/tie/transport/purchase.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': this.csrfToken() },
         body: JSON.stringify({
@@ -226,7 +232,7 @@
       if (this.pollTimer) clearInterval(this.pollTimer);
       var bookingId = this.bookingId;
       this.pollTimer = setInterval(function () {
-        fetch('/uthenga/api/tie/transport/purchase-status.php?booking_id=' + encodeURIComponent(bookingId), { credentials: 'same-origin' })
+        fetch(uthengaBase() + 'api/tie/transport/purchase-status.php?booking_id=' + encodeURIComponent(bookingId), { credentials: 'same-origin' })
           .then(function (r) { return r.json(); })
           .then(function (data) {
             if (!data.success) return;

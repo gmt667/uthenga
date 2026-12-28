@@ -7,26 +7,30 @@
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 
+require_once __DIR__ . '/../includes/auth_check.php';
+
+requireLogin();
+
+// A receipt is evidence of payment. It is rendered only from a posted ledger
+// row, and only for the customer who paid or an administrator with finance access.
 $receiptNo = trim((string)($_GET['receipt'] ?? $_GET['id'] ?? ''));
-
-$ledgerItem = null;
-if ($receiptNo !== '' && uthenga_table_exists('uthenga_customer_ledger')) {
-    $ledgerItem = dbQueryOne('SELECT * FROM uthenga_customer_ledger WHERE receipt_number = ? OR intent_ref = ?', [$receiptNo, $receiptNo]);
+$ledgerItem = $receiptNo !== '' && uthenga_table_exists('uthenga_customer_ledger')
+    ? dbQueryOne("SELECT * FROM uthenga_customer_ledger WHERE (receipt_number = ? OR intent_ref = ?) AND amount > 0 ORDER BY id LIMIT 1", [$receiptNo, $receiptNo])
+    : null;
+$mayView = $ledgerItem && ((string) $ledgerItem['customer_id'] === (string) $_SESSION['user_id']
+    || (hasRole(ADMIN_ROLES) && adminHasPermission('payments.view')));
+if (!$mayView) {
+    require __DIR__ . '/../404.php';
+    exit;
 }
 
-$intent = null;
-if ($ledgerItem) {
-    $intent = dbQueryOne('SELECT * FROM uthenga_payment_intents WHERE id = ?', [$ledgerItem['payment_intent_id']]);
-} elseif ($receiptNo !== '') {
-    $intent = dbQueryOne('SELECT * FROM uthenga_payment_intents WHERE intent_ref = ? OR id = ?', [$receiptNo, $receiptNo]);
-}
-
-$amount = $ledgerItem['amount'] ?? $intent['gross_amount'] ?? 82000;
-$method = ucfirst($ledgerItem['payment_method'] ?? $intent['payment_method'] ?? 'Airtel Money');
-$receiptCode = $ledgerItem['receipt_number'] ?? ('UTH-RCP-' . date('Ymd') . '-8F42');
-$intentRef = $ledgerItem['intent_ref'] ?? $intent['intent_ref'] ?? 'UTH-8F42K9';
-$dateStr = !empty($ledgerItem['created_at']) ? date('d F Y, H:i', strtotime($ledgerItem['created_at'])) : date('d F Y, H:i');
-$serviceType = ucfirst($intent['service_type'] ?? 'Accommodation');
+$intent = dbQueryOne('SELECT * FROM uthenga_payment_intents WHERE id = ?', [$ledgerItem['payment_intent_id']]) ?: [];
+$amount = (float) $ledgerItem['amount'];
+$method = ucwords(str_replace('_', ' ', (string) $ledgerItem['payment_method']));
+$receiptCode = (string) $ledgerItem['receipt_number'];
+$intentRef = (string) $ledgerItem['intent_ref'];
+$dateStr = date('d F Y, H:i', strtotime((string) $ledgerItem['created_at']));
+$serviceType = ucfirst((string) ($intent['service_type'] ?? 'Booking'));
 ?>
 <!DOCTYPE html>
 <html lang="en">

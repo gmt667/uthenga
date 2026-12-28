@@ -34,14 +34,11 @@ try {
     echo json_encode([
         'success'     => true,
         'exists'      => true,
-        'role'        => (string)$user['role'],
-        'is_approved' => (bool)$user['is_approved'],
-        'name'        => (string)$user['name'],
         'message'     => 'Account found'
     ]);
 } catch (Throwable $e) {
     echo json_encode([
         'success' => false,
-        'error'   => $e->getMessage()
+        'error'   => 'Unable to check this address right now.'
     ]);
 }

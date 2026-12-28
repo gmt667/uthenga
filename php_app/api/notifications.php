@@ -11,6 +11,12 @@ require_once __DIR__ . '/../includes/auth_check.php';
 
 header('Content-Type: application/json');
 
+if (!isLoggedIn()) {
+    http_response_code(401);
+    echo json_encode(['success' => false, 'error' => 'Please sign in.']);
+    exit;
+}
+
 $userId = $_SESSION['user_id'];
 $action = $_GET['action'] ?? ($_POST['action'] ?? 'list');
 

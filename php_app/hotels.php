@@ -40,7 +40,7 @@ if (empty($allLocations)) {
     ];
 }
 
-if (empty($listings) && $search === '' && $location === '' && $rating === '') {
+if (uthenga_demo_content_enabled() && empty($listings) && $search === '' && $location === '' && $rating === '') {
     $listings = array_map('marketplace_normalize_item', [
         [
             'id' => 'stay-mock-1',
@@ -100,7 +100,7 @@ function getPrice(array $listing): string {
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .directory-hero {
       background: linear-gradient(135deg, #064e3b 0%, #022c22 100%);
@@ -127,7 +127,7 @@ function getPrice(array $listing): string {
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="directory-hero">
   <div class="container">
@@ -215,7 +215,7 @@ function getPrice(array $listing): string {
 
 <?php if (isLoggedIn()): ?>
 <?php require_once __DIR__ . '/includes/accommodation_checkout_modal.php'; ?>
-<script src="<?= BASE_URL ?>assets/js/accommodation-checkout.js?v=<?= rawurlencode(APP_VERSION) ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/accommodation-checkout.js?v=<?= uthenga_asset_version('assets/js/accommodation-checkout.js') ?>"></script>
 <?php endif; ?>
 
 <?php require_once __DIR__ . '/includes/footer.php'; ?>

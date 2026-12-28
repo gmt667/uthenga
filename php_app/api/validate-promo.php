@@ -8,7 +8,7 @@ require_once __DIR__ . '/../db.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $code = trim($_POST['code'] ?? $_GET['code'] ?? '');
-$eventId = (int)($_POST['event_id'] ?? $_GET['event_id'] ?? 0);
+$eventId = trim((string)($_POST['event_id'] ?? $_GET['event_id'] ?? ''));
 $subtotal = (float)($_POST['subtotal'] ?? $_GET['subtotal'] ?? 0);
 
 if ($code === '') {
@@ -29,12 +29,11 @@ $promo = dbQueryOne("
 
 // Fallback: check standard compatibility coupons table if it exists
 if (!$promo) {
-    $couponExists = dbCount("SHOW TABLES LIKE 'coupons'");
-    if ($couponExists > 0) {
+    if (uthenga_table_exists('coupons')) {
         $promo = dbQueryOne("
-            SELECT code, discount_value as discount_given, 'percentage' as type 
-            FROM coupons 
-            WHERE code = ? AND is_active = 1
+            SELECT code, value AS discount_value, discount_type, min_spend AS min_order_amount
+            FROM coupons
+            WHERE code = ? AND is_active = 1 AND expiry_date >= CURDATE()
         ", [$code]);
     }
 }
@@ -45,7 +44,7 @@ if (!$promo) {
 }
 
 // Check event match if specified on the promo code
-if (isset($promo['event_id']) && $promo['event_id'] !== null && $eventId > 0 && (int)$promo['event_id'] !== $eventId) {
+if (isset($promo['event_id']) && $promo['event_id'] !== null && $eventId !== '' && (string)$promo['event_id'] !== $eventId) {
     echo json_encode(['success' => false, 'message' => 'This promo code does not apply to this specific event.']);
     exit;
 }
@@ -53,6 +52,11 @@ if (isset($promo['event_id']) && $promo['event_id'] !== null && $eventId > 0 && 
 // Check maximum uses
 if (isset($promo['max_uses']) && $promo['max_uses'] !== null && (int)$promo['used_count'] >= (int)$promo['max_uses']) {
     echo json_encode(['success' => false, 'message' => 'This promo code has reached its maximum usage limit.']);
+    exit;
+}
+
+if (!empty($promo['min_order_amount']) && $subtotal < (float)$promo['min_order_amount']) {
+    echo json_encode(['success' => false, 'message' => 'This code needs a minimum spend of ' . formatMWK((float)$promo['min_order_amount']) . '.']);
     exit;
 }
 

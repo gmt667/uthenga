@@ -384,6 +384,7 @@ final class UthengaTieTripEngineService
 
     private function seedIfEmpty(string $driverUserId): void
     {
+        if (!uthenga_demo_content_enabled()) return;
         $stmt = $this->db->prepare('SELECT COUNT(*) FROM tie_trips WHERE driver_user_id=?'); $stmt->execute([$driverUserId]);
         if ((int) $stmt->fetchColumn() > 0) return;
         try {

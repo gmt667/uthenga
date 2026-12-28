@@ -21,7 +21,7 @@ $posts = dbQuery("SELECT * FROM blog_posts ORDER BY post_date DESC, created_at D
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .blog-hero {
       background: linear-gradient(135deg, #4c1d95 0%, #1e1b4b 100%);
@@ -98,7 +98,7 @@ $posts = dbQuery("SELECT * FROM blog_posts ORDER BY post_date DESC, created_at D
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="blog-hero">
   <div class="container text-center" style="text-align: center;">

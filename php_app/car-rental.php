@@ -95,8 +95,11 @@ if ($carRentalTableExists) {
     }
 }
 
-// Fallback to mock cars if DB is missing or empty
-if (empty($cars)) {
+// Sample cars are for development only: a visitor could otherwise book one.
+if (!uthenga_demo_content_enabled()) {
+    $mockCars = [];
+}
+if (empty($cars) && $mockCars) {
     $filteredMockCars = [];
     foreach ($mockCars as $car) {
         if ($locationFilter !== '' && stripos($car['location'], $locationFilter) === false) {
@@ -151,12 +154,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
         } else {
             $pickupTs = strtotime($pickupDate);
             $returnTs = strtotime($returnDate);
-            if ($returnTs <= $pickupTs) {
+            if ($pickupTs < strtotime('today')) {
+                $errorMsg = 'Pickup date cannot be in the past.';
+            } elseif ($returnTs <= $pickupTs) {
                 $errorMsg = 'Return date must be after pickup date.';
             } elseif (!$bookingsTableExists || !$bookingItemsTableExists || !$carBookingsTableExists) {
                 $errorMsg = 'Car rental bookings are currently unavailable because the database tables are missing.';
             } else {
-                $days = max(1, (int)(($returnTs - $pickupTs) / 86400));
+                $clash = dbCount(
+                    "SELECT COUNT(*) FROM car_rental_bookings WHERE car_id = ? AND status <> 'cancelled' AND pickup_date < ? AND return_date > ?",
+                    [$carId, $returnDate, $pickupDate]
+                );
+                $days = max(1, (int) ceil(($returnTs - $pickupTs) / 86400));
                 $dailyRate = (float)$car['price_per_day'];
                 if ($withDriver) {
                     $dailyRate += 15000; // Extra 15k MWK per day for driver
@@ -167,7 +176,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
                 $bookingCode = 'CR-' . strtoupper(substr(uniqid(), 7, 5)) . rand(10, 99);
                 $userId = $_SESSION['user_id'];
                 
-                try {
+                if ($clash > 0) {
+                    $errorMsg = 'This vehicle is already booked for those dates. Please choose other dates.';
+                } else try {
                     $hasBChannel = uthenga_column_exists('bookings', 'booking_channel');
                     $dbConnection = uthenga_db_is_available() ? $pdo : null;
                     
@@ -228,7 +239,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
                     if ($dbConnection instanceof PDO && $dbConnection->inTransaction()) {
                         $dbConnection->rollBack();
                     }
-                    $errorMsg = 'Car rental booking failed. Error: ' . $e->getMessage();
+                    error_log('[Car rental] ' . $e->getMessage());
+                    $errorMsg = 'We could not save your booking. Please try again.';
                 }
             }
         }
@@ -243,7 +255,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= APP_VERSION ?>">
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
   <style>
     .rental-hero {
       background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
@@ -306,7 +318,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
   </style>
 </head>
 <body>
-<?php require_once __DIR__ . '/includes/header.php'; ?>
+<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
 
 <section class="rental-hero">
   <div class="container">
@@ -390,7 +402,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
             <div class="car-spec-grid">
               <div><?= uthenga_public_icon_svg('pin') ?> Location: <strong><?= e($car['location']) ?></strong></div>
               <div><?= uthenga_public_icon_svg('user') ?> Capacity: <strong><?= e($car['seats']) ?> Seats</strong></div>
-              <div><?= admin_icon_svg('settings') ?> Gearbox: <strong><?= ucfirst(e($car['transmission'])) ?></strong></div>
+              <div><?= uthenga_public_icon_svg('settings') ?> Gearbox: <strong><?= ucfirst(e($car['transmission'])) ?></strong></div>
               <div>⛽ Fuel: <strong><?= ucfirst(e($car['fuel_type'])) ?></strong></div>
             </div>
             
