@@ -110,7 +110,7 @@ html[data-theme="dark"] :focus-visible { outline-color: var(--ut-sky); }
 .ut-menu > div a { display: block; padding: .6rem .75rem; border-radius: 6px; color: var(--clr-text); }
 .ut-menu > div a:hover { background: var(--clr-surface2); }
 .ut-menu > div a:last-child { border-top: 1px solid var(--clr-border); border-radius: 0 0 6px 6px; margin-top: .3rem; }
-@media (max-width: 1020px) {
+@media (max-width: 1080px) {
   :root { --navbar-height: 62px; }
   .ut-nav .logo-img { height: 42px; }
   .ut-nav__burger { display: grid; place-items: center; order: 3; }
