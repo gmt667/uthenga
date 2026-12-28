@@ -57,7 +57,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_seats'])) {
         $seatsBooked = (int)($_POST['seats_booked'] ?? 1);
         $notes = trim($_POST['notes'] ?? '');
 
-        if ($seatsBooked < 1) {
+        if (uthenga_is_unsellable_sample((string) $trip['driver_id'])) {
+            $error = 'This is a sample ride, so it cannot be booked.';
+        } elseif ($seatsBooked < 1) {
             $error = 'You must book at least 1 seat.';
         } elseif ($seatsBooked > $seatsLeft) {
             $error = 'Only ' . $seatsLeft . ' seats left on this ride.';
@@ -77,6 +79,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_seats'])) {
             $pdo->beginTransaction();
 
             try {
+                // Read the seats again with the ride locked: two people may be taking the last one.
+                $trip = array_merge($trip, dbQueryOne("SELECT booked_seats, available_seats, status, departure_datetime FROM ride_sharing_trips WHERE id = ? FOR UPDATE", [$tripId]) ?: []);
+                $free = (int) $trip['available_seats'] - (int) $trip['booked_seats'];
+                if ($trip['status'] !== 'open' || strtotime((string) $trip['departure_datetime']) <= time()) throw new DomainException('This ride is no longer taking passengers.');
+                if ($seatsBooked > $free) throw new DomainException($free < 1 ? 'Someone has just taken the last seat.' : "Only $free " . ($free === 1 ? 'seat is' : 'seats are') . ' left on this ride.');
                 // Insert booking
                 $sqlInsert = "INSERT INTO ride_sharing_bookings (id, trip_id, passenger_id, passenger_name, passenger_phone, seats_booked, total_price, status, booking_code, notes)
                               VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?)";
@@ -93,9 +100,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['book_seats'])) {
                 $seatsLeft = (int)$trip['available_seats'] - $newBookedCount;
                 $trip['booked_seats'] = $newBookedCount;
                 $trip['status'] = $newStatus;
+            } catch (DomainException $e) {
+                $pdo->rollBack();
+                $error = $e->getMessage();
             } catch (Exception $e) {
                 $pdo->rollBack();
-                $error = 'Booking failed: ' . $e->getMessage();
+                error_log('[Taxi] ' . $e->getMessage());
+                $error = 'We could not book that. Please try again.';
             }
         }
     }

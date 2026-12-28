@@ -29,6 +29,8 @@ $removeAll = static function (): void {
         "DELETE FROM tie_events_schedule_occurrences WHERE event_id IN (SELECT id FROM tie_events_events WHERE vendor_id LIKE 'smp-%')", "DELETE FROM tie_events_events WHERE vendor_id LIKE 'smp-%'",
         "DELETE FROM tie_bus_fleet_vehicles WHERE vendor_id LIKE 'smp-%'", "DELETE FROM tie_bus_drivers WHERE vendor_id LIKE 'smp-%'",
         "DELETE FROM payment_requests WHERE vendor_id LIKE 'smp-%'", "DELETE FROM vendor_counter_codes WHERE vendor_id LIKE 'smp-%'",
+        "DELETE FROM ride_sharing_bookings WHERE trip_id IN (SELECT id FROM ride_sharing_trips WHERE driver_id LIKE 'smp-%')", "DELETE FROM ride_sharing_trips WHERE driver_id LIKE 'smp-%'",
+        "DELETE FROM car_rental_listings WHERE vehicle_name LIKE '%(sample)'",
         "DELETE FROM listings WHERE vendor_id LIKE 'smp-%'", "DELETE FROM users WHERE id LIKE 'smp-%'"] as $sql) dbExecute($sql);
 };
 $pdo->beginTransaction();
@@ -165,9 +167,18 @@ try {
         $listing($id, 'tour', 'smp-tours', $name, $about, $place, $image, ['durationDays' => $days, 'maxGroupSize' => $group, 'pricePerPerson' => $price, 'datesAvailable' => array_map($day, $dates), 'included' => $includes, 'meetingPoint' => $key === 'island' ? 'Beach office, 08:00' : 'Park gate, 07:00', 'itinerary' => [['day' => 1, 'title' => $key === 'island' ? 'Out and back' : 'Up to the plateau', 'description' => $about]]]);
         foreach (array_slice($dates, 0, 2) as $n => $ahead) UthengaTicketsService::issueOnCommit($pdo, $sell($id, 'tour', $n ? 'smp-thoko' : 'smp-chikondi', 2 + $n, $price * (2 + $n), ['tour_date' => $day($ahead)]));
     }
+
+    // Shared taxis and cars to hire
+    $user('smp-driver', 'Kondwani Sample', ROLE_CUSTOMER);
+    foreach ([['Lilongwe', 'Salima', 1, '07:30', 4, 1, 9000, 'Toyota', 'Sienta', 'Silver'], ['Blantyre', 'Zomba', 1, '16:00', 3, 0, 6000, 'Mazda', 'Demio', 'Red'], ['Mzuzu', 'Nkhata Bay', 2, '09:00', 6, 2, 7000, 'Toyota', 'Noah', 'White']] as $n => [$from, $to, $ahead, $at, $seats, $gone, $fare, $make, $model, $colour]) {
+        dbExecute('INSERT INTO ride_sharing_trips (id, driver_id, driver_name, pickup_location, destination, departure_datetime, available_seats, booked_seats, price_per_seat, vehicle_make, vehicle_model, vehicle_color, vehicle_reg, description) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', ['smp-ride-' . $n, 'smp-driver', 'Kondwani (sample)', $from, $to, $day($ahead) . ' ' . $at . ':00', $seats, $gone, $fare, $make, $model, $colour, 'SAMPLE ' . $n, 'Sample ride for trying out Uthenga. It is not a real offer.']);
+    }
+    foreach ([['Toyota Vitz (sample)', 'hatchback', 'Blantyre', 5, 'automatic', 'petrol', 38000, ['Air conditioning', 'Bluetooth'], 0], ['Toyota Hilux (sample)', 'pickup', 'Lilongwe', 5, 'manual', 'diesel', 95000, ['Four-wheel drive', 'Roof tent on request'], 0], ['Toyota Hiace (sample)', 'van', 'Lilongwe', 14, 'manual', 'diesel', 110000, ['Air conditioning', 'Luggage rack'], 1]] as [$name, $type, $where, $seats, $gears, $fuel, $rate, $has, $driver]) {
+        dbExecute('INSERT INTO car_rental_listings (vehicle_name, vehicle_type, location, seats, transmission, fuel_type, price_per_day, image_url, features, with_driver) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', [$name, $type, $where, $seats, $gears, $fuel, $rate, $picture($type === 'van' ? 'minibus' : 'car-' . $type), json_encode($has), $driver]);
+    }
     $pdo->commit();
     uthenga_cache_invalidate();
-    echo "Sample content installed: " . count($events) . " events, " . count($routes) . " bus routes, " . count($stays) . " places to stay, 2 tours, with paid tickets to scan.\n";
+    echo "Sample content installed: " . count($events) . " events, " . count($routes) . " bus routes, " . count($stays) . " places to stay, 2 tours, 3 shared taxis, 3 cars, with paid tickets to scan.\n";
     echo "Sign in with password $password as:\n  events@sample.uthenga.test    event organiser\n  coaches@sample.uthenga.test   bus company\n  stays@sample.uthenga.test     lodge owner\n  tours@sample.uthenga.test     tour guide\n  chikondi@sample.uthenga.test  customer with tickets\n";
 } catch (Throwable $error) {
     if ($pdo->inTransaction()) $pdo->rollBack();

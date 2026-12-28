@@ -6,11 +6,11 @@
     <div class="ut-foot__grid">
       <div>
         <img src="<?= BASE_URL ?>assets/images/logo-dark.png" alt="Uthenga" loading="lazy">
-        <p>Buses, taxis, events and places to stay across Malawi.</p>
+        <p>Events, rooms, buses and drinks across Malawi, booked in one place.</p>
         <p><a href="https://web.facebook.com/profile.php?id=61592102205321" target="_blank" rel="noopener noreferrer">Follow us on Facebook</a></p>
       </div>
       <nav aria-label="Book"><h2>Book</h2><ul>
-        <li><a href="<?= BASE_URL ?>bus-tickets.php">Bus tickets</a></li><li><a href="<?= BASE_URL ?>mbanda/index.php">Quick Taxi</a></li><li><a href="<?= BASE_URL ?>events.php">Events</a></li><li><a href="<?= BASE_URL ?>hotels.php">Stays</a></li><li><a href="<?= BASE_URL ?>tours.php">Tours</a></li><li><a href="<?= BASE_URL ?>airport-transfer.php">Airport transfer</a></li><li><a href="<?= BASE_URL ?>car-rental.php">Car rental</a></li>
+        <li><a href="<?= BASE_URL ?>events.php">Events</a></li><li><a href="<?= BASE_URL ?>hotels.php">Accommodation</a></li><li><a href="<?= BASE_URL ?>transport.php">Transport</a></li><li><a href="<?= BASE_URL ?>shop.php">Shop</a></li><li><a href="<?= BASE_URL ?>tourism.php">Tourism</a></li><li><a href="<?= BASE_URL ?>ai.php">Ask Amai</a></li>
       </ul></nav>
       <nav aria-label="Uthenga"><h2>Uthenga</h2><ul>
         <li><a href="<?= BASE_URL ?>about.php">About us</a></li><li><a href="<?= BASE_URL ?>vendor/register.php">List your business</a></li><li><a href="<?= BASE_URL ?>destination-guide.php">District guides</a></li><li><a href="<?= BASE_URL ?>blog.php">Travel stories</a></li><li><a href="<?= BASE_URL ?>terms.php">Terms</a></li><li><a href="<?= BASE_URL ?>privacy.php">Privacy</a></li>

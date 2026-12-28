@@ -42,7 +42,7 @@ require __DIR__ . '/includes/admin_header.php';
 </style>
 <main class="admin-overview" id="main-content">
   <header class="admin-overview__intro">
-    <div><h1>Admin Overview</h1><p>Read-only operational queues and platform indicators from authoritative server-side sources. Sections unavailable to your role are omitted.</p></div>
+    <div><h1>Admin Overview</h1><p>What needs someone today, and how the site is doing.</p></div>
     <div class="admin-overview__stamp">Observed <?= e(admin_overview_time((string) $overview['observed_at'])) ?></div>
   </header>
   <div class="admin-overview__grid">

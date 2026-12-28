@@ -35,6 +35,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
             $errorMsg = 'Please fill in all required fields.';
         } elseif (strtotime($pickupDate . ' ' . $pickupTime) === false || strtotime($pickupDate . ' ' . $pickupTime) < time()) {
             $errorMsg = 'Pickup must be a valid date and time in the future.';
+        } elseif ($passengers < 1 || $passengers > (['sedan' => 3, 'minivan' => 7, 'suv' => 4, 'bus' => 22][$vehicleType] ?? 0)) {
+            $errorMsg = 'That vehicle is too small for everyone. Choose a bigger one.';
         } else {
             // Published flat rates by vehicle; a round trip is discounted by 10%.
             $baseFare = 35000; // 35k MK default
@@ -46,7 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
             $pickupDatetime = $pickupDate . ' ' . $pickupTime . ':00';
             
             // Create core booking record
-            $bookingCode = 'AP-' . strtoupper(substr(uniqid(), 7, 5)) . rand(10, 99);
+            $bookingCode = 'AP-' . strtoupper(bin2hex(random_bytes(4)));
             $userId = $_SESSION['user_id'];
             
             try {
@@ -116,164 +118,35 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
         }
     }
 }
+
+$fares = ['sedan' => ['Car, up to 3 people', 35000], 'minivan' => ['Minivan, up to 7', 55000], 'suv' => ['Large 4x4, up to 4', 75000], 'bus' => ['Small bus, up to 22', 120000]];
+$old = static fn(string $key, string $else = ''): string => e((string) ($_POST[$key] ?? $else));
+$pageTitle = 'Airport transfer';
+require __DIR__ . '/includes/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
-  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/style.css?v=<?= uthenga_asset_version('assets/css/style.css') ?>">
-  <style>
-    .transfer-hero {
-      background: linear-gradient(135deg, #1e40af 0%, #1e3a8a 100%);
-      color: #fff;
-      padding: 3rem 0;
-      text-align: center;
-      margin-bottom: 2.5rem;
-    }
-  </style>
-</head>
-<body>
-<?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>
-
-<section class="transfer-hero">
-  <div class="container">
-    <h1 style="font-size: 2.5rem; margin-bottom: 0.5rem;">✈️ Airport transfer</h1>
-    <p>Reliable, comfortable, and timely private airport transfers across Malawi.</p>
-  </div>
-</section>
-
-<main class="container" style="max-width: 800px; padding-bottom: 5rem;">
-  <?php if ($successMsg !== ''): ?>
-    <div class="alert alert-success" style="margin-bottom: 2rem;">
-      <div>
-        <strong>Success!</strong> <?= e($successMsg) ?><br>
-        <span class="text-sm">Please proceed to your dashboard to complete the payment.</span>
-        <div style="margin-top: 1rem;">
-          <a href="<?= BASE_URL ?>dashboard.php" class="btn btn-primary">Go to Dashboard</a>
-        </div>
-      </div>
+<section class="ut-lead"><div class="ut-wrap"><h1>A driver waiting when you land</h1><p>One price for the whole car, agreed before you fly.</p></div></section>
+<div class="ut-wrap">
+  <?php if ($successMsg !== ''): ?><div class="ut-notice" role="status"><strong>We have your request, <?= e($bookingCode) ?>.</strong> You have not paid yet. We will confirm your driver first. <a href="<?= BASE_URL ?>dashboard.php">See it in my tickets</a></div>
+  <?php elseif ($errorMsg !== ''): ?><div class="ut-notice is-bad" role="alert"><?= e($errorMsg) ?></div><?php endif; ?>
+  <div class="ut-ask"><form method="post" action="airport-transfer.php">
+    <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
+    <div>
+      <fieldset><legend>The trip</legend><div class="ut-ask__two">
+        <label>Which way?<select name="transfer_type" class="form-control"><?php foreach (['arrival' => 'From the airport', 'departure' => 'To the airport', 'round_trip' => 'There and back, 10% less'] as $k => $v): ?><option value="<?= $k ?>" <?= $old('transfer_type') === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></label>
+        <label>Airport<select name="airport" class="form-control"><option value="Kamuzu International Airport (LLW)">Kamuzu International, Lilongwe</option><option value="Chileka International Airport (BLZ)">Chileka, Blantyre</option><option value="Mzuzu Airport (ZZU)">Mzuzu</option></select></label></div>
+        <label>Address in town<input class="form-control" name="destination_address" required placeholder="Hotel, or area and street" value="<?= $old('destination_address') ?>"></label>
+        <div class="ut-ask__two"><label>Date<input class="form-control" type="date" name="pickup_date" required min="<?= date('Y-m-d') ?>" value="<?= $old('pickup_date') ?>"></label><label>Time<input class="form-control" type="time" name="pickup_time" required value="<?= $old('pickup_time') ?>"></label></div></fieldset>
+      <fieldset><legend>Who is coming</legend><div class="ut-ask__two">
+        <label>Vehicle<select name="vehicle_type" class="form-control"><?php foreach ($fares as $k => [$v, $f]): ?><option value="<?= $k ?>" data-fare="<?= $f ?>" <?= $old('vehicle_type') === $k ? 'selected' : '' ?>><?= $v ?></option><?php endforeach; ?></select></label>
+        <label>People<input class="form-control" type="number" name="passengers" min="1" max="22" value="<?= $old('passengers', '1') ?>"></label><label>Bags<input class="form-control" type="number" name="luggage_count" min="0" max="30" value="<?= $old('luggage_count', '1') ?>"></label></div>
+        <label>Flight number, or anything the driver should know<textarea class="form-control" name="notes" rows="2" maxlength="500"><?= $old('notes') ?></textarea></label></fieldset>
     </div>
-  <?php endif; ?>
-
-  <?php if ($errorMsg !== ''): ?>
-    <div class="alert alert-danger" style="margin-bottom: 2rem;">
-      <div><strong>Error:</strong> <?= e($errorMsg) ?></div>
-    </div>
-  <?php endif; ?>
-
-  <?php if (!$isLoggedIn): ?>
-    <div class="card" style="padding: 2.5rem; text-align: center;">
-      <div style="font-size: 3rem; margin-bottom: 1rem;">🔒</div>
-      <h3>Authentication Required</h3>
-      <p class="text-muted" style="margin-bottom: 1.5rem;">You need to be logged in to book an airport transfer.</p>
-      <div style="display: flex; gap: 1rem; justify-content: center;">
-        <a href="<?= BASE_URL ?>login.php" class="btn btn-primary">Sign In</a>
-        <a href="<?= BASE_URL ?>register.php" class="btn btn-secondary">Register</a>
-      </div>
-    </div>
-  <?php else: ?>
-    <div class="card" style="padding: 2rem;">
-      <h2 style="margin-bottom: 1.5rem; font-size: 1.5rem;">Schedule Your Transfer</h2>
-      
-      <form method="POST" action="airport-transfer.php">
-        <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
-        
-        <div class="grid grid-cols-2 gap-4">
-          <div class="form-group">
-            <label class="form-label" for="transfer_type">Transfer Type</label>
-            <select name="transfer_type" id="transfer_type" class="form-control" onchange="updateFares()">
-              <option value="arrival">Arrival (Airport to City)</option>
-              <option value="departure">Departure (City to Airport)</option>
-              <option value="round_trip">Round Trip</option>
-            </select>
-          </div>
-          
-          <div class="form-group">
-            <label class="form-label" for="airport">Select Airport</label>
-            <select name="airport" id="airport" class="form-control">
-              <option value="Chileka International Airport (BLZ)">Chileka International Airport (Blantyre)</option>
-              <option value="Kamuzu International Airport (LLW)">Kamuzu International Airport (Lilongwe)</option>
-              <option value="Mzuzu Airport (ZZU)">Mzuzu Airport (Mzuzu)</option>
-            </select>
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="destination_address">City Destination / Pickup Address *</label>
-          <input type="text" name="destination_address" id="destination_address" class="form-control" required placeholder="e.g. Ryalls Hotel, Blantyre or Area 10, Lilongwe">
-        </div>
-
-        <div class="grid grid-cols-2 gap-4">
-          <div class="form-group">
-            <label class="form-label" for="pickup_date">Pickup Date *</label>
-            <input type="date" name="pickup_date" id="pickup_date" class="form-control" required min="<?= date('Y-m-d') ?>">
-          </div>
-          
-          <div class="form-group">
-            <label class="form-label" for="pickup_time">Pickup Time *</label>
-            <input type="time" name="pickup_time" id="pickup_time" class="form-control" required>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-4">
-          <div class="form-group">
-            <label class="form-label" for="vehicle_type">Vehicle Type</label>
-            <select name="vehicle_type" id="vehicle_type" class="form-control" onchange="updateFares()">
-              <option value="sedan">Sedan (Max 3 seats) - MK 35,000</option>
-              <option value="minivan">Minivan (Max 7 seats) - MK 55,000</option>
-              <option value="suv">SUV Executive (Max 4 seats) - MK 75,000</option>
-              <option value="bus">Coaster Bus (Max 22 seats) - MK 120,000</option>
-            </select>
-          </div>
-          
-          <div class="form-group">
-            <label class="form-label" for="passengers">Passengers</label>
-            <input type="number" name="passengers" id="passengers" class="form-control" min="1" max="25" value="1">
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="luggage_count">Luggage Count</label>
-            <input type="number" name="luggage_count" id="luggage_count" class="form-control" min="0" max="20" value="1">
-          </div>
-        </div>
-
-        <div class="form-group">
-          <label class="form-label" for="notes">Special Requirements / Flight Number</label>
-          <textarea name="notes" id="notes" class="form-control" rows="3" placeholder="e.g. Flight ET821 arriving at 12:30 PM. Need child car seat."></textarea>
-        </div>
-
-        <div class="glass-panel" style="padding: 1.5rem; text-align: center; margin-bottom: 1.5rem;">
-          <div class="text-sm text-muted">Estimated Fare</div>
-          <div id="estimated-fare" style="font-size: 2rem; font-weight: 800; color: var(--clr-accent);">MK 35,000</div>
-          <div class="text-xs text-muted" style="margin-top: 0.25rem;">Includes direct private driver, toll fees, airport entry, and insurance.</div>
-        </div>
-
-        <button type="submit" class="btn btn-primary btn-lg" style="width: 100%;">Book Transfer Now</button>
-      </form>
-    </div>
-  <?php endif; ?>
-</main>
-
+    <aside class="ut-stub">Whole vehicle<b id="fare"><?= formatMWK(35000) ?></b>
+      <?php if ($isLoggedIn): ?><p>You pay after we confirm the driver.</p><button class="btn btn-primary">Ask for this driver</button>
+      <?php else: ?><p>Sign in so we can reach you about your driver.</p><a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= rawurlencode(BASE_URL . 'airport-transfer.php') ?>">Sign in to book</a><p style="margin:1rem 0 0"><a href="<?= BASE_URL ?>register.php">Create an account</a></p><?php endif; ?></aside>
+  </form></div>
+</div>
 <script>
-function updateFares() {
-  var vType = document.getElementById('vehicle_type').value;
-  var tType = document.getElementById('transfer_type').value;
-  
-  var fare = 35000;
-  if (vType === 'minivan') fare = 55000;
-  if (vType === 'suv') fare = 75000;
-  if (vType === 'bus') fare = 120000;
-  
-  if (tType === 'round_trip') {
-    fare = fare * 1.8;
-  }
-  
-  document.getElementById('estimated-fare').textContent = 'MK ' + fare.toLocaleString();
-}
+(function () { var f = document.querySelector('.ut-ask form'), show = function () { document.getElementById('fare').textContent = 'MK ' + Math.round(f.vehicle_type.selectedOptions[0].dataset.fare * (f.transfer_type.value === 'round_trip' ? 1.8 : 1)).toLocaleString('en-US'); }; f.addEventListener('change', show); show(); })();
 </script>
-
-<?php require_once __DIR__ . '/includes/footer.php'; ?>
-</body>
-</html>
+<?php require __DIR__ . '/includes/footer.php';

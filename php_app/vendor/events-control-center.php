@@ -66,10 +66,10 @@ foreach ($ewTicketPreviewTpls as $ewTpl) {
 }
 
 $pageTitle = 'Event Services Control Center | Uthenga';
-$userName  = (string) ($_SESSION['user_name'] ?? 'Daniel Chirwa');
+$userName  = (string) ($_SESSION['user_name'] ?? 'Organiser');
 $vendorId  = (string) ($_SESSION['user_id'] ?? '');
-$userFirstName = explode(' ', trim($userName))[0] ?: 'Daniel';
-$userLastName = trim((string) preg_replace('/^\S+\s+/', '', (string) $userName)) ?: 'Chirwa';
+$userFirstName = explode(' ', trim($userName))[0] ?: 'Organiser';
+$userLastName = trim((string) preg_replace('/^\S+\s+/', '', (string) $userName)) ?: '';
 $userRoleLabel = 'Event Organizer';
 ?>
 <!DOCTYPE html>
@@ -380,6 +380,7 @@ $userRoleLabel = 'Event Organizer';
     .vc-fac-cb { display:flex; gap:0.4rem; align-items:center; font-size:0.72rem; cursor:pointer; }
   </style>
 
+  <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/console-skin.css?v=<?= uthenga_asset_version('assets/css/console-skin.css') ?>">
 </head>
 <body class="ecc-page">
 
@@ -403,18 +404,6 @@ $userRoleLabel = 'Event Organizer';
     </div>
 
     <div class="acc-header-right">
-      <!-- Preserved Date Component (Clean Vector Calendar SVG Icon, No Emojis) -->
-      <div class="ecc-date-pill">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-        <span><?= date('l, d M Y') ?></span>
-      </div>
-
-      <!-- AI Assistant Panel Toggle -->
-      <button type="button" class="acc-theme-btn ecc-ai-btn" id="ecc-ai-toggle" onclick="toggleAiPanel()" aria-label="Toggle AI assistant" title="Toggle AI Assistant Panel">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.9 2.4 2.4.9-2.4.9-.9 2.4-.9-2.4-2.4-.9 2.4-.9z"/></svg>
-        <span>AI Copilot</span>
-      </button>
-
       <!-- Theme Switcher Button -->
       <button type="button" class="acc-theme-btn" id="ecc-theme-toggle" onclick="toggleEventsTheme()">
         <svg id="ecc-theme-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
@@ -426,55 +415,6 @@ $userRoleLabel = 'Event Organizer';
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex:none"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
         <span>Back to Dashboard</span>
       </a>
-
-      <!-- Notifications Bell -->
-      <div class="acc-hd-wrap" style="position:relative;">
-        <button type="button" class="acc-icon-btn" id="ecc-bell-btn" onclick="eccHdToggle('ecc-notif-pop')" aria-label="Notifications">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
-          <span class="acc-icon-badge" id="ecc-bell-badge">3</span>
-        </button>
-        <div class="acc-hd-pop" id="ecc-notif-pop">
-          <div class="acc-hd-pop-hd"><b>Notifications</b><button onclick="eccNotifMarkAll()">Mark all read</button></div>
-          <div id="ecc-notif-pop-body">
-            <div class="acc-notif-item unread" onclick="switchEccModule('events')">
-              <div class="acc-notif-ico" style="background:rgba(16,185,129,0.14);color:#10b981">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-              </div>
-              <div><b>Malawi Innovation Summit</b><small>15 new tickets sold</small></div>
-              <span class="t">now</span>
-            </div>
-            <div class="acc-notif-item unread" onclick="switchEccModule('attendees')">
-              <div class="acc-notif-ico" style="background:rgba(56,189,248,0.14);color:#60a5fa">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/></svg>
-              </div>
-              <div><b>Check-In LIVE Ready</b><small>245 attendees verified</small></div>
-              <span class="t">today</span>
-            </div>
-          </div>
-          <div class="acc-hd-pop-ft"><a href="#mod-events" onclick="switchEccModule('events')">View All Activity</a></div>
-        </div>
-      </div>
-
-      <!-- Messages Chat Icon -->
-      <div class="acc-hd-wrap" style="position:relative;">
-        <button type="button" class="acc-icon-btn" id="ecc-msg-btn" onclick="eccHdToggle('ecc-msg-pop')" aria-label="Messages">
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-          <span class="acc-icon-badge" id="ecc-msg-badge">1</span>
-        </button>
-        <div class="acc-hd-pop" id="ecc-msg-pop">
-          <div class="acc-hd-pop-hd"><b>Messages</b><button onclick="eccMsgMarkAll()">Mark all read</button></div>
-          <div id="ecc-msg-pop-body">
-            <div class="acc-notif-item unread" onclick="switchEccModule('messages')">
-              <div class="acc-notif-ico" style="background:rgba(139,92,246,0.14);color:#a78bfa">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-              </div>
-              <div><b>Uthenga Support</b><small>Event listing published successfully</small></div>
-              <span class="t">today</span>
-            </div>
-          </div>
-          <div class="acc-hd-pop-ft"><a href="#mod-messages" onclick="switchEccModule('messages')">Open Messages</a></div>
-        </div>
-      </div>
 
       <!-- User Profile Pill & Account Menu -->
       <div class="acc-hd-wrap" style="position:relative;">
@@ -528,7 +468,6 @@ $userRoleLabel = 'Event Organizer';
 
         <a class="ecc-nav-item" data-mod="check-in" onclick="switchEccModule('check-in')">
           <div class="ecc-nav-left"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg><span>Check-In</span></div>
-          <span class="ecc-nav-badge red">LIVE</span>
         </a>
 
         <div class="ecc-nav-group-label">Event Business</div>
@@ -559,7 +498,6 @@ $userRoleLabel = 'Event Organizer';
 
         <a class="ecc-nav-item" data-mod="messages" onclick="switchEccModule('messages')">
           <div class="ecc-nav-left"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span>Messages</span></div>
-          <span class="ecc-nav-badge purple">12</span>
         </a>
 
         <div class="ecc-nav-group-label">System</div>
@@ -2740,78 +2678,9 @@ $userRoleLabel = 'Event Organizer';
 
     </main>
 
-    <!-- PERSISTENT RIGHT AI PANEL (NEVER DISAPPEARS ACROSS TABS) -->
-    <aside class="ecc-right-ai-panel">
-      <div class="ecc-ai-header">
-        <div class="ecc-ai-header-title">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-          <span>AI Event Assistant</span>
-        </div>
-        <span class="ecc-pill purple" style="font-size:0.6rem;">COPILOT</span>
-      </div>
-
-      <!-- Proactive Recommendation 1 -->
-      <div class="ecc-ai-card">
-        <p><strong>VIP tickets nearly sold out!</strong><br>Only 220 VIP passes left for Worship Concert 2026.</p>
-        <button type="button" class="ecc-btn ecc-btn-secondary" style="width:100%;font-size:0.72rem;" onclick="TicketsControlCenter.newTicketType()">Increase Price / Cap</button>
-      </div>
-
-      <!-- Proactive Recommendation 2 -->
-      <div class="ecc-ai-card">
-        <p><strong>Sales velocity increased</strong><br>Ticket sales are 34% higher than last week.</p>
-        <button type="button" class="ecc-btn ecc-btn-secondary" style="width:100%;font-size:0.72rem;" onclick="switchEccModule('analytics')">View Insights</button>
-      </div>
-
-      <!-- Proactive Recommendation 3 -->
-      <div class="ecc-ai-card">
-        <p><strong>Parking capacity near limit.</strong><br>Expected 1,840 cars at Gate A in 40 mins. Review parking plan.</p>
-        <button type="button" class="ecc-btn ecc-btn-secondary" style="width:100%;font-size:0.72rem;" onclick="switchEccModule('venues')">Review Venue Layout</button>
-      </div>
-
-      <!-- Quick Actions List inside AI Panel -->
-      <div style="margin-top:auto;padding-top:1rem;border-top:1px solid var(--ecc-border);">
-        <label style="font-size:0.72rem;font-weight:800;color:var(--ecc-text);display:block;margin-bottom:0.6rem;">Quick Actions</label>
-        <div style="display:flex;flex-direction:column;gap:0.4rem;">
-          <button type="button" class="ecc-btn ecc-btn-secondary" style="font-size:0.74rem;justify-content:flex-start;gap:0.5rem;" onclick="openEccModal('modal-add-ticket')">
-            <span>+</span><span>Create Ticket Type</span>
-          </button>
-          <button type="button" class="ecc-btn ecc-btn-secondary" style="font-size:0.74rem;justify-content:flex-start;gap:0.5rem;" onclick="switchEccModule('check-in')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2"/><path d="M17 3h2a2 2 0 0 1 2 2v2"/><path d="M21 17v2a2 2 0 0 1-2 2h-2"/><path d="M7 21H5a2 2 0 0 1-2-2v-2"/></svg>
-            <span>Scan Ticket</span>
-          </button>
-          <button type="button" class="ecc-btn ecc-btn-secondary" style="font-size:0.74rem;justify-content:flex-start;gap:0.5rem;" onclick="switchEccModule('check-in')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
-            <span>View Check-In LIVE</span>
-            <span class="ecc-nav-badge red" style="margin-left:auto;">LIVE</span>
-          </button>
-          <button type="button" class="ecc-btn ecc-btn-secondary" style="font-size:0.74rem;justify-content:flex-start;gap:0.5rem;" onclick="eccNotify('Reminder notification sent to 2,847 ticket holders!')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 17H2a3 3 0 0 0 3-3V9a7 7 0 0 1 14 0v5a3 3 0 0 0 3 3zm-8.27 4a2 2 0 0 1-3.46 0"/></svg>
-            <span>Send Event Reminder</span>
-          </button>
-          <button type="button" class="ecc-btn ecc-btn-secondary" style="font-size:0.74rem;justify-content:flex-start;gap:0.5rem;" onclick="TicketsControlCenter.exportData('sales')">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Download Sales Report</span>
-          </button>
-        </div>
-      </div>
-    </aside>
 
   </div>
 
-  <!-- BOTTOM STATUS BAR -->
-  <footer class="ecc-bottom-bar">
-    <div class="ecc-status-item">
-      <div class="ecc-status-dot"></div>
-      <span>Live Sync: <strong>Connected</strong></span>
-      <span>·</span>
-      <span>3 Active Events</span>
-    </div>
-    <div class="ecc-status-item">
-      <span>Real-time Ticker: <strong>+1 Ticket Sold (VIP MK 25,000)</strong> 2m ago</span>
-      <span>·</span>
-      <span>Uthenga Event OS v2.4</span>
-    </div>
-  </footer>
 
 </div>
 
@@ -8234,18 +8103,18 @@ $userRoleLabel = 'Event Organizer';
   /* ── Header: Theme Toggle & Popover Handlers ──────────────── */
   function applyEventsTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    localStorage.setItem('uthenga_ecc_theme', theme);
+    localStorage.setItem('uthenga-theme', theme); document.cookie = 'uthenga-theme=' + theme + '; path=/; max-age=31536000; SameSite=Lax';
     var btn  = document.getElementById('ecc-theme-toggle');
     var icon = document.getElementById('ecc-theme-icon');
     var text = document.getElementById('ecc-theme-text');
     if (theme === 'light') {
-      if (text) text.textContent = 'Light Mode';
+      if (text) text.textContent = 'Dark mode';
       if (icon) icon.innerHTML = '<path d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0z"/>';
       // Swap logo images to light variant
       document.querySelectorAll('.logo-img.logo-dark').forEach(function(img) { img.style.display = 'none'; });
       document.querySelectorAll('.logo-img.logo-light').forEach(function(img) { img.style.display = ''; });
     } else {
-      if (text) text.textContent = 'Dark Mode';
+      if (text) text.textContent = 'Light mode';
       if (icon) icon.innerHTML = '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
       document.querySelectorAll('.logo-img.logo-dark').forEach(function(img) { img.style.display = ''; });
       document.querySelectorAll('.logo-img.logo-light').forEach(function(img) { img.style.display = 'none'; });
@@ -8256,7 +8125,7 @@ $userRoleLabel = 'Event Organizer';
     applyEventsTheme(cur === 'dark' ? 'light' : 'dark');
   };
   (function() {
-    var saved = localStorage.getItem('uthenga_ecc_theme') || 'dark';
+    var saved = localStorage.getItem('uthenga-theme') || document.documentElement.dataset.theme || 'light';
     applyEventsTheme(saved);
   })();
 
@@ -9812,6 +9681,7 @@ save().then(function(res) {
   });
 })();
 </script>
+<script src="<?= BASE_URL ?>assets/js/dashboard-console.js?v=<?= uthenga_asset_version('assets/js/dashboard-console.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/finance-console.js?v=<?= uthenga_asset_version('assets/js/finance-console.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/analytics-console.js?v=<?= uthenga_asset_version('assets/js/analytics-console.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/messages-console.js?v=<?= uthenga_asset_version('assets/js/messages-console.js') ?>"></script>
@@ -9865,6 +9735,7 @@ save().then(function(res) {
   }, true);
 }());
 </script>
+<script>DashboardConsole.init();</script>
 <script src="<?= BASE_URL ?>assets/js/main.js?v=<?= uthenga_asset_version('assets/js/main.js') ?>"></script>
 </body>
 </html>

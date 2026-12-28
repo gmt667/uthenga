@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_message'])) {
             $errorMsg = 'Please enter a valid email address.';
         } else {
             // Save to support tickets or simulate mailing
-            $ticketId = 'MSG-' . rand(1000, 9999);
+            $ticketId = 'MSG-' . strtoupper(bin2hex(random_bytes(4)));
             
             // If logged in, associate with user_id
             $userId = $_SESSION['user_id'] ?? null;
@@ -36,13 +36,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['send_message'])) {
                 // We can insert this contact message as a technical support ticket in support_tickets table
                 // so the admin can review it! This is very clever and makes the platform fully integrated!
                 dbExecute(
-                    'INSERT INTO support_tickets (id, customer_id, customer_name, subject, message, category, status) VALUES (?,?,?,?,?,?,?)',
-                    [$ticketId, $userId ?? 'guest', $userName, "[Contact Form] " . $subject, "From: $name ($email)\n\n" . $message, 'Technical', 'Open']
+                    'INSERT INTO support_tickets (id, customer_id, customer_name, customer_email, subject, message, category, status) VALUES (?,?,?,?,?,?,?,?)',
+                    [$ticketId, $userId, $userName, $email, "[Contact Form] " . $subject, "From: $name ($email)\n\n" . $message, 'Technical', 'open']
                 );
                 $successMsg = 'Thank you! Your message has been sent. Reference ID: #' . $ticketId . '. We will contact you soon.';
             } catch (Exception $e) {
-                // Fallback to simulation success
-                $successMsg = 'Thank you! Your message has been sent. We will get back to you shortly.';
+                error_log('[Contact] ' . $e->getMessage());
+                $errorMsg = 'Your message was not sent. Please try again, or call us on the number below.';
             }
         }
     }

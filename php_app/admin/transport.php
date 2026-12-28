@@ -56,8 +56,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
         } elseif ($postAction === 'delete_seat_class') {
             $scId = (int)($_POST['sc_id'] ?? 0);
             if ($scId) {
-                dbExecute('DELETE FROM seat_classes WHERE id=?', [$scId]);
-                $actionMsg = 'Seat class removed.';
+                dbExecute('UPDATE seat_classes SET is_active = 0 WHERE id = ?', [$scId]);
+                $actionMsg = 'That seat type is no longer on sale. Tickets already sold still work.';
             }
         }
     }
@@ -92,7 +92,7 @@ if ($tab === 'mbanda') {
     // Pre-load seat classes
     $seatMap = [];
     foreach ($listings as $l) {
-        $seatMap[$l['id']] = dbQuery("SELECT * FROM seat_classes WHERE listing_id=? ORDER BY sort_order, id", [$l['id']]);
+        $seatMap[$l['id']] = dbQuery("SELECT * FROM seat_classes WHERE listing_id=? AND is_active=1 ORDER BY sort_order, id", [$l['id']]);
     }
 }
 ?>
@@ -234,7 +234,7 @@ if (($_GET['export'] ?? '') === 'csv') {
           ?>
 
           <tr id="t-row-<?= e($l['id']) ?>">
-            <td><img src="<?= e($l['image'] ?: '/assets/images/placeholder.png') ?>" alt="" style="width:64px;height:46px;object-fit:cover;border-radius:6px;"></td>
+            <td><img src="<?= e(preg_match('#^(https?:)?/#', (string) $l['image']) ? $l['image'] : BASE_URL . ($l['image'] ?: 'assets/images/favicon.png')) ?>" alt="" style="width:64px;height:46px;object-fit:cover;border-radius:6px;"></td>
             <td>
               <div style="font-weight:700;font-size:0.875rem;"><?= e($l['title']) ?></div>
               <div class="text-xs text-muted"><?= uthenga_public_icon_svg('pin') ?> <?= e($l['location']) ?></div>
