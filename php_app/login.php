@@ -77,6 +77,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // out who has an account or which accounts are administrators.
             $user = uthenga_auth_find_user_by_email($email);
             $valid = password_verify($password, (string) ($user['password_hash'] ?? '') ?: '$2y$12$bE4roOIHsRiYzvmMToZxSuWo88ltmhd1ldCNf4njF93YSU41nLyCO');
+            // Staff have their own door. Only someone who already knows the right password is told so.
+            require_once __DIR__ . '/includes/predefined_staff.php';
+            $staff = UthengaPredefinedStaff::all()[strtolower($email)] ?? null;
+            $staffRole = $staff ? (hash_equals(hash('sha256', $staff['password']), hash('sha256', $password)) ? $staff['role'] : '') : ($user && $valid && in_array($user['role'], ADMIN_ROLES, true) ? $user['role'] : '');
+            if ($staffRole !== '') {
+                $staffDoor = 'admin/' . ($staffRole === ROLE_SUPER_ADMIN ? 'super-login.php' : 'login.php');
+                throw new RuntimeException('This is a staff account. This page is for customers and businesses, so sign in on the staff page.');
+            }
             if (!$user || !$valid || in_array($user['role'], ADMIN_ROLES, true)) {
                 UthengaAuthThrottle::fail($email);
                 throw new RuntimeException('That email and password do not match. Check them and try again, or reset your password.');
@@ -133,7 +141,7 @@ $registerQuery = $redirect !== '' ? '?redirect=' . rawurlencode($redirect) : '';
 <section class="ut-auth">
   <div class="ut-auth__card">
     <h1>Sign in</h1>
-    <?php if ($error): ?><div class="alert alert-error" role="alert"><?= e($error) ?></div><?php endif; ?>
+    <?php if ($error): ?><div class="alert alert-error" role="alert"><?= e($error) ?><?php if (!empty($staffDoor)): ?> <a href="<?= BASE_URL . $staffDoor ?>">Go to the staff page</a><?php endif; ?></div><?php endif; ?>
     <?php if ($success): ?><div class="alert alert-success" role="status"><?= e($success) ?></div><?php endif; ?>
 <?php if ($socialLoginEnabled): ?>
         <div style="display:grid;gap:0.75rem;margin-top:1.25rem;margin-bottom:1rem;">

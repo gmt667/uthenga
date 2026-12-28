@@ -19,7 +19,7 @@ if ($isAdminLogout) {
                 $_SESSION['user_name'] ?? 'Administrator',
                 $_SESSION['user_role'] ?? 'Administrator',
                 'Admin Logout',
-                'result=success',
+                '',
             ]
         );
     } catch (Throwable $error) {
