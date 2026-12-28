@@ -21,6 +21,11 @@ final class UthengaTieApi
     public static function requireAuthenticatedUser(): array
     {
         if (!isLoggedIn()) throw UthengaTieErrors::authentication();
+        // A business the office has not approved, or has paused, cannot sell or drive from any of these, whatever page it came from.
+        if (in_array((string) ($_SESSION['user_role'] ?? ''), VENDOR_ROLES, true) && preg_match('~/api/tie/(?:vendor|schedule|trip|passenger|driver-settings|earnings|vehicle|coordination)/~', (string) ($_SERVER['SCRIPT_NAME'] ?? ''))) {
+            require_once __DIR__ . '/../auth_check.php';
+            if (vendorStanding((string) $_SESSION['user_id']) !== 'approved') throw UthengaTieErrors::authorization();
+        }
         return ['id' => (string) $_SESSION['user_id'], 'role' => (string) ($_SESSION['user_role'] ?? '')];
     }
 

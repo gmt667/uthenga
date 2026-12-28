@@ -8,7 +8,7 @@ requireLogin(VENDOR_ROLES);
 
 $vendorId = (string) $_SESSION['user_id'];
 $profile = dbQueryOne('SELECT * FROM vendor_profiles WHERE vendor_id = ?', [$vendorId]);
-if (!$profile) redirect(BASE_URL . 'vendor/pending.php');
+if (!$profile) redirect(BASE_URL . 'vendor/portal.php');
 // Once checked, ID details are changed by asking the office, not by the account itself.
 $locked = !empty($profile['id_number_enc']);
 $errors = [];

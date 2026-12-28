@@ -113,6 +113,9 @@ function renderDashboardChromeStart(array $options = []): void
         'vendor/portal.php?tab=bookings' => [$words[4], 'list'], 'vendor/portal.php?tab=customers' => [$words[5], 'users'],
         'vendor/get-paid.php' => ['Scan to pay', 'qr'], ...(in_array($kind, ['event', 'tour'], true) ? ['vendor/promo-codes.php' => ['Promo codes', 'star']] : []), 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
     ];
+    // A business still being checked sees only what works for it now.
+    $waiting = vendorStanding($vendorId) === 'waiting';
+    if ($waiting) { $links = ['vendor/portal.php' => ['Get ready', $words[1]]] + ($kind === 'tour' ? ['vendor/tours-control-center.php' => ['Tours', 'map']] : []); $services = ['mine' => [], 'other' => []]; }
     $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys($services['mine']))), [$kind]);
     $link = static function (string $href, string $label, string $icon) use ($active): string {
         return '<a href="' . BASE_URL . e($href) . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . dashboard_icon_svg($icon) . '<span>' . e($label) . '</span></a>';
@@ -137,7 +140,7 @@ function renderDashboardChromeStart(array $options = []): void
 <body class="vw">
   <a class="sr-only" href="#vw-main">Skip to content</a>
   <aside class="vw-side" id="vw-side">
-    <a class="vw-brand" href="<?= BASE_URL ?>vendor/portal.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span><?= e(uthenga_vendor_business_name($vendorId)) ?></span></a>
+    <a class="vw-brand" href="<?= BASE_URL ?>vendor/portal.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span><?= e(uthenga_vendor_business_name($vendorId)) ?><?= $waiting ? '<small>Waiting for approval</small>' : '' ?></span></a>
     <?php if ($others): ?><p class="vw-switch">Also yours: <?php foreach ($others as $n => $o): ?><a href="<?= BASE_URL ?>vendor/portal.php?as=<?= e($o) ?>"><?= ['event' => 'events', 'transport' => 'transport', 'accommodation' => 'accommodation', 'tour' => 'tours'][$o] ?? e($o) ?></a> <?php endforeach; ?></p><?php endif; ?>
     <nav aria-label="Business">
       <?php foreach ($links as $href => [$label, $icon]) echo $link($href, $label, $icon); ?>

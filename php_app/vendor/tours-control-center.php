@@ -2,13 +2,14 @@
 /** Tours: write them, set dates and group size, see who is on each departure. */
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/auth_check.php';
-requireApprovedVendor();
+requireWaitingVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
 require_once __DIR__ . '/../includes/vendor_workspace.php';
 require_once __DIR__ . '/../includes/image_upload.php';
 
 $vendorId = (string) $_SESSION['user_id'];
 $self = BASE_URL . 'vendor/tours-control-center.php';
+$waiting = vendorStanding($vendorId) === 'waiting'; // may write tours; none can be seen until the office says yes
 $tourId = trim((string) ($_GET['tour'] ?? ''));
 $errors = [];
 $tour = null;
@@ -24,7 +25,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $errors[] = 'Your session has expired. Please refresh the page and try again.';
     } elseif (isset($_POST['visibility'], $tour)) {
         $show = $_POST['visibility'] === 'show';
-        if ($show && !uthenga_tour_open_dates($tour)) {
+        if ($waiting) {
+            $errors[] = 'We are still checking your business. Your tour goes on the website by itself when you are approved.';
+        } elseif ($show && !uthenga_tour_open_dates($tour)) {
             $errors[] = 'Add at least one future date before you show this tour.';
         } else {
             dbExecute('UPDATE listings SET is_active = ? WHERE id = ? AND vendor_id = ?', [$show ? 1 : 0, $tour['id'], $vendorId]);
@@ -70,18 +73,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $meta = array_merge($meta, ['durationDays' => $days, 'maxGroupSize' => $group, 'pricePerPerson' => $price, 'datesAvailable' => $dates, 'itinerary' => $plan,
             'included' => $field('included', 1500), 'meetingPoint' => $field('meeting')]);
         if (!$errors) {
+            if ($waiting) $meta['showWhenApproved'] = true; else unset($meta['showWhenApproved']);
             $json = json_encode($meta, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
             if ($tour) {
                 dbExecute('UPDATE listings SET title = ?, description = ?, location = ?, image = ?, meta = ? WHERE id = ? AND vendor_id = ?', [$title, $description, $location, $image, $json, $tour['id'], $vendorId]);
                 $id = $tour['id'];
             } else {
                 $id = 'tour-' . bin2hex(random_bytes(5));
-                $live = array_filter($dates, static fn(string $d): bool => $d > date('Y-m-d')) ? 1 : 0;
+                $live = $waiting ? 0 : (array_filter($dates, static fn(string $d): bool => $d > date('Y-m-d')) ? 1 : 0);
                 dbExecute("INSERT INTO listings (id, listing_type, title, description, location, image, vendor_id, vendor_name, is_active, meta) VALUES (?, 'tour', ?, ?, ?, ?, ?, ?, ?, ?)", [$id, $title, $description, $location, $image, $vendorId, uthenga_vendor_business_name($vendorId), $live, $json]);
             }
             uthenga_cache_invalidate();
             logAction($tour ? 'Updated Tour' : 'Created Tour', "Tour \"$title\" ($id)");
-            $_SESSION['vendor_notice'] = ['good', 'Tour saved.'];
+            $_SESSION['vendor_notice'] = ['good', $waiting ? 'Tour saved. It goes on the website when we have approved your business.' : 'Tour saved.'];
             redirect($self . '?tour=' . rawurlencode($id));
         }
         $tour = array_merge($tour ?? ['id' => '', 'is_active' => 0], ['title' => $title, 'description' => $description, 'location' => $location, 'image' => $image, 'meta' => json_encode($meta)]);
@@ -97,14 +101,14 @@ if ($errors) { echo '<div class="alert alert-error" role="alert"><strong>Not sav
 
 if ($tourId === ''): ?>
   <?php if (!$tours): ?>
-    <p class="cx-none">You have no tours yet. Add one with a price, a group size and the dates it runs, and people can book it straight away.</p>
+    <p class="cx-none">You have no tours yet. Add one with a price, a group size and the dates it runs, and people can book it <?= $waiting ? 'as soon as we have approved you' : 'straight away' ?>.</p>
   <?php endif; ?>
   <?php foreach ($tours as $t): $m = json_decode((string) $t['meta'], true) ?: []; $open = uthenga_tour_open_dates($t); ?>
     <article class="vw-tour">
       <img src="<?= e($t['image']) ?>" alt="">
       <div><h2><a href="<?= $self ?>?tour=<?= rawurlencode($t['id']) ?>"><?= e($t['title']) ?></a></h2>
         <p><?= e($t['location']) ?>. <?= (int) ($m['durationDays'] ?? 1) ?> <?= (int) ($m['durationDays'] ?? 1) === 1 ? 'day' : 'days' ?>, <?= formatMWK((float) ($m['pricePerPerson'] ?? 0)) ?> each.</p>
-        <p><?= $t['is_active'] ? 'On the website' : 'Hidden' ?></p></div>
+        <p><?= $t['is_active'] ? 'On the website' : ($waiting ? 'Shows when you are approved' : 'Hidden') ?></p></div>
       <?php if (!$open): ?><p class="vw-tour__none">No future dates. <a href="<?= $self ?>?tour=<?= rawurlencode($t['id']) ?>#dates">Add dates</a></p>
       <?php else: ?><ol><?php foreach (array_slice($open, 0, 4) as $d): $size = max(1, (int) ($m['maxGroupSize'] ?? 1)); $left = uthenga_tour_places_left($t, $d); ?><li><span><?= date('j M Y', strtotime($d)) ?></span><i><b style="width:<?= round(($size - $left) / $size * 100) ?>%"></b></i><span><?= $left < 1 ? 'Full' : ($size - $left) . ' of ' . $size ?></span></li><?php endforeach; ?></ol><?php endif; ?>
     </article>

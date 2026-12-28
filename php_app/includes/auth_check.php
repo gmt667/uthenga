@@ -271,31 +271,33 @@ function requireRecentAdminReauthentication(string $category): void {
     redirect(BASE_URL . 'admin/reauthenticate.php?category=' . rawurlencode($category) . '&return=' . rawurlencode($returnTo));
 }
 
+/** 'approved', 'waiting', 'rejected' or 'suspended'. */
+function vendorStanding(string $vendorId): string {
+    static $known = [];
+    if (isset($known[$vendorId])) return $known[$vendorId];
+    $one = static function (string $sql) use ($vendorId): string {
+        try { return strtolower((string) (dbQueryOne($sql, [$vendorId])['v'] ?? '')); } catch (Throwable $e) { return ''; /* table absent */ }
+    };
+    // The office turning a business down or pausing it wins over any older yes.
+    $account = $one('SELECT account_status AS v FROM users WHERE id = ?');
+    if (in_array($account, ['suspended', 'rejected'], true)) return $known[$vendorId] = $account;
+    $yes = $one('SELECT is_approved AS v FROM users WHERE id = ?') === '1' || $one('SELECT approval_status AS v FROM vendor_profiles WHERE vendor_id = ?') === 'approved' || $one('SELECT status AS v FROM vendors WHERE user_id = ?') === 'approved';
+    return $known[$vendorId] = $yes ? 'approved' : 'waiting';
+}
+
+/** Pages a new business may use while the office checks it: nothing on them can be seen or bought by customers. */
+function requireWaitingVendor(): void {
+    requireLogin(VENDOR_ROLES);
+    if (in_array(vendorStanding((string) $_SESSION['user_id']), ['rejected', 'suspended'], true)) redirect(BASE_URL . 'vendor/pending.php');
+}
+
 function requireVendor(): void {
     requireLogin(VENDOR_ROLES);
-
-    $vendor = null;
-    try {
-        $vendor = dbQueryOne('SELECT status FROM vendors WHERE user_id = ?', [$_SESSION['user_id']]);
-    } catch (Throwable $e) { /* table absent */ }
-
-    $profile = null;
-    try {
-        $profile = dbQueryOne('SELECT approval_status FROM vendor_profiles WHERE vendor_id = ?', [$_SESSION['user_id']]);
-    } catch (Throwable $e) { /* table absent */ }
-
-    $user = null;
-    try {
-        $user = dbQueryOne('SELECT is_approved FROM users WHERE id = ?', [$_SESSION['user_id']]);
-    } catch (Throwable $e) { /* fallback */ }
-
-    $vendorApproved = $vendor && strtolower((string) $vendor['status']) === 'approved';
-    $legacyApproved = $profile && strtolower((string) $profile['approval_status']) === 'approved';
-    $userApproved   = $user && !empty($user['is_approved']);
-
-    if (!$vendorApproved && !$legacyApproved && !$userApproved) {
-        redirect(BASE_URL . 'vendor/pending.php');
-    }
+    $standing = vendorStanding((string) $_SESSION['user_id']);
+    if ($standing === 'approved') return;
+    if ($standing !== 'waiting') redirect(BASE_URL . 'vendor/pending.php');
+    $_SESSION['vendor_notice'] = ['good', 'That opens as soon as we have approved your business.'];
+    redirect(BASE_URL . 'vendor/portal.php');
 }
 
 function requireCustomer(): void {

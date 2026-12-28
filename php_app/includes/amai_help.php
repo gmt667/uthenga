@@ -181,10 +181,12 @@ function amai_wikipedia(string $question): ?array
     if (!function_exists('curl_init') || uthenga_env('UTHENGA_AI_WIKIPEDIA', 'on') === 'off') return null;
     $words = amai_words($question);
     if (!$words || count($words) > 8) return null;
-    $file = __DIR__ . '/../cache/wiki_' . hash('sha256', implode(' ', $words)) . '.json';
+    // The search wants whole words; the shortened ones are only for checking what comes back.
+    $whole = trim(preg_replace(['/\b(?:who|what|when|where|why|how|which|tell|me|about|is|are|was|were|the|a|an|of|in|do|does|did|you|know|please|malawi)\b/i', '/[^\p{L}\p{N} ]+/u', '/\s+/'], ['', ' ', ' '], $question));
+    $file = __DIR__ . '/../cache/wiki_' . hash('sha256', $whole) . '.json';
     $raw = is_file($file) && filemtime($file) > time() - 604800 ? (string) file_get_contents($file) : '';
     if ($raw === '') {
-        $ask = curl_init(rtrim((string) uthenga_env('UTHENGA_AI_WIKIPEDIA_URL', 'https://en.wikipedia.org/w/api.php'), '?') . '?' . http_build_query(['action' => 'query', 'format' => 'json', 'generator' => 'search', 'gsrsearch' => implode(' ', $words) . ' Malawi', 'gsrlimit' => 4, 'prop' => 'extracts|info', 'exintro' => 1, 'explaintext' => 1, 'exsentences' => 3, 'exlimit' => 'max', 'inprop' => 'url']));
+        $ask = curl_init(rtrim((string) uthenga_env('UTHENGA_AI_WIKIPEDIA_URL', 'https://en.wikipedia.org/w/api.php'), '?') . '?' . http_build_query(['action' => 'query', 'format' => 'json', 'generator' => 'search', 'gsrsearch' => $whole . ' Malawi', 'gsrlimit' => 4, 'prop' => 'extracts|info', 'exintro' => 1, 'explaintext' => 1, 'exsentences' => 3, 'exlimit' => 'max', 'inprop' => 'url']));
         curl_setopt_array($ask, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 5, CURLOPT_CONNECTTIMEOUT => 3, CURLOPT_USERAGENT => 'UthengaAI/1.0 (' . PUBLIC_BASE_URL . '; ' . SUPPORT_EMAIL . ')']);
         $raw = (string) curl_exec($ask);
         $status = curl_getinfo($ask, CURLINFO_HTTP_CODE);

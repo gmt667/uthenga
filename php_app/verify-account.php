@@ -30,7 +30,7 @@ $finish = static function (array $user): never {
     $isVendor = in_array($user['role'], VENDOR_ROLES, true);
     uthenga_auth_login_user($user);
     logAction('Account Verified', 'Confirmed by one-time code.');
-    if ($isVendor && empty($user['is_approved'])) redirect(BASE_URL . 'vendor/pending.php');
+    if ($isVendor && empty($user['is_approved'])) redirect(BASE_URL . 'vendor/portal.php');
     if ($target !== '') redirect($target);
     redirectByRole((string) $user['role']);
 };

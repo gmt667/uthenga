@@ -6,7 +6,7 @@
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 
-requireApprovedVendor();
+requireWaitingVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
 
 $vendorId = (string) ($_SESSION['user_id'] ?? '');

@@ -27,7 +27,8 @@ function vendor_news(string $vendorId): void
 /** A new business sees what to do first instead of a page of zeros. False once something is on sale or has been booked. */
 function vendor_start_here(string $vendorId, string $kind): bool
 {
-    if (dbCount('SELECT COUNT(*) FROM listings WHERE vendor_id = ? AND is_active = 1', [$vendorId]) > 0 || dbCount('SELECT COUNT(*) FROM bookings b INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ?', [$vendorId]) > 0) return false;
+    $waiting = vendorStanding($vendorId) === 'waiting';
+    if (!$waiting) if (dbCount('SELECT COUNT(*) FROM listings WHERE vendor_id = ? AND is_active = 1', [$vendorId]) > 0 || dbCount('SELECT COUNT(*) FROM bookings b INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ?', [$vendorId]) > 0) return false;
     $taxi = $kind === 'transport' && !isset(dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['mine']['bus']);
     if ($kind === 'transport' && dbCount('SELECT COUNT(*) FROM ride_sharing_trips WHERE driver_id = ?', [$vendorId]) > 0) return false;
     $first = $taxi ? ['Post your first trip', 'Say where you are going, when you leave and the fare for a seat.', 'Post a trip', 'vendor/taxi.php#new'] : [
@@ -44,8 +45,11 @@ function vendor_start_here(string $vendorId, string $kind): bool
     elseif ($kind === 'transport' && !$taxi && uthenga_table_exists('tie_bus_fleet_vehicles') && dbCount('SELECT COUNT(*) FROM tie_bus_fleet_vehicles WHERE vendor_id = ?', [$vendorId]) > 0) $first = ['Add your first route', 'Your bus is saved. Now add where it goes and the fare, then schedule a departure.', 'Add a route', 'vendor/bus-control-center.php#routes'];
     $id = !uthenga_column_exists('vendor_profiles', 'id_number_enc') || dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND id_number_enc IS NOT NULL', [$vendorId]) > 0;
     $pay = !uthenga_table_exists('uthenga_vendor_payment_profiles') || dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) > 0;
-    echo '<section class="vs"><h2>Start here</h2><p>Your business is approved. Three things and you can sell and be paid.</p><ol>';
-    if ($first) echo '<li><div><strong>' . $first[0] . '</strong><p>' . $first[1] . '</p></div><a class="btn btn-primary" href="' . BASE_URL . $first[3] . '">' . $first[2] . '</a></li>';
+    $soon = ['event' => 'Your first event', 'accommodation' => 'Your lodge or hotel', 'transport' => $taxi ? 'Your first trip' : 'Your buses and routes'][$kind] ?? 'What you sell';
+    echo '<section class="vs"><h2>' . ($waiting ? 'Get ready while we check your business' : 'Start here') . '</h2><p>' . ($waiting ? 'We look at every new business before it can sell, and we email you the moment yours is approved. You can do these now.' : 'Your business is approved. Three things and you can sell and be paid.') . '</p><ol>';
+    if ($waiting && $kind !== 'tour') echo '<li><div><strong>' . $soon . '</strong><p>This opens as soon as you are approved. Have your photos, prices and dates ready and it takes a few minutes.</p></div></li>';
+    elseif ($waiting && $draft) echo '<li class="is-done"><div><strong>Your tour is written</strong><p>' . e($draft['title']) . ' goes on the website by itself when you are approved, if it has a date that has not passed.</p></div><a class="btn btn-secondary" href="' . BASE_URL . 'vendor/tours-control-center.php">See your tours</a></li>';
+    elseif ($first) echo '<li><div><strong>' . $first[0] . '</strong><p>' . $first[1] . '</p></div><a class="btn btn-primary" href="' . BASE_URL . $first[3] . '">' . $first[2] . '</a></li>';
     else {
         echo '<li><div><strong>Choose what you will sell first</strong><p>You can add the others later.</p><p class="vs-pick">';
         foreach (dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['other'] as [$label, $icon, $href]) echo '<a class="btn btn-secondary" href="' . BASE_URL . e($href) . '">' . dashboard_icon_svg($icon) . e($label) . '</a>';
@@ -61,7 +65,7 @@ function vendor_start_here(string $vendorId, string $kind): bool
 function vendor_home_other(string $vendorId): void
 {
     $payable = uthenga_vendor_payable_summary($vendorId);
-    vendor_figures([['Bookings', vendor_booking_total($vendorId), 'All time'], ['Owed to you', formatMWK($payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
+    vendor_figures([['Bookings', dbCount('SELECT COUNT(*) FROM bookings b INNER JOIN listings l ON l.id = b.listing_id WHERE l.vendor_id = ?', [$vendorId]), 'All time'], ['Owed to you', formatMWK($payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
     vendor_todo_list($vendorId);
 }
 

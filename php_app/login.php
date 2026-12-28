@@ -114,7 +114,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             if ($isVendorAccount && empty($user['is_approved'])) {
                 uthenga_auth_login_user($user);
-                redirect(BASE_URL . 'vendor/pending.php');
+                redirect(BASE_URL . 'vendor/portal.php');
             }
 
             uthenga_auth_login_user($user);

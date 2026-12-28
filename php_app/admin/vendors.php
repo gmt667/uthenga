@@ -34,6 +34,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
         } elseif ($action === 'approve') {
             dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW(), approved_by=? WHERE vendor_id=?", [$adminId, $vendorId]);
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
+            // Tours they wrote while waiting go up now, if there is still a day to go on them.
+            require_once __DIR__ . '/../includes/vendor_workspace.php';
+            foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 0", [$vendorId]) as $tour) {
+                $about = json_decode((string) $tour['meta'], true) ?: [];
+                if (empty($about['showWhenApproved'])) continue;
+                unset($about['showWhenApproved']);
+                dbExecute('UPDATE listings SET is_active = ?, meta = ? WHERE id = ?', [uthenga_tour_open_dates($tour) ? 1 : 0, json_encode($about, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $tour['id']]);
+            }
+            uthenga_cache_invalidate();
             logAction('Vendor Approved', $who);
             $message = "Approved. They have been told and can start selling.";
         } elseif ($action === 'reject') {

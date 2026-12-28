@@ -2,7 +2,7 @@
 /** Vendor home. Figures, bookings, customers, listings, money and reviews. */
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/auth_check.php';
-requireApprovedVendor();
+requireWaitingVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
 require_once __DIR__ . '/../includes/vendor_homes.php';
 
@@ -16,6 +16,8 @@ $kind = dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']);
 $words = dashboard_vendor_words($kind);
 $titles = ['overview' => $words[0], 'bookings' => $words[4], 'customers' => $words[5], 'money' => 'Money', 'reviews' => 'Reviews'];
 if (!isset($titles[$tab])) $tab = 'overview';
+$waiting = vendorStanding($vendorId) === 'waiting';
+if ($waiting) $tab = 'overview'; // there is nothing sold yet to look at
 
 $text = static fn(string $key): string => trim((string) ($_GET[$key] ?? ''));
 $filters = ['q' => $text('q'), 'kind' => $text('kind'), 'state' => $text('state'), 'id' => $text('id')];
@@ -24,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['read_news'])) {
     if (validateCsrf()) dbExecute('UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0', [$vendorId]);
     redirect($self);
 }
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$waiting) {
     $bookingId = trim((string) ($_POST['booking_id'] ?? ''));
     $booking = vendor_bookings($vendorId, ['id' => $bookingId], 1)[0] ?? null;
     if (!validateCsrf() || !$booking) {
