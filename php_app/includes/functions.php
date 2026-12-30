@@ -339,25 +339,32 @@ if (!function_exists('uthenga_finance_split_amounts')) {
 }
 
 /** The bell at the top of a signed-in page. assets/js/app.js fills it. */
+if (!function_exists('ut_bell')) {
 function ut_bell(): string
 {
     if (!isLoggedIn()) return '';
     return '<div class="nt" data-notices="' . e(substr(hash('sha256', 'notices|' . $_SESSION['user_id']), 0, 12)) . '"><button type="button" class="nt-bell" aria-label="Notifications" aria-expanded="false" aria-controls="nt-box"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.500l1.500 2H4.500zM10 21h4"/></svg><b hidden></b></button><div class="nt-box" id="nt-box" hidden></div></div>';
 }
+}
 
 /** What makes a page installable. $office is for staff pages, which install as an app of their own. */
+if (!function_exists('ut_app_head')) {
 function ut_app_head(bool $office = false): string
 {
     $v = static fn(string $f): string => BASE_URL . $f . '?v=' . uthenga_asset_version($f); $k = $office ? 'office-' : '';
     return '<link rel="manifest" href="' . BASE_URL . ($office ? 'admin/office.webmanifest' : 'app.webmanifest') . '"><link rel="apple-touch-icon" href="' . $v('assets/images/app/' . $k . 'apple-180.png') . '"><meta name="apple-mobile-web-app-title" content="' . ($office ? 'Uthenga office' : 'Uthenga') . '"><meta name="mobile-web-app-capable" content="yes"><link rel="stylesheet" href="' . $v('assets/css/app.css') . '"><script src="' . $v('assets/js/app.js') . '" data-worker="' . BASE_URL . 'sw.js" defer></script>';
 }
+}
 
 /** Staff who may deal with something hear about it. A failure here never undoes what was done. */
+if (!function_exists('uthenga_office_notice')) {
 function uthenga_office_notice(string $permission, string $title, string $message, string $path): void {
     try { require_once __DIR__ . '/notices.php'; notice_office($permission, $title, $message, $path); } catch (Throwable $e) { error_log('[Notices] ' . $e->getMessage()); }
 }
+}
 
 /** Rings new notes on people's phones and computers once the page has been sent, so that nobody waits for it. */
+if (!function_exists('uthenga_notices_soon')) {
 function uthenga_notices_soon(): void {
     static $set = false;
     if ($set || PHP_SAPI === 'cli') return;
@@ -371,6 +378,7 @@ function uthenga_notices_soon(): void {
             notices_ring();
         } catch (Throwable $e) { error_log('[Notices] ' . $e->getMessage()); }
     });
+}
 }
 
 if (!function_exists('uthenga_notify_user')) {

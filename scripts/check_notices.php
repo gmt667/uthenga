@@ -1,7 +1,7 @@
 <?php
 /** Whether this server can ring phones and computers. Shows no keys and sends nothing to anyone. */
 if (PHP_SAPI !== 'cli') exit(1);
-require __DIR__ . '/../php_app/config.php'; require __DIR__ . '/../php_app/db.php'; require __DIR__ . '/../php_app/includes/functions.php'; require __DIR__ . '/../php_app/includes/notices.php';
+require __DIR__ . '/../php_app/config.php'; require __DIR__ . '/../php_app/db.php'; require_once __DIR__ . '/../php_app/includes/functions.php'; require __DIR__ . '/../php_app/includes/notices.php';
 $bad = 0; $say = static function (string $what, bool $good, string $more = '') use (&$bad): void { echo ($good ? 'ok    ' : 'WRONG ') . $what . ($more !== '' ? ': ' . $more : '') . "\n"; $bad += $good ? 0 : 1; };
 $say('tables', uthenga_table_exists('uthenga_push_devices') && uthenga_column_exists('notifications', 'rung_at'));
 $key = notice_key(); $say('signing key', $key !== null && strlen($key['public']) === 65, substr(sprintf('%o', (int) @fileperms(__DIR__ . '/../php_app/storage/push.key')), -3));
