@@ -21,7 +21,7 @@ function uthenga_map_plain(string $name): string
 {
     $s = mb_strtolower(trim($name));
     $s = (string) (@iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $s) ?: $s);
-    $s = preg_replace(["/['`’.]/u", '/&/', '/[^a-z0-9]+/', '/\bcenter\b/', '/\bst(?= [a-z])/', '/\barea (?=\d)/'], ['', ' and ', ' ', 'centre', 'saint', 'area '], $s);
+    $s = preg_replace(["/['`’.]/u", '/&/', '/[^a-z0-9]+/', '/\bcenter\b/', '/\bst(?= [a-z])/', '/\barea(?=\d)/'], ['', ' and ', ' ', 'centre', 'saint', 'area '], $s);
     return trim(preg_replace('/\s+/', ' ', (string) $s));
 }
 
@@ -65,8 +65,9 @@ function uthenga_map_find(string $said, ?array $by = null): ?array
         $says = array_filter($words, static fn(string $w): bool => strlen($w) >= 4 && !in_array($w, $plain, true));
         if (!$says || count($words) > 7) return null;
         $rows = dbQuery('SELECT * FROM uthenga_map_places WHERE ' . implode(' AND ', array_fill(0, count($words), "CONCAT(' ', search_name, ' ') LIKE ?")) . ' ORDER BY weight DESC, CHAR_LENGTH(search_name) LIMIT 60', array_map(static fn(string $w): string => '% ' . $w . ' %', $words));
-        // One word out of a long name is a coincidence, not an answer.
-        $rows = array_values(array_filter($rows, static fn(array $r): bool => count(explode(' ', $r['search_name'])) <= count($words) + 3));
+        // One word out of a long name is a coincidence, not an answer, and a bus to a place is not the place.
+        $rows = array_values(array_filter($rows, static fn(array $r): bool => count(explode(' ', $r['search_name'])) <= count($words) + 3 && $r['kind'] !== 'bus_station'));
+        usort($rows, static fn(array $a, array $b): int => [str_starts_with($b['search_name'], $q), (int) $b['weight'], strlen($a['search_name'])] <=> [str_starts_with($a['search_name'], $q), (int) $a['weight'], strlen($b['search_name'])]);
     }
     if (!$rows) return null;
     $top = (int) $rows[0]['weight'];

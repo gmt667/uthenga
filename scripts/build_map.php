@@ -4,6 +4,7 @@
  * place people ask for. Run it by hand, once, and again every few months:
  *
  *   php scripts/build_map.php              download, build, check
+ *   php scripts/build_map.php --places        only the named places, which is quick
  *   php scripts/build_map.php --keep          also keep the downloaded files
  *   php scripts/build_map.php --no-download   build again from the files already here
  *
@@ -22,7 +23,7 @@ $server = rtrim((string) (getenv('OVERPASS_URL') ?: 'https://overpass-api.de/api
 $area = 'area["ISO3166-1"="MW"][admin_level=2]->.m;';
 $asks = [
     'roads' => '[out:xml][timeout:600][maxsize:1500000000];' . $area . 'way(area.m)[highway~"^(motorway|trunk|primary|secondary|tertiary|unclassified)(_link)?$"];out body;>;out skel qt;',
-    'places' => '[out:xml][timeout:600];' . $area . '(node(area.m)[place~"^(city|town|suburb|quarter|neighbourhood|village|hamlet|locality|island)$"][name];'
+    'places' => '[out:xml][timeout:600];' . $area . '(nwr(area.m)[place~"^(city|town|suburb|quarter|neighbourhood|village|hamlet|locality|island|islet)$"][name];nwr(area.m)[landuse~"^(residential|industrial|commercial)$"][name];'
         . 'nwr(area.m)[amenity~"^(hospital|clinic|doctors|pharmacy|bank|atm|fuel|police|university|college|school|marketplace|restaurant|fast_food|cafe|bar|pub|nightclub|bus_station|place_of_worship|embassy|post_office|courthouse|townhall|theatre|cinema|conference_centre|events_venue|ferry_terminal|community_centre|car_rental|bureau_de_change)$"][name];'
         . 'nwr(area.m)[tourism~"^(hotel|guest_house|hostel|motel|chalet|camp_site|attraction|museum|viewpoint|gallery|zoo|picnic_site)$"][name];'
         . 'nwr(area.m)[leisure~"^(stadium|sports_centre|nature_reserve|park|beach_resort|golf_course)$"][name];nwr(area.m)[boundary~"^(national_park|protected_area)$"][name];'
@@ -30,6 +31,7 @@ $asks = [
         . 'nwr(area.m)[office~"^(government|diplomatic)$"][name];);out tags center;',
 ];
 if (!in_array('--no-download', $argv, true)) foreach ($asks as $what => $ask) {
+    if ($what === 'roads' && in_array('--places', $argv, true)) continue;
     echo "Downloading $what ...";
     $to = "$dir/$what.xml.part"; $file = fopen($to, 'wb');
     $curl = curl_init($server);
@@ -41,6 +43,7 @@ if (!in_array('--no-download', $argv, true)) foreach ($asks as $what => $ask) {
 }
 
 /* Roads: which node follows which, how far, on what kind of road. */
+if (!in_array('--places', $argv, true)) {
 echo "Reading roads ...";
 $kinds = ['motorway' => 1, 'trunk' => 1, 'primary' => 2, 'secondary' => 3, 'tertiary' => 4, 'unclassified' => 5];
 $ways = []; $lat = $lng = []; $refs = ['']; $refAt = ['' => 0];
@@ -99,11 +102,12 @@ $body = 'UMAP1' . pack('VV', count($la), count($to)) . $bin($la, 'l') . $bin($lo
 file_put_contents("$dir/roads.bin.new", $body);
 printf("Road map: %d points, %d stretches, %.0f km, %.1f MB, %d points off the network left out\n", count($la), count($to) / 2, array_sum($far) / 2000, strlen($body) / 1048576, count($at) - count($la));
 unset($lat, $lng, $at, $edge, $root, $out, $new, $to, $far, $how, $first);
+}
 
 /* Named places. */
 echo "Reading places ...";
 $sort = ['fast_food' => 'restaurant', 'doctors' => 'clinic', 'pub' => 'bar', 'college' => 'university', 'motel' => 'hotel', 'chalet' => 'hotel', 'guest_house' => 'hotel', 'hostel' => 'hotel', 'beach_resort' => 'hotel', 'marketplace' => 'market', 'department_store' => 'supermarket', 'aerodrome' => 'airport', 'gallery' => 'museum',
-    'nature_reserve' => 'park', 'national_park' => 'park', 'protected_area' => 'park', 'quarter' => 'suburb', 'neighbourhood' => 'suburb', 'locality' => 'hamlet', 'viewpoint' => 'attraction', 'zoo' => 'attraction', 'picnic_site' => 'attraction', 'conference_centre' => 'venue', 'events_venue' => 'venue', 'community_centre' => 'venue', 'theatre' => 'venue', 'cinema' => 'venue', 'sports_centre' => 'stadium', 'diplomatic' => 'embassy', 'courthouse' => 'office', 'townhall' => 'office', 'government' => 'office'];
+    'nature_reserve' => 'park', 'national_park' => 'park', 'protected_area' => 'park', 'quarter' => 'suburb', 'neighbourhood' => 'suburb', 'locality' => 'hamlet', 'islet' => 'island', 'residential' => 'suburb', 'industrial' => 'suburb', 'commercial' => 'suburb', 'viewpoint' => 'attraction', 'zoo' => 'attraction', 'picnic_site' => 'attraction', 'conference_centre' => 'venue', 'events_venue' => 'venue', 'community_centre' => 'venue', 'theatre' => 'venue', 'cinema' => 'venue', 'sports_centre' => 'stadium', 'diplomatic' => 'embassy', 'courthouse' => 'office', 'townhall' => 'office', 'government' => 'office'];
 $weigh = ['city' => 100, 'town' => 90, 'airport' => 80, 'suburb' => 70, 'island' => 70, 'park' => 66, 'stadium' => 65, 'hospital' => 60, 'university' => 60, 'mall' => 60, 'bus_station' => 58, 'peak' => 56, 'beach' => 56, 'waterfall' => 56, 'museum' => 55, 'attraction' => 54, 'village' => 50, 'market' => 48, 'hotel' => 46, 'venue' => 45, 'embassy' => 45, 'supermarket' => 42, 'office' => 40, 'school' => 34, 'hamlet' => 30];
 $rows = []; $towns = [];
 $x = new XMLReader(); $x->open("$dir/places.xml", null, LIBXML_PARSEHUGE | LIBXML_COMPACT);
@@ -111,14 +115,18 @@ $me = null; $tags = [];
 $done = static function () use (&$me, &$tags, &$rows, &$towns, $sort, $weigh): void {
     if (!$me || $me[1] === null || !isset($tags['name'])) return;
     $kind = '';
-    foreach (['place', 'aeroway', 'amenity', 'tourism', 'leisure', 'boundary', 'shop', 'natural', 'waterway', 'office', 'historic'] as $k) if (isset($tags[$k]) && $tags[$k] !== 'yes') { $kind = $k === 'historic' ? 'attraction' : (string) $tags[$k]; break; }
+    foreach (['place', 'aeroway', 'amenity', 'tourism', 'leisure', 'boundary', 'shop', 'natural', 'waterway', 'office', 'historic', 'landuse'] as $k) if (isset($tags[$k]) && $tags[$k] !== 'yes') { $kind = $k === 'historic' ? 'attraction' : (string) $tags[$k]; break; }
     $kind = $sort[$kind] ?? $kind;
     if ($kind === 'beach' && isset($tags['tourism'])) $kind = 'hotel';
     if ($kind === 'place_of_worship') $kind = ($tags['religion'] ?? '') === 'muslim' ? 'mosque' : 'church';
     if ($kind === '' || strlen($kind) > 24) return;
     $names = [];
     foreach (['name', 'name:en', 'official_name', 'alt_name', 'short_name', 'old_name', 'loc_name'] as $k) foreach (explode(';', (string) ($tags[$k] ?? '')) as $n) if (($n = trim($n)) !== '' && ($s = uthenga_map_plain($n)) !== '' && !isset($names[$s])) $names[$s] = mb_substr($n, 0, 160);
+    // "Area 56 (Mtandire & Mtsiriza)", "Kameza / Chatha" and "Area 49, Lilongwe" go by each of their parts too.
+    if ($kind === 'suburb') foreach (array_values($names) as $n) foreach (preg_split('~[/,()&]| and | also known as ~', $n) as $part) if (($s = uthenga_map_plain($part)) !== '' && strlen($s) > 3 && $s !== 'lilongwe' && $s !== 'blantyre' && $s !== 'malawi') $names[$s] ??= mb_substr($n, 0, 160);
     $show = $names ? reset($names) : ''; $i = 0;
+    if ($show === mb_strtoupper($show) && mb_strlen($show) > 5) $show = mb_convert_case($show, MB_CASE_TITLE);
+    $show = preg_replace('/^Area(?=\d)/', 'Area ', $show);
     foreach ($names as $s => $n) $rows[] = [$me[0], $show, mb_substr((string) $s, 0, 160), $kind, $weigh[$kind] ?? 38, $me[1], $me[2], mb_substr(preg_replace('/[^\d+ ;\/]/', '', (string) ($tags['phone'] ?? $tags['contact:phone'] ?? '')), 0, 60), $i++ ? 1 : 0];
     if (in_array($kind, ['city', 'town'], true)) $towns[] = [$show, $me[1], $me[2]];
 };
@@ -143,7 +151,7 @@ foreach (array_chunk($rows, 400) as $some) {
     $db->prepare('INSERT INTO uthenga_map_places (osm_ref, name, search_name, kind, weight, lat, lng, town, phone, is_alias) VALUES ' . implode(',', array_fill(0, count($some), '(?,?,?,?,?,?,?,?,?,?)')))->execute($with);
 }
 $db->commit();
-rename("$dir/roads.bin.new", "$dir/roads.bin");
+if (is_file("$dir/roads.bin.new")) rename("$dir/roads.bin.new", "$dir/roads.bin");
 foreach (glob("$dir/way_*.json") ?: [] as $old) unlink($old);
 if (!in_array('--keep', $argv, true)) foreach (['roads', 'places'] as $what) @unlink("$dir/$what.xml"); // 190 MB nobody needs once the map is made
 echo ' ' . count($rows) . ' names, ' . count($towns) . " cities and towns\n";

@@ -37,6 +37,8 @@ function amai_spot(string $said, array $memory, ?array $by = null): array|string
     $map = uthenga_map_find($said, $by);
     if ($map && in_array($map['kind'], ['city', 'town'], true) && $map['exact']) return $map;
     foreach (amai_listing_named($said) as $l) if ($l['sure'] || !$map || !$map['exact']) return amai_listing_spot($l) ?? $map;
+    // The guide knows some places by a better name than the map: "Likoma", not "Likoma Aerodrome".
+    if ($map && !$map['exact'] && ($g = uthenga_guide_place($said)) && uthenga_map_plain($g['name']) !== '' && str_word_count($said) <= 3 && in_array(uthenga_map_plain($said), array_map('uthenga_map_plain', [$g['name'], ...UTHENGA_GUIDE[$g['name']][3]]), true)) $map = ['name' => $g['name'], 'exact' => true] + $map;
     if ($map) return $map;
     // A place in our guide that the map does not name: its district town, and the answer says so.
     $g = uthenga_guide_place($said);
@@ -78,7 +80,7 @@ function amai_way_answer(string $message, string $t, array &$memory): ?array
 {
     if (!uthenga_map_ready()) return null;
     $raw = trim(preg_replace('/\s+/', ' ', $message));
-    if (!preg_match('/\b(?:how far|far (?:from|is|away)|is it far|distance|how many (?:km|kms|kilomet\w+|miles)|how long (?:is|does|will|would|to)[a-z ]*(?:drive|journey|trip|take|get|reach|travel|walk)?|directions?|how (?:do|can|to) (?:i |we )?(?:get|go|reach|drive|travel)|which (?:road|way|route)|(?:way|road|route|drive|driving|walk) (?:to|from|between)|driving time|near or far|short or long|long or short|short distance|long distance|close to each other)\b/i', $t)) return null;
+    if (!preg_match('/\b(?:how far|far (?:from|is|away)|is it far|distance|how many (?:km|kms|kilomet\w+|miles)|how long (?:is|does|will|would|to)[a-z ]*(?:drive|journey|trip|take|get|reach|travel|walk)?|directions?|how (?:do|can|to) (?:i |we )?(?:get|go|reach|drive|travel)|which (?:road|way|route)|(?:way|road|route|drive|driving|walk) (?:to|from|between)|driving time|near or far|short or long|long or short|(?:a )?(?:short|long) (?:distance|way|trip|drive|journey)|short distance|long distance|close to each other)\b/i', $t)) return null;
     // "How long does the tour take" and "how can I get a ticket" are about something else.
     if (preg_match('/\b(?:refund|tickets?|code|otp|approved|password|account|festival last|tour take|how long is the (?:tour|show|event|festival|concert))\b/', $t) && !preg_match('/\b(?:from|far)\b/', $t)) return null;
     $a = $b = null; $said = ['', ''];
@@ -94,7 +96,8 @@ function amai_way_answer(string $message, string $t, array &$memory): ?array
         elseif (preg_match('/\bhow far(?: away)?(?: is| are)? (.+?) (?:to|and) (.+)$/i', $q, $m) && !preg_match('/^(?:it|is)$/i', $m[1])) $said = [$m[1], $m[2]];
         elseif (preg_match('/\b(?:directions?|route|way|road|get|go|drive|travel|walk|distance|far|reach|journey|trip)(?: is it| it is| does it take| will it take)?(?: to (?:get|go|drive|travel|reach))?(?: (?:to|for))? (.+?) to (.+)$/i', $q, $m) && !preg_match('/^(?:is|does|to)\b/i', $m[1])) $said = [$m[1], $m[2]];
         elseif (preg_match('/\b(?:how far is|how far|far is|directions? to|way to|get to|go to|reach|drive to|travel to|road to|route to|distance to|walk to|take to|journey to|trip to|directions? for) (?:it to |is it to |to |it from )?(.+)$/i', $q, $m)) $said = ['', $m[1]];
-        elseif (preg_match('/^(.+?) to (.+?)(?: (?:distance|directions?|how far.*|how long.*|short.*|long.*|route|by road))$/i', $q, $m)) $said = [$m[1], $m[2]];
+        elseif (preg_match('/^(.+?) to (.+?)(?: (?:distance|directions?|how far.*|how long.*|short.*|long.*|route|by road))$/i', $q, $m) || preg_match('/^(.+?) to ([^,]+)[ ,]*$/i', $q, $m) && str_word_count($m[1]) < 6) $said = [$m[1], $m[2]];
+        elseif (preg_match('/^(?:to|from) (.+)$/i', $q, $m)) $said = ['', $m[1]];
         else continue;
         $b = amai_spot($said[1], $memory); $a = $said[0] === '' ? null : amai_spot($said[0], $memory, is_array($b) ? $b : null);
         // The first of the two is found again beside the second, so that "Chilinde to Area 25" stays in one town.
@@ -132,12 +135,12 @@ function amai_way_answer(string $message, string $t, array &$memory): ?array
         return ['reply' => ($boat ? 'There is no road there: you cross the lake by boat, or fly. ' : 'My map has no road joining those two. ') . 'In a straight line, ' . $A . ' to ' . $BB . ' is ' . uthenga_map_km($crow / 1000) . '.' . ($boat ? ' Boat days change, so ask at the port before you set off.' : '') . ($notes ? ' ' . implode(' ', $notes) : ''), 'items' => [], 'links' => $links, 'ask' => [], 'help' => true];
     }
     $km = $way['km']; $min = $way['minutes'];
-    $size = $km <= 2 ? 'That is close enough to walk.' : ($km <= 15 ? 'That is a short distance.' : ($km <= 60 ? 'That is a short trip.' : ($km <= 160 ? 'That is a medium trip, and you can go and come back in a day.' : ($km <= 350 ? 'That is a long trip, so leave early.' : 'That is a very long trip. Start at dawn, or sleep on the way.'))));
+    $size = $km <= 2 ? 'That is close enough to walk.' : ($km <= 15 ? 'That is a short distance.' : ($km <= 60 ? 'That is a short trip.' : ($km <= 160 ? 'That is a medium trip, and you can go and come back in a day.' : ($km <= 450 ? 'That is a long trip, so leave early.' : 'That is a very long trip. Start at dawn, or sleep on the way.'))));
     $walk = $km <= 3 ? ' On foot it takes about ' . uthenga_map_time((int) round($km * 13)) . '.' : '';
     $reply = $A . ' to ' . $BB . ' is about ' . uthenga_map_km($km) . ' by road' . ($km > 2 ? ', roughly ' . uthenga_map_time($min) . ' of driving without stops' : '') . '. ' . $size . $walk;
     if ($way['roads'] && $km > 15) $reply .= ' Take the ' . (count($way['roads']) === 1 ? $way['roads'][0] : implode(', then the ', $way['roads'])) . ($way['past'] ? ', by way of ' . amai_and(count($way['past']) > 5 ? array_map(static fn(int $i): string => $way['past'][(int) round($i * (count($way['past']) - 1) / 4)], range(0, 4)) : $way['past']) : '') . '.';
     if ($way['earth'] > 5 && $way['earth'] > $km * .1) $reply .= ' About ' . $way['earth'] . ' km of it is earth road, slow in the rains.';
-    if (($way['off'] ?? 0) > 1.5) $reply .= ' The nearest road on my map stops ' . uthenga_map_km($way['off']) . ' short, so the last part may be on foot.';
+    if (($way['off'] ?? 0) > 1.5) $reply .= ' About ' . uthenga_map_km($way['off']) . ' at the end is off the main roads on my map, so that part is a rough figure.';
     if (!empty($assumed) && empty($a['here'])) { $reply .= ' I measured from ' . $A . '. Tell me where you start, or share your location, and I measure it from there.'; }
     if ($notes) $reply .= ' ' . implode(' ', $notes);
     // Seats on that very road, when the two are far enough apart to need a bus.
