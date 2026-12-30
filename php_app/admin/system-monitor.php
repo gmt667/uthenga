@@ -23,6 +23,10 @@ foreach (['uploads', 'cache'] as $folder) if (is_dir(dirname(__DIR__) . '/' . $f
 $checks[] = [!$uploads, 'Photos and files', 'New photos can be saved. The largest file is ' . ini_get('upload_max_filesize') . '.', 'New photos cannot be saved. In cPanel File Manager, set the folder “' . implode('” and “', $uploads) . '” to 755.'];
 $free = @disk_free_space(__DIR__); $total = @disk_total_space(__DIR__);
 if ($free !== false && $total) $checks[] = [$free > 5368709120, 'Room on the server', $size((float) $free) . ' free of ' . $size((float) $total) . '. The server is shared with other websites.', 'Only ' . $size((float) $free) . ' is left on the server, which is shared with other websites. Tell the hosting company.'];
+// Written by scripts/backup.sh, which cPanel runs every night.
+$copy = json_decode((string) getSetting('last_backup', ''), true) ?: [];
+$copyAt = (int) ($copy['at'] ?? 0);
+$checks[] = [$copyAt > time() - 30 * 3600 && !empty($copy['ok']), 'Daily backup', 'Last made ' . ($copyAt ? date('j F, H:i', strtotime(uthenga_local_time(gmdate('Y-m-d H:i:s', $copyAt), 'Y-m-d H:i:s'))) : '') . '. ' . (int) ($copy['kept'] ?? 0) . ' kept, each about ' . $size((float) ($copy['bytes'] ?? 0)) . '. Download one now and then from the folder backups/daily in cPanel File Manager, so that a copy lives somewhere else.', $copyAt ? 'The last good backup is from ' . uthenga_local_time(gmdate('Y-m-d H:i:s', $copyAt), 'j F, H:i') . '. ' . ($copy['why'] ?? 'Check Cron Jobs in cPanel.') : 'No daily backup has been made yet.'];
 $secure = str_starts_with((string) PUBLIC_BASE_URL, 'https://');
 $checks[] = [$secure || APP_ENV === 'development', 'Safe address', 'People reach the site through https.', 'The site address is not https. Turn on AutoSSL in cPanel.'];
 require_once __DIR__ . '/../includes/financial_controls.php';

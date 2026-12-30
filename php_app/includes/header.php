@@ -35,8 +35,16 @@ $documentStarted = !empty($documentStarted);
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <?php if (!empty($pageDescription)): ?><meta name="description" content="<?= e($pageDescription) ?>"><?php endif; ?>
-  <meta name="description" content="Book bus tickets, taxis, events and places to stay across Malawi.">
+  <?php // What a search engine, WhatsApp or Facebook shows for this page. A page about one thing sets $share.
+  $share = ($share ?? null) ?: [];
+  $shareText = $share['text'] ?? ($pageDescription ?? '') ?: 'Tickets for shows, matches, buses and taxis in Malawi, and a room for the night.';
+  $shareUrl = $share['url'] ?? PUBLIC_BASE_URL . preg_replace('~^(?:php_app/)?(?:index\.php)?~', '', ltrim(substr((string) strtok((string) ($_SERVER['REQUEST_URI'] ?? '/'), '?'), strlen((string) (parse_url(BASE_URL, PHP_URL_PATH) ?: '/'))), '/')); ?>
+  <meta name="description" content="<?= e($shareText) ?>">
+  <meta property="og:site_name" content="<?= APP_NAME ?>"><meta property="og:type" content="website"><meta property="og:locale" content="en_GB">
+  <meta property="og:title" content="<?= e($share['title'] ?? $pageTitle) ?>"><meta property="og:description" content="<?= e($shareText) ?>"><meta property="og:url" content="<?= e($shareUrl) ?>">
+  <meta property="og:image" content="<?= e($share['image'] ?? PUBLIC_BASE_URL . 'assets/images/share.jpg?v=' . uthenga_asset_version('assets/images/share.jpg')) ?>"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="<?= e($share['title'] ?? APP_NAME) ?>">
+  <meta name="twitter:card" content="summary_large_image">
+  <?php if (isset($share['url'])): ?><link rel="canonical" href="<?= e($shareUrl) ?>"><?php endif; ?>
   <meta name="theme-color" content="<?= $themePreference === 'dark' ? '#04202f' : '#ffffff' ?>">
   <meta name="color-scheme" content="dark light">
   <meta name="base-url" content="<?= BASE_URL ?>">

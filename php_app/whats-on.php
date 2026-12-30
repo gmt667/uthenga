@@ -22,6 +22,8 @@ if ($bus) {
 }
 $child = $fares && array_filter(array_merge(...array_values($fares)), static fn(array $f): bool => $f['child'] !== null);
 $tel = static fn(string $n): string => '<a href="tel:' . e(preg_replace('/[^0-9+]/', '', $n)) . '">' . e($n) . '</a>';
+require_once __DIR__ . '/includes/share_card.php';
+$share = uthenga_share_for('on', (string) $w['id']);
 $pageTitle = $name;
 $activeNav = $bus ? 'transport' : 'events';
 $pageStyles = ['assets/css/home.css'];

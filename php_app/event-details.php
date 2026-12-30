@@ -81,6 +81,8 @@ $checkIn = preg_match('/^\d{4}-\d\d-\d\d$/', (string) ($_GET['check_in'] ?? ''))
 $checkOut = preg_match('/^\d{4}-\d\d-\d\d$/', (string) ($_GET['check_out'] ?? '')) ? $_GET['check_out'] : '';
 
 $pageTitle = $listing['title'];
+require_once __DIR__ . '/includes/share_card.php';
+$share = uthenga_share_for('listing', $id);
 $pageFooterScripts = ['assets/js/listing.js'];
 require __DIR__ . '/includes/header.php';
 

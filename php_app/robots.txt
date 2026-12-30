@@ -1,0 +1,13 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /api/
+Disallow: /tickets/
+Disallow: /payments/
+Disallow: /dashboard.php
+Disallow: /profile.php
+Disallow: /pay.php
+Disallow: /login.php
+Disallow: /reset_password.php
+Disallow: /verify-account.php
+
+Sitemap: https://uthenga.co/sitemap.php

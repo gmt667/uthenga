@@ -23,6 +23,8 @@ $left = max(0, (int) $trip['available_seats'] - (int) $trip['booked_seats']);
 $at = strtotime($trip['departure_datetime']);
 $open = in_array($trip['status'], ['open', 'full'], true) && $at > uthenga_malawi_now();
 $mine = $customer ? dbQueryOne("SELECT id FROM ride_sharing_bookings WHERE trip_id = ? AND passenger_id = ? AND status <> 'cancelled'", [$trip['id'], $_SESSION['user_id']]) : null;
+require_once __DIR__ . '/../includes/share_card.php';
+$share = uthenga_share_for('taxi', (string) $trip['id']);
 $pageTitle = UthengaTaxi::name($trip);
 $activeNav = 'transport';
 $pageStyles = ['assets/css/listing.css'];
