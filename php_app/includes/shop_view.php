@@ -77,7 +77,7 @@ function ut_product(array $p): void
         <span class="sh-stand"><?= ut_bottle($p) ?><?php if ($photo !== ''): ?><img src="<?= e($photo) ?>" alt="" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()"><?php endif; ?></span>
         <strong><?= e($p['name']) ?></strong>
       </a>
-      <p><b><?= uthenga_shop_money((float) $p['price']) ?></b><?php if (uthenga_usd_rate() > 0): ?> <small class="sh-usd"><?= uthenga_usd(uthenga_usd_from_mwk((float) $p['price'])) ?></small><?php endif; ?><?php if ($was > (float) $p['price']): ?> <s><?= uthenga_shop_money($was) ?></s><?php endif; ?></p>
+      <p><b><?= uthenga_shop_money((float) $p['price']) ?></b><?php if ($was > (float) $p['price']): ?> <s><?= uthenga_shop_money($was) ?></s><?php endif; ?></p>
       <?php if ($left <= 0): ?><p class="cx-none">Sold out</p>
       <?php else: ?><?php ut_cart_control($p); ?><?php endif; ?>
     </li>

@@ -348,11 +348,23 @@ function ut_bell(): string
 }
 
 /** What makes a page installable. $office is for staff pages, which install as an app of their own. */
+/** Dollars beside every kwacha price. Pages with a head of their own ask for the styles too. */
+if (!function_exists('ut_dollars')) {
+function ut_dollars(bool $styles = false): string
+{
+    $rate = (float) getSetting('usd_mwk_rate', 0);
+    if ($rate <= 0) return '';
+    return ($styles ? '<link rel="stylesheet" href="' . BASE_URL . 'assets/css/app.css?v=' . uthenga_asset_version('assets/css/app.css') . '">' : '')
+        . '<script src="' . BASE_URL . 'assets/js/dollars.js?v=' . uthenga_asset_version('assets/js/dollars.js') . '" data-rate="' . $rate . '" defer></script>';
+}
+}
+
 if (!function_exists('ut_app_head')) {
 function ut_app_head(bool $office = false): string
 {
     $v = static fn(string $f): string => BASE_URL . $f . '?v=' . uthenga_asset_version($f); $k = $office ? 'office-' : '';
-    return '<link rel="manifest" href="' . BASE_URL . ($office ? 'admin/office.webmanifest' : 'app.webmanifest') . '"><link rel="apple-touch-icon" href="' . $v('assets/images/app/' . $k . 'apple-180.png') . '"><meta name="apple-mobile-web-app-title" content="' . ($office ? 'Uthenga office' : 'Uthenga') . '"><meta name="mobile-web-app-capable" content="yes"><link rel="stylesheet" href="' . $v('assets/css/app.css') . '"><script src="' . $v('assets/js/app.js') . '" data-worker="' . BASE_URL . 'sw.js" defer></script>';
+    return '<link rel="manifest" href="' . BASE_URL . ($office ? 'admin/office.webmanifest' : 'app.webmanifest') . '"><link rel="apple-touch-icon" href="' . $v('assets/images/app/' . $k . 'apple-180.png') . '"><meta name="apple-mobile-web-app-title" content="' . ($office ? 'Uthenga office' : 'Uthenga') . '"><meta name="mobile-web-app-capable" content="yes"><link rel="stylesheet" href="' . $v('assets/css/app.css') . '"><script src="' . $v('assets/js/app.js') . '" data-worker="' . BASE_URL . 'sw.js" defer></script>'
+        . ut_dollars();
 }
 }
 

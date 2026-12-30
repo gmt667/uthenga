@@ -19,7 +19,7 @@
         <li><a href="<?= BASE_URL ?>support.php">Help centre</a></li><li><a href="<?= BASE_URL ?>faq.php">Common questions</a></li><li><a href="<?= BASE_URL ?>newsletter.php">News by email</a></li><li><a href="mailto:<?= e(SUPPORT_CONTACT['email']) ?>"><?= e(SUPPORT_CONTACT['email']) ?></a></li><li><a href="tel:<?= e(preg_replace('/[^+0-9]/', '', str_replace('(0)', '', SUPPORT_CONTACT['phone']))) ?>"><?= e(SUPPORT_CONTACT['phone']) ?></a></li><?php if (SUPPORT_CONTACT['phone_alt'] !== ''): ?><li><a href="tel:<?= e(preg_replace('/[^+0-9]/', '', str_replace('(0)', '', SUPPORT_CONTACT['phone_alt']))) ?>"><?= e(SUPPORT_CONTACT['phone_alt']) ?></a></li><?php endif; ?>
       </ul></div>
     </div>
-    <div class="ut-foot__end"><span>&copy; <?= date('Y') ?> <?= APP_NAME ?></span><span>Developed by <a href="https://giantplus-mw.com/" target="_blank" rel="noopener">GiantPlus</a> in Malawi</span></div>
+    <div class="ut-foot__end"><span>&copy; <?= date('Y') ?> <?= APP_NAME ?></span><?php if (($usdRate = (float) getSetting('usd_mwk_rate', 0)) > 0): ?><span data-no-usd>Dollar prices are worked out at MK <?= number_format($usdRate) ?> to one US dollar</span><?php endif; ?><span>Developed by <a href="https://giantplus-mw.com/" target="_blank" rel="noopener">GiantPlus</a> in Malawi</span></div>
   </div>
 </footer>
 

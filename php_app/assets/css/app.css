@@ -22,3 +22,5 @@
 .so-help p { flex-basis: 100%; margin: 0; color: #fff; } .so-help b { flex-basis: 100%; overflow-wrap: anywhere; font-size: 1.1rem; user-select: all; } .so-help .so-shut { min-height: 40px; margin-left: auto; padding: 0 .4rem; border: 0; background: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }
 @media print { .so-help { display: none; } }
 .so-help { border: 1px solid rgba(255, 255, 255, .4); } .so-help .btn-secondary { background: none; border-color: rgba(255, 255, 255, .6); color: #fff; }
+/* The dollar price beside a kwacha price. It may drop to the next line, but never splits. */
+.usd > span { white-space: nowrap; font-size: max(.72em, .8rem); font-weight: 500; letter-spacing: 0; opacity: .8; } button .usd > span, .btn .usd > span { font-size: .9em; opacity: 1; }

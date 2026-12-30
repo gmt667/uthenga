@@ -380,6 +380,7 @@ $userRoleLabel = 'Event Organizer';
   </style>
 
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/console-skin.css?v=<?= uthenga_asset_version('assets/css/console-skin.css') ?>">
+  <?= ut_dollars(true) ?>
 </head>
 <body class="ecc-page">
 

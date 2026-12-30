@@ -356,7 +356,7 @@
   $('pm-share').addEventListener('click', function () { blob().then(function (b) { return navigator.share({ files: [new File([b], named(), { type: 'image/jpeg' })], text: [spec.title, spec.url].filter(Boolean).join('\n') }); }).catch(function (e) { if (e.name !== 'AbortError') say('Sharing did not work. Download it and send it from your photos.', true); }); });
   if ($('pm-buy')) $('pm-buy').addEventListener('click', function () {
     var b = this; if (!spec.title) return say('Write the name on the poster first.', true);
-    if (!confirm('Get the poster for “' + spec.title + '” for MK ' + DATA.price.toLocaleString('en') + '? It comes off your next payout.')) return;
+    if (!confirm('Get the poster for “' + spec.title + '” for ' + (window.UthengaDollars || String)('MK ' + DATA.price.toLocaleString('en')) + '? It comes off your next payout.')) return;
     b.disabled = true; say('One moment…'); var f = new FormData(); f.set('csrf_token', TOKEN); f.set('do', 'buy'); f.set('listing', spec.listing); f.set('title', spec.title); f.set('price', DATA.price);
     fetch(BASE + 'vendor/poster.php', { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok) throw new Error(r.error); DATA.paid[r.key] = r.until; say('It is yours. Download it, share it or put it on your page.'); show(); }).catch(function (e) { say(e.message || 'That did not work. Please try again.', true); }).then(function () { b.disabled = false; });
   });

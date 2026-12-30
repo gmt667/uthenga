@@ -125,6 +125,7 @@ function bt_render_ticket_card(array $t): string {
     .passenger-row { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; margin-bottom: .6rem; }
 
   </style>
+  <?= ut_app_head() ?>
 </head>
 <body>
 <?php $documentStarted = true; require_once __DIR__ . '/includes/header.php'; ?>

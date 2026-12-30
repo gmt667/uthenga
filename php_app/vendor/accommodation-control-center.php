@@ -3713,6 +3713,7 @@ $payStatusBadge = [
     @media(max-width:680px){.acc-intel-strip{grid-template-columns:repeat(2,1fr)}.acc-doc-viewer{grid-template-columns:1fr}.acc-doc-side{border-left:none;border-top:1px solid var(--acc-border)}.acc-fields-sm{grid-template-columns:1fr}}
   </style>
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/console-skin.css?v=<?= uthenga_asset_version('assets/css/console-skin.css') ?>">
+  <?= ut_dollars(true) ?>
 </head>
 <body>
 

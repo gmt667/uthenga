@@ -19,6 +19,19 @@ function uthenga_usd(float $amount): string
     return 'US$' . number_format($amount, 2);
 }
 
+/** Puts the dollar price after every kwacha price in a text we send out. Pages do the same in assets/js/dollars.js. */
+function ut_with_usd(string $text): string
+{
+    $rate = uthenga_usd_rate();
+    if ($rate <= 0) return $text;
+    return (string) preg_replace_callback('/(?<![A-Za-z])(?:MK|MWK)[ \x{a0}]?(-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)(?![\d.,]*\d)(?!\s*\((?:US)?-?\$)/u', static function (array $m): string {
+        $mwk = (float) str_replace(',', '', $m[1]);
+        if ($mwk == 0.0) return $m[0];
+        $usd = uthenga_usd_from_mwk(abs($mwk));
+        return $m[0] . ' (' . ($mwk < 0 ? '-' : '') . '$' . number_format($usd, floor($usd) === $usd ? 0 : 2) . ')';
+    }, $text) ?: $text;
+}
+
 /** One price for one poster. */
 function uthenga_boost_price(): float
 {

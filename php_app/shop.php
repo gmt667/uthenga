@@ -51,7 +51,7 @@ require __DIR__ . '/includes/header.php';
         <?php if (str_contains($photo, 'commons.wikimedia.org') && !empty($product['image_credit_url'])): ?><p class="sh-credit">Photo: <a href="<?= e($product['image_credit_url']) ?>" target="_blank" rel="noopener"><?= e(trim((string) ($product['image_credit'] ?? '')) !== '' ? $product['image_credit'] . ', ' : '') ?>Wikimedia Commons</a></p><?php endif; ?></div>
         <div>
           <h2><?= e($product['name']) ?></h2>
-          <p class="py-total"><?= uthenga_shop_money((float) $product['price']) ?></p><?php if (uthenga_usd_rate() > 0): ?><p class="cx-none">About <?= uthenga_usd(uthenga_usd_from_mwk((float) $product['price'])) ?></p><?php endif; ?>
+          <p class="py-total"><?= uthenga_shop_money((float) $product['price']) ?></p>
           <p><?= e((string) ($product['description'] ?: $product['short_description'])) ?></p>
           <p class="cx-none"><?= e((string) $product['unit_label']) ?>. <?= $left <= 0 ? 'Sold out.' : ($left <= (int) $product['low_stock_threshold'] ? "Only $left left." : 'In stock.') ?><?= uthenga_shop_has_alcohol([$product]) ? ' For people aged 18 or over.' : '' ?></p>
           <?php if ($left > 0): ?><?php ut_cart_control($product); ?><?php endif; ?>

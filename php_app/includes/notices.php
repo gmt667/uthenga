@@ -115,7 +115,7 @@ function notices_ring(int $most = 40): void
         $devices = dbQuery('SELECT * FROM uthenga_push_devices WHERE BINARY user_id = BINARY ?', [$n['user_id']]);
         if (!$devices) continue;
         $office = in_array((string) $n['role'], ADMIN_ROLES, true) && UTHENGA_ADMIN_HOST !== '';
-        notice_send($devices, ['id' => (int) $n['id'], 'title' => mb_strimwidth((string) $n['title'], 0, 90, '…'), 'body' => mb_strimwidth(preg_replace('/\s+/', ' ', (string) $n['message']), 0, 220, '…'), 'url' => ($office ? 'https://' . UTHENGA_ADMIN_HOST . '/' : PUBLIC_BASE_URL) . notice_path($n, (string) $n['role'])]);
+        notice_send($devices, ['id' => (int) $n['id'], 'title' => mb_strimwidth((string) $n['title'], 0, 90, '…'), 'body' => mb_strimwidth(preg_replace('/\s+/', ' ', ut_with_usd((string) $n['message'])), 0, 220, '…'), 'url' => ($office ? 'https://' . UTHENGA_ADMIN_HOST . '/' : PUBLIC_BASE_URL) . notice_path($n, (string) $n['role'])]);
     }
 }
 

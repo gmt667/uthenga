@@ -184,7 +184,6 @@ body:has(.cx-tabs, .py-page) .wa-fab { display: none; }
 .pm-cols { display: grid; grid-template-columns: 1.2fr 1fr; gap: clamp(1.5rem, 5vw, 4rem); align-items: start; } .pm-cols h2 + p { margin-top: 0; } .pm-cols form + h2 { margin-top: 2.25rem; } .pm-row { display: flex; justify-content: space-between; gap: 1rem; padding: .9rem 0; border-top: 1px solid var(--clr-border); } .pm-row p { margin: .1rem 0 0; color: var(--clr-text-soft); } .pm-do { display: flex; flex-direction: column; align-items: flex-end; gap: .3rem; }
 .po { max-width: 520px; } .po fieldset { border: 0; margin: 0; padding: 0; display: grid; gap: 1rem; } .po fieldset[hidden] { display: none; }
 @media (max-width: 760px) { .pm-cols { grid-template-columns: 1fr; } }
-.sh-usd { color: var(--clr-text-muted); font-size: .85rem; }
 .sh-credit { margin: 1rem 0 0; font-size: .85rem; color: var(--clr-text-muted); } .sh-credit a { color: inherit; }
 .sh-add { min-height: 44px; } .sh-add [hidden], .sh-bar[hidden] { display: none; } .sh-add__say { display: block; font-size: .88rem; color: var(--clr-text-muted); }
 .sh-step { display: inline-flex; border: 1.5px solid var(--ut-ink); border-radius: 8px; overflow: hidden; background: var(--clr-surface); } .sh-step button { width: 44px; height: 42px; border: 0; background: var(--ut-ink); color: #fff; font: 700 1.25rem/1 var(--font-body, inherit); cursor: pointer; } .sh-step button:focus-visible, .sh-step input:focus-visible { outline: 3px solid var(--ut-sky); outline-offset: -3px; }

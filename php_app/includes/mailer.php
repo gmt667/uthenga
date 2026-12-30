@@ -43,6 +43,8 @@ function uthenga_mail_deliver(string $to, string $subject, string $html, string 
         return false;
     }
     if (uthenga_mail_withheld($to)) return true;
+    require_once __DIR__ . '/money.php';
+    [$html, $text] = [ut_with_usd($html), ut_with_usd($text)];
     $clean = static fn(string $value): string => trim(preg_replace('/[\r\n]+/', ' ', $value));
     // Plain words stay plain: needless encoding makes spam filters suspicious.
     $encode = static fn(string $value): string => preg_match('/^[\x20-\x7e]*$/', $clean($value)) ? $clean($value) : '=?UTF-8?B?' . base64_encode($clean($value)) . '?=';

@@ -42,7 +42,7 @@ function uthenga_share_facts(string $kind, string $id): ?array
 function uthenga_share_for(string $kind, string $id): ?array
 {
     $c = uthenga_share_facts($kind, $id);
-    return $c ? ['title' => $c['title'], 'text' => $c['text'], 'url' => PUBLIC_BASE_URL . $c['url'], 'image' => PUBLIC_BASE_URL . 'share-image.php?' . http_build_query(['of' => $kind, 'id' => $id, 'v' => $c['mark']])] : null;
+    return $c ? ['title' => $c['title'], 'text' => ut_with_usd($c['text']), 'url' => PUBLIC_BASE_URL . $c['url'], 'image' => PUBLIC_BASE_URL . 'share-image.php?' . http_build_query(['of' => $kind, 'id' => $id, 'v' => $c['mark']])] : null;
 }
 
 /** The picture as a GD image: our own files, or the one photo library the site uses. Never any other address. */

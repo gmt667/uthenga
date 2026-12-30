@@ -717,6 +717,7 @@ $csrfToken = (string) ($_SESSION['csrf_token'] ?? '');
     html[data-theme="light"] .boc-listing-preview-card { border-color: #e2e8f0; }
   </style>
   <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/console-skin.css?v=<?= uthenga_asset_version('assets/css/console-skin.css') ?>">
+  <?= ut_dollars(true) ?>
 </head>
 <body data-base-url="<?= e(BASE_URL) ?>" data-csrf="<?= e($csrfToken) ?>" data-active-tab="<?= e($activeTab) ?>">
 
