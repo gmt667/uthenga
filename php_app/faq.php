@@ -1,8 +1,10 @@
 <?php
 require_once __DIR__ . '/includes/info_page.php';
+require_once __DIR__ . '/includes/financial_controls.php';
 $b = BASE_URL;
 $asked = [
     'Tickets and bookings' => [
+        ['Is Uthenga a ticketing system?', "Yes. Customers get tickets here for events, buses, taxis and tours, and book rooms. Each ticket has its own code, which is checked at the gate. If you run events or transport, you can <a href=\"{$b}vendor/register.php\">sell your tickets here</a>."],
         ['Where is my ticket?', "In your account, under <a href=\"{$b}dashboard.php\">My tickets</a>. Open it on your phone and show the code at the gate. You can also print it."],
         ['Can I buy tickets for friends?', 'Yes. Each ticket has its own code, so you can arrive at different times. A code lets one person in, once.'],
         ['Do I need an account?', 'You can look at everything without one. To book, you make an account and confirm it with a code we send you.'],
@@ -10,7 +12,7 @@ $asked = [
         ['Can I cancel?', "Open the booking in <a href=\"{$b}dashboard.php\">My tickets</a> and choose Cancel booking. If you have paid, that opens a refund request, which our team reviews. For a bus ticket, <a href=\"{$b}support.php\">ask our team</a>."],
     ],
     'Paying' => [
-        ['How do I pay?', 'By mobile money or bank, through PayChangu, our payment company. Prices are in kwacha.'],
+        ['How do I pay?', uthenga_financial_callback_commit_allowed() ? 'By Airtel Money, TNM Mpamba, card or bank, through PayChangu, our payment company. Prices are in kwacha.' : 'Paying online is not switched on yet. It will take Airtel Money, TNM Mpamba, cards and banks. Free tickets work today, and drinks from our shop are paid in cash when they reach you.'],
         ['What is scan to pay?', 'A business shows you a code. Scan it with your phone camera, check the amount, and pay. The receipt goes to your account.'],
         ['I paid but nothing happened.', "Wait a few minutes, then look under <a href=\"{$b}dashboard.php?tab=payments\">Payments</a>. If it is still not there, <a href=\"{$b}support.php\">tell us</a> and do not pay again."],
     ],

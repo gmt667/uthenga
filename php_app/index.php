@@ -67,7 +67,7 @@ require_once __DIR__ . '/includes/header.php';
   <div class="ut-wrap ut-hero__grid">
     <div class="ut-hero__copy">
       <h1>Malawi is closer than you think.</h1>
-      <p>Book the bus, the taxi, the show and the room in one place.</p>
+      <p>Tickets for shows, matches, buses and taxis, and a room for the night, all in one place.</p>
     </div>
     <?php if ($posters): ?>
     <div class="ut-bill">
@@ -184,8 +184,8 @@ require_once __DIR__ . '/includes/header.php';
 
 <section class="ut-vendor">
   <div class="ut-wrap ut-vendor__grid">
-    <h2>Run buses, taxis, events or rooms?</h2>
-    <p>List your business, sell tickets with QR check-in, and see every booking and payment in one dashboard.</p>
+    <h2>Sell your tickets on Uthenga</h2>
+    <p>For events, buses, taxis, tours and rooms. Every buyer gets a ticket with its own code, you check it at the gate with your phone, and you see each booking as it comes in.</p>
     <a class="btn btn-lg ut-vendor__cta" href="<?= BASE_URL ?>vendor/register.php">List your business</a>
   </div>
 </section>

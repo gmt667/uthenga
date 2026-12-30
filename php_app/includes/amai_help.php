@@ -92,6 +92,8 @@ function amai_help(string $t): ?array
     if ($is('\b(sell|selling|vendor|list) (?:my |our |tickets?|rooms?|seats?|an? |here|on uthenga|events?|property|business|lodge|bus)|\b(?:become|be|register as|join as) (?:a |an )?(?:vendor|seller|partner|business|organi[sz]er)|\bregister (?:my|our|a) (?:business|company|lodge|hotel|event|bus)|\blist my\b')) {
         return $a('Register your business with your details and ID number, and confirm your account. Our team checks it before you can sell. Then you add your events, rooms, trips or tours, and see your money in your own dashboard.', [['Register a business', 'vendor/register.php'], ['Common questions', 'faq.php']], ['How much does Uthenga charge?']);
     }
+    if ($is('\bticketing\b') || ($is('\b(?:sell|selling|list|put)\b') && $is('\btickets?\b') && !$is('\b(?:does|do) (?:you|uthenga) sell\b')))
+        return $a('Yes, Uthenga is a ticketing system. Customers get tickets here for events, buses, taxis and tours. Each ticket has its own code, which is checked at the gate with a phone. If you run events or transport, make a business account, and once our team has checked it you can put your tickets on sale.', [['See events', 'events.php'], ['Sell your tickets', 'vendor/register.php']], ['Where is my ticket?', 'How do I pay?']);
     if ($is('\b(commission|charges?|fees?|percent\w*)\b') && $is('\b(uthenga|you|vendor|sell\w*|business\w*|take|keep)\b')) {
         return $a('Looking and booking cost you nothing extra: the price you see is the price you pay. Businesses pay Uthenga a small part of each sale, which they see before they sell.', [['For businesses', 'vendor/register.php']]);
     }
