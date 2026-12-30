@@ -30,6 +30,7 @@ $menuGroups = [
         ['key' => 'admin-marketing', 'label' => 'News by email', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
     ]],
     ['label' => 'Money', 'items' => [
+        ['key' => 'admin-income', 'label' => 'Income', 'href' => 'admin/income.php', 'icon' => 'chart'],
         ['key' => 'admin-payments', 'label' => 'Payments', 'href' => 'admin/payments.php', 'icon' => 'credit-card'],
         ['key' => 'admin-transactions', 'label' => 'Transactions', 'href' => 'admin/transactions.php', 'icon' => 'credit-card'],
         ['key' => 'admin-terms', 'label' => 'Charges and boosts', 'href' => 'admin/money-terms.php', 'icon' => 'wallet'],
@@ -56,7 +57,7 @@ $itemPermissions = [
     'super-dashboard' => 'overview.view', 'admin-dashboard' => 'overview.view', 'admin-users' => 'admins.view',
     'admin-vendors' => 'vendors.view', 'admin-events' => 'events.view', 'admin-tours' => 'events.view', 'admin-stays' => 'stays.view',
     'admin-transport' => 'transport.view', 'admin-rides' => 'transport.view', 'admin-shop' => 'shop.view', 'admin-shop-global' => 'shop.view',
-    'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view',
+    'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view', 'admin-income' => 'payments.view',
     'admin-reconciliation' => 'payments.view', 'admin-terms' => 'marketing.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
     'admin-promotions' => 'marketing.view', 'admin-whatson' => 'marketing.view', 'admin-teams' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',
     'admin-support' => 'support.view', 'admin-ai' => 'support.view', 'admin-signups' => 'support.view', 'admin-logs' => 'audit.view', 'admin-security' => 'security.view',

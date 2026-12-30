@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/image_upload.php';
 require_once __DIR__ . '/../includes/shop_helpers.php';
 require_once __DIR__ . '/../includes/public_components.php';
 require_once __DIR__ . '/../includes/teams.php';
+require_once __DIR__ . '/../includes/poster_orders.php';
 
 const POSTERS_KEPT = 24; // the server is small
 $vendorId = (string) $_SESSION['user_id'];
@@ -31,13 +32,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (!$used && preg_match('~uploads/posters/([a-f0-9]{24}\.(?:jpg|png|webp))$~', $row['image_url'], $m)) @unlink(__DIR__ . '/../uploads/posters/' . $m[1]);
             exit(json_encode(['ok' => true]));
         }
-        if (!in_array($do, ['save', 'use'], true)) throw new RuntimeException('That did not work. Refresh the page and try again.');
+        if (!in_array($do, ['save', 'use', 'buy'], true)) throw new RuntimeException('That did not work. Refresh the page and try again.');
         $listing = null;
         foreach ($listings as $l) if ($l['id'] === ($_POST['listing'] ?? '')) $listing = $l;
+        $title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 160);
+        if ($do === 'buy') {
+            if ($waiting) throw new RuntimeException('You can take your poster as soon as we have approved your business.');
+            exit(json_encode(['ok' => true, 'until' => uthenga_poster_buy($vendorId, $listing, $title, (float) ($_POST['price'] ?? -1)), 'key' => uthenga_poster_key((string) ($listing['id'] ?? ''), $title)]));
+        }
+        if (!uthenga_poster_is_paid($vendorId, uthenga_poster_key((string) ($listing['id'] ?? ''), $title))) throw new RuntimeException('Pay for this poster first.');
         if ($do === 'use' && !$listing) throw new RuntimeException('Choose which of your listings this is for.');
         if (dbCount('SELECT COUNT(*) FROM uthenga_vendor_posters WHERE vendor_id = ?', [$vendorId]) >= POSTERS_KEPT) throw new RuntimeException('You have ' . POSTERS_KEPT . ' saved posters. Delete one you no longer need first.');
         $image = uthenga_store_image($_FILES['poster'] ?? [], 'posters');
-        dbExecute('INSERT INTO uthenga_vendor_posters (vendor_id, listing_id, title, image_url) VALUES (?, ?, ?, ?)', [$vendorId, $listing['id'] ?? null, mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 160), $image]);
+        dbExecute('INSERT INTO uthenga_vendor_posters (vendor_id, listing_id, title, image_url) VALUES (?, ?, ?, ?)', [$vendorId, $listing['id'] ?? null, $title, $image]);
         $id = (int) (dbQueryOne('SELECT MAX(id) AS id FROM uthenga_vendor_posters WHERE vendor_id = ?', [$vendorId])['id'] ?? 0);
         if ($do === 'use') {
             // The page shows a wide picture at the top; the upright poster joins the pictures under it.
@@ -78,8 +85,10 @@ $facts = static function (array $l) use ($waiting, $photosOf): array {
     }
     return ['id' => $l['id'], 'title' => $l['title'], 'kind' => $kind, 'when' => $when, 'where' => (string) $l['location'], 'who' => mb_strimwidth($who, 0, 120, ''), 'prices' => $prices, 'image' => $photosOf($l)[0] ?? '', 'badges' => $badges, 'url' => (int) $l['is_active'] === 1 && !$waiting ? $url : ''];
 };
+$price = uthenga_poster_price();
 $mine = dbQuery('SELECT p.*, l.title AS listing FROM uthenga_vendor_posters p LEFT JOIN listings l ON l.id = p.listing_id WHERE p.vendor_id = ? ORDER BY p.id DESC', [$vendorId]);
-$data = ['listings' => array_map($facts, $listings), 'by' => uthenga_vendor_business_name($vendorId), 'pick' => (string) ($_GET['for'] ?? ''), 'kind' => dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']), 'boost' => !$waiting];
+$data = ['listings' => array_map($facts, $listings), 'by' => uthenga_vendor_business_name($vendorId), 'pick' => (string) ($_GET['for'] ?? ''), 'kind' => dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']), 'boost' => !$waiting, 'price' => $price, 'paid' => (object) uthenga_posters_covered($vendorId)];
+$owes = -uthenga_vendor_balance($vendorId);
 renderDashboardChromeStart(['title' => 'Make a poster', 'active' => 'vendor/poster.php', 'pageStyles' => ['assets/css/poster.css?v=' . uthenga_asset_version('assets/css/poster.css')], 'scripts' => ['assets/js/qrcode-generator.js', 'assets/js/poster-maker.js']]);
 ?>
 <script type="application/json" id="pm-data"><?= json_encode($data, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE) ?></script>
@@ -115,6 +124,10 @@ renderDashboardChromeStart(['title' => 'Make a poster', 'active' => 'vendor/post
 
     <fieldset><legend>Shape</legend><div class="pm-shapes" id="pm-shapes" role="group" aria-label="Shape"></div></fieldset>
     <div class="pm-end">
+      <?php if ($price > 0): ?><div class="pm-pay" id="pm-pay" hidden>
+        <?php if ($waiting): ?><p><strong>You can design it now.</strong> Taking it away costs <?= formatMWK($price) ?>, and opens once we have approved your business.</p>
+        <?php else: ?><button type="button" class="btn btn-primary" id="pm-buy">Get this poster, <?= formatMWK($price) ?></button><p>One price for <span id="pm-covers">this event</span>: every shape, and every change you make for <?= POSTER_DAYS ?> days. It comes off your next payout.<?= $owes > 0 ? ' You owe Uthenga ' . formatMWK($owes) . ' now.' : '' ?></p><?php endif; ?>
+      </div><p class="pm-paid" id="pm-paid" hidden></p><?php endif; ?>
       <button type="button" class="btn btn-primary" id="pm-down">Download</button>
       <button type="button" class="btn btn-secondary" id="pm-share" hidden>Share</button>
       <button type="button" class="btn btn-secondary" id="pm-use">Put it on my page</button>

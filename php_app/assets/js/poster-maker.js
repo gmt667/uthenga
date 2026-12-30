@@ -215,18 +215,36 @@
     c = target.getContext('2d'); W = w; H = h; u = Math.sqrt(W * H) / 1207; P = COLOURS[spec.colour]; spots = [];
     if (target.width !== w) target.width = w; if (target.height !== h) target.height = h;
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); paint[spec.design](W > H, 64 * u);
+    if (w > 300 && !paid()) sample();
+  }
+  /* One price covers a listing, or a name when it is not listed. The server works this out the same way and has the last word. */
+  function key() { return spec.listing ? 'l:' + spec.listing : 't:' + spec.title.replace(/\s+/g, ' ').trim().toLowerCase().slice(0, 160); }
+  function paid() { return !(DATA.price > 0) || !!DATA.paid[key()]; }
+  function sample() { // the word across a poster nobody has paid for yet
+    c.save(); c.translate(W / 2, H / 2); c.rotate(-.42); c.font = '700 ' + Math.round(92 * u) + 'px "Bricolage Grotesque", sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineWidth = 3 * u;
+    for (var y = -1000 * u; y <= 1000 * u; y += 210 * u) for (var x = -1300 * u + (y / u % 420 ? 260 * u : 0); x <= 1300 * u; x += 540 * u) { c.fillStyle = 'rgba(255,255,255,.34)'; c.fillText('Preview', x, y); c.strokeStyle = 'rgba(6,40,61,.3)'; c.strokeText('Preview', x, y); }
+    c.restore();
+  }
+  function gate() { // what can be pressed before and after paying
+    if (!(DATA.price > 0)) return;
+    var yes = paid(), l = DATA.listings.find(function (x) { return x.id === spec.listing; });
+    $('pm-pay').hidden = yes; $('pm-paid').hidden = !yes; if (yes) $('pm-paid').textContent = 'Paid. Change it as much as you like until ' + DATA.paid[key()] + '.';
+    if ($('pm-covers')) $('pm-covers').textContent = spec.title ? '“' + spec.title + '”' : 'this poster';
+    $('pm-down').hidden = $('pm-save').hidden = !yes; $('pm-share').hidden = !yes || !canShare; $('pm-use').hidden = !yes || !l; if ($('pm-boost')) $('pm-boost').hidden = !yes || !(l && l.url);
   }
   function show() {
     if (waiting) return; waiting = true;
     requestAnimationFrame(function () {
       waiting = false; thumbs(); var s = SHAPES[spec.shape]; draw(canvas, s[1], s[2]);
-      canvas.classList.toggle('is-held', spots.length > 0); $('pm-hint').hidden = !spots.length; keep();
+      canvas.classList.toggle('is-held', spots.length > 0); $('pm-hint').hidden = !spots.length; gate(); keep();
     });
   }
   var small = {}, slow;
   function thumbs() { // small copies of each design with the same words, a moment behind the big one
     clearTimeout(slow); slow = setTimeout(function () { var now = spec.design; Object.keys(small).forEach(function (d) { spec.design = d; draw(small[d], 216, 270); }); spec.design = now; var s = SHAPES[spec.shape]; draw(canvas, s[1], s[2]); }, 220);
   }
+
+  var canShare = false;
 
   /* ---- the controls ---- */
   function pressed(box, value) { box.querySelectorAll('button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.v === String(value))); }); }
@@ -334,8 +352,14 @@
   }
   function after(text) { try { sessionStorage.setItem('ws-notice', text); } catch (e) { /* private mode */ } location.href = BASE + 'vendor/poster.php' + (spec.listing ? '?for=' + encodeURIComponent(spec.listing) : ''); }
   $('pm-down').addEventListener('click', function () { blob().then(function (b) { var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = named(); document.body.append(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000); say('Downloaded.'); }).catch(function (e) { say(e.message, true); }); });
-  try { if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] })) $('pm-share').hidden = false; } catch (e) { /* cannot share files */ }
+  try { if (navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.jpg', { type: 'image/jpeg' })] })) { canShare = true; $('pm-share').hidden = !paid(); } } catch (e) { /* cannot share files */ }
   $('pm-share').addEventListener('click', function () { blob().then(function (b) { return navigator.share({ files: [new File([b], named(), { type: 'image/jpeg' })], text: [spec.title, spec.url].filter(Boolean).join('\n') }); }).catch(function (e) { if (e.name !== 'AbortError') say('Sharing did not work. Download it and send it from your photos.', true); }); });
+  if ($('pm-buy')) $('pm-buy').addEventListener('click', function () {
+    var b = this; if (!spec.title) return say('Write the name on the poster first.', true);
+    if (!confirm('Get the poster for “' + spec.title + '” for MK ' + DATA.price.toLocaleString('en') + '? It comes off your next payout.')) return;
+    b.disabled = true; say('One moment…'); var f = new FormData(); f.set('csrf_token', TOKEN); f.set('do', 'buy'); f.set('listing', spec.listing); f.set('title', spec.title); f.set('price', DATA.price);
+    fetch(BASE + 'vendor/poster.php', { method: 'POST', body: f, credentials: 'same-origin' }).then(function (r) { return r.json(); }).then(function (r) { if (!r.ok) throw new Error(r.error); DATA.paid[r.key] = r.until; say('It is yours. Download it, share it or put it on your page.'); show(); }).catch(function (e) { say(e.message || 'That did not work. Please try again.', true); }).then(function () { b.disabled = false; });
+  });
   $('pm-save').addEventListener('click', function () { send('save', function () { after('Your poster is saved.'); }); });
   $('pm-use').addEventListener('click', function () { send('use', function () { after('Done. Your page now shows this poster.'); }); });
   if ($('pm-boost')) $('pm-boost').addEventListener('click', function () { send('save', function (r) { location.href = BASE + 'vendor/boost.php?poster=' + r.id; }); });

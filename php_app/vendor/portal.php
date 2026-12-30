@@ -123,7 +123,9 @@ if ($tab === 'overview'):
 </tbody></table></div><?php endif; ?>
 
 <?php elseif ($tab === 'money'):
+    require_once __DIR__ . '/../includes/poster_orders.php';
     $payable = uthenga_vendor_payable_summary($vendorId);
+    $made = (float) (dbQueryOne("SELECT COALESCE(SUM(amount), 0) AS v FROM uthenga_poster_orders WHERE vendor_id = ? AND status = 'charged'", [$vendorId])['v'] ?? 0);
     uthenga_sync_charges($vendorId);
     $charges = uthenga_charge_totals($vendorId);
     $boosted = uthenga_boost_owed($vendorId);
@@ -137,16 +139,16 @@ if ($tab === 'overview'):
 <dl class="vw-figures">
   <div><dt>Customers have paid</dt><dd><?= formatMWK((float) $all['gross']) ?></dd><p>All paid bookings</p></div>
   <div><dt>Fees and tax taken</dt><dd><?= formatMWK((float) $all['commission']) ?></dd><p>At the rate in force when each was booked</p></div>
-  <div><dt><?= ($balance = uthenga_balance_words((float) $payable['unpaid']))[0] ?></dt><dd><?= $balance[1] ?></dd><p><?= $payable['unpaid'] < 0 ? 'Charges and refunds are more than your unpaid sales. It comes off your next payout.' : 'Verified payments not yet paid out' ?></p></div>
+  <div><dt><?= ($balance = uthenga_balance_words((float) $payable['unpaid']))[0] ?></dt><dd><?= $balance[1] ?></dd><p><?= $payable['unpaid'] < 0 ? 'Charges and refunds are more than your unpaid sales. It comes off your next payout. To pay now, ring us on ' . SUPPORT_CONTACT['phone'] . '.' : 'Verified payments not yet paid out' ?></p></div>
   <div><dt>Paid out to you</dt><dd><?= formatMWK($payable['paid']) ?></dd><p><?= $destination ? ($destination['verification_status'] === 'VERIFIED' ? 'Payout details checked' : 'Payout details being checked') : '<a href="' . BASE_URL . 'vendor/payment-settings.php">Add payout details</a>' ?></p></div>
 </dl>
 <h2>Charges on each sale</h2>
-<p>For every ticket or booking sold we take 2% as our fee and 1% tax. A boosted poster is taken from your payout too.</p>
+<p>For every ticket or booking sold we take 2% as our fee and 1% tax. Boosted posters<?= uthenga_poster_price() > 0 || $made > 0 ? ' and posters you make here' : '' ?> are taken from your payout too.</p>
 <?php if (!$lines): ?><p class="cx-none">No paid sales under these terms yet.</p><?php else: ?>
 <div class="ws-scroll"><table class="ws-table"><thead><tr><th>Sold</th><th>For</th><th class="num">Tickets</th><th class="num">Customer paid</th><th class="num">Fee 2%</th><th class="num">Tax 1%</th><th class="num">Yours</th></tr></thead><tbody>
 <?php foreach ($lines as $c): ?><tr><td><?= date('j M Y', strtotime($c['sold_at'])) ?></td><td><?= e((string) $c['title']) ?></td><td class="num"><?= (int) $c['tickets'] ?></td><td class="num"><?= formatMWK((float) $c['gross_amount']) ?></td><td class="num"><?= formatMWK((float) $c['fee_amount']) ?></td><td class="num"><?= formatMWK((float) $c['tax_amount']) ?></td><td class="num"><?= formatMWK((float) $c['net_amount']) ?></td></tr><?php endforeach; ?>
 </tbody><tfoot><tr><td colspan="2">All sales</td><td class="num"><?= number_format($charges['tickets']) ?></td><td class="num"><?= formatMWK($charges['gross']) ?></td><td class="num"><?= formatMWK($charges['fee']) ?></td><td class="num"><?= formatMWK($charges['tax']) ?></td><td class="num"><?= formatMWK($charges['net']) ?></td></tr></tfoot></table></div><?php endif; ?>
-<?php if ($boosted > 0): ?><p>You have had <strong><?= formatMWK($boosted) ?></strong> of poster boosts. That is already taken off what we owe you.</p><?php endif; ?>
+<?php if ($boosted + $made > 0): ?><p>You have had <?= implode(' and ', array_filter([$boosted > 0 ? '<strong>' . formatMWK($boosted) . '</strong> of poster boosts' : '', $made > 0 ? '<strong>' . formatMWK($made) . '</strong> of posters made here' : ''])) ?>. That is already in what we owe you, or what you owe us.</p><?php endif; ?>
 <div class="vw-split vw-split--even">
   <section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section>
   <section><h2>Best sellers</h2><?php if (!$best): ?><p class="cx-none">Nothing sold yet.</p><?php else: ?><table class="ws-table"><thead><tr><th>Listing</th><th class="num">Sold</th><th class="num">Sales</th></tr></thead><tbody><?php foreach ($best as $r): ?><tr><td><?= e($r['title']) ?></td><td class="num"><?= number_format((int) $r['sold']) ?></td><td class="num"><?= formatMWK((float) $r['gross']) ?></td></tr><?php endforeach; ?></tbody></table><?php endif; ?></section>
@@ -158,7 +160,7 @@ if ($tab === 'overview'):
 <?php elseif ((float) $payable['unpaid'] > 0 && $destination): ?><form method="post" action="<?= BASE_URL ?>vendor/finance/withdrawals.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button class="btn btn-primary">Ask for <?= formatMWK((float) $payable['unpaid']) ?></button></form><?php endif; ?>
 <?php if (!$payouts): ?><p class="cx-none">Nothing has been sent yet. What we owe you is sent to the bank account or phone under <a href="<?= BASE_URL ?>vendor/payment-settings.php">payout details</a>.</p><?php else: ?><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Sent</th><th class="num">Amount</th><th>To</th><th>Payment number</th></tr></thead><tbody><?php foreach ($payouts as $p): ?><tr><td><?= e(uthenga_local_time((string) $p['processed_at'], 'j M Y')) ?></td><td class="num"><?= formatMWK((float) $p['amount']) ?></td><td><?= e((string) $p['payout_method']) ?></td><td><?= e((string) $p['transaction_reference']) ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 <h2>Payments owed and paid</h2>
-<?php if (!$ledger): ?><p class="cx-none">Each verified customer payment adds a line here, with what is yours after the fee and tax.</p><?php else: ?><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Date</th><th>Payment</th><th class="num">Customer paid</th><th class="num">Fee and tax</th><th class="num">Yours</th><th>Status</th></tr></thead><tbody><?php foreach ($ledger as $r): ?><tr><td><?= e(uthenga_local_time($r['created_at'], 'j M Y')) ?></td><td><?= $r['service_category'] === 'poster_boost' ? 'Poster boost' : e($r['intent_ref']) ?></td><td class="num"><?= formatMWK((float) $r['gross_amount']) ?></td><td class="num"><?= formatMWK((float) $r['commission_fee']) ?></td><td class="num"><?= formatMWK((float) $r['net_payable']) ?></td><td><span class="tag tag-<?= $r['payout_status'] === 'PENDING' ? 'unpaid' : 'upcoming' ?>"><?= $r['payout_status'] === 'PENDING' ? 'Owed' : 'Paid out' ?></span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
+<?php if (!$ledger): ?><p class="cx-none">Each verified customer payment adds a line here, with what is yours after the fee and tax.</p><?php else: ?><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Date</th><th>Payment</th><th class="num">Customer paid</th><th class="num">Fee and tax</th><th class="num">Yours</th><th>Status</th></tr></thead><tbody><?php foreach ($ledger as $r): ?><tr><td><?= e(uthenga_local_time($r['created_at'], 'j M Y')) ?></td><td><?= e(uthenga_ledger_words($r)) ?></td><td class="num"><?= formatMWK((float) $r['gross_amount']) ?></td><td class="num"><?= formatMWK((float) $r['commission_fee']) ?></td><td class="num"><?= formatMWK((float) $r['net_payable']) ?></td><td><span class="tag tag-<?= $r['payout_status'] === 'PENDING' ? 'unpaid' : 'upcoming' ?>"><?= $r['payout_status'] === 'PENDING' ? 'Owed' : 'Paid out' ?></span></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
 
 <?php else:
     $rows = dbQuery('SELECT r.*, l.title FROM reviews r INNER JOIN listings l ON l.id = r.listing_id WHERE l.vendor_id = ? ORDER BY r.review_date DESC, r.created_at DESC LIMIT 200', [$vendorId]);

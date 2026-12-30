@@ -31,3 +31,4 @@
 }
 @media (max-width: 900px) and (max-height: 560px) { .pm-view canvas { max-height: 30vh; } .pm-view p { display: none; } }
 .pm [hidden] { display: none !important; }
+.pm-pay { width: 100%; } .pm-pay p, .pm-paid { margin: .6rem 0 0; max-width: 46ch; color: var(--clr-text-2, var(--clr-text-soft)); } .pm-paid { width: 100%; margin: 0; font-weight: 600; } .pm-pay[hidden], .pm-paid[hidden] { display: none; }
