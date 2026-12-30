@@ -2,25 +2,45 @@
 (function () {
   'use strict';
 
-  // Posters in the hero: pick one, or let them turn until someone takes over.
+  // Posters in the hero slide on by themselves every 10 seconds. They wait while someone is on them, then carry on.
   var hero = document.querySelector('[data-posters]');
   var picks = hero ? hero.querySelectorAll('.ut-bill__pick button') : [];
   if (picks.length > 1) {
-    var slides = hero.querySelectorAll('.ut-bill__stage li'), washes = hero.querySelectorAll('.ut-hero__wash > *'), at = 0, timer;
-    var show = function (next) {
-      at = (next + picks.length) % picks.length;
+    var bill = hero.querySelector('.ut-bill'), slides = hero.querySelectorAll('.ut-bill__stage > li'), washes = hero.querySelectorAll('.ut-hero__wash > *'), toggle = hero.querySelector('.ut-bill__pause');
+    var WAIT = 10000, at = 0, timer, over = false, within = false, off = false;
+    var show = function (next, back) {
+      next = (next + picks.length) % picks.length;
+      if (next === at) return;
       for (var i = 0; i < picks.length; i++) {
-        slides[i].hidden = i !== at;
-        washes[i].classList.toggle('is-on', i === at);
-        picks[i].setAttribute('aria-pressed', String(i === at));
+        slides[i].className = i === at ? 'is-out' : i === next ? 'is-in' : '';
+        slides[i].hidden = i !== next;
+        washes[i].classList.toggle('is-on', i === next);
+        picks[i].setAttribute('aria-pressed', String(i === next));
       }
+      bill.classList.toggle('is-back', !!back);
+      at = next;
       var row = picks[at].parentNode; row.scrollLeft = picks[at].offsetLeft - row.offsetLeft - (row.clientWidth - picks[at].offsetWidth) / 2;
     };
-    var stop = function () { clearInterval(timer); };
-    Array.prototype.forEach.call(picks, function (button, i) { button.addEventListener('click', function () { stop(); show(i); }); });
-    hero.addEventListener('focusin', stop);
-    hero.addEventListener('pointerenter', stop);
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) timer = setInterval(function () { show(at + 1); }, 7000);
+    // Each poster gets its full 10 seconds, counted again after any pause or choice.
+    var run = function () {
+      clearInterval(timer);
+      if (!off && !over && !within && !document.hidden) timer = setInterval(function () { show(at + 1); }, WAIT);
+    };
+    Array.prototype.forEach.call(picks, function (button, i) { button.addEventListener('click', function () { show(i, i < at); run(); }); });
+    bill.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { over = true; run(); } });
+    bill.addEventListener('pointerleave', function () { over = false; run(); });
+    bill.addEventListener('focusin', function (e) { within = e.target !== toggle && e.target.matches(':focus-visible'); run(); });
+    bill.addEventListener('focusout', function () { within = false; run(); });
+    document.addEventListener('visibilitychange', run);
+    toggle.hidden = false;
+    toggle.addEventListener('click', function () {
+      off = !off;
+      toggle.classList.toggle('is-off', off);
+      toggle.setAttribute('aria-label', off ? 'Start the slideshow' : 'Stop the slideshow');
+      toggle.title = toggle.getAttribute('aria-label');
+      run();
+    });
+    run();
   }
 
   document.querySelectorAll('[data-finder]').forEach(function (finder) {

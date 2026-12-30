@@ -139,3 +139,22 @@
 .ut-bill__stage .ps { box-shadow: 0 24px 60px rgba(0, 0, 0, .45); } .ut-hero__grid > * { min-width: 0; } @media (max-width: 900px) { .ut-hero__grid { grid-template-columns: minmax(0, 1fr); } } .ut-bill__pick { overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; } .ut-bill__pick::-webkit-scrollbar { display: none; } .ut-bill__pick button { flex: 1 0 44px; max-width: 56px; } .ut-bill__pick .ps--small { width: 100%; height: 100%; border-radius: 0; }
 .ut-bill__stage p { margin-top: 1rem; }
 .ut-hero:has(.ut-hero__wash) .ut-finder__tabs button:not([aria-selected="true"]) { background: rgba(255, 255, 255, .16); color: #fff; } .ut-hero:has(.ut-hero__wash) .ut-finder__tabs button:not([aria-selected="true"]):hover { background: rgba(255, 255, 255, .28); }
+
+/* The posters share one place, so the page below does not move when a longer title comes round. */
+.ut-hero--posters { overflow-x: clip; }
+.ut-bill { position: relative; }
+.ut-bill__stage { display: grid; }
+.ut-bill__stage > li { grid-area: 1 / 1; min-width: 0; }
+.ut-bill__stage > li[hidden] { display: block; visibility: hidden; pointer-events: none; }
+.ut-bill__stage > li.is-in { animation: bill-in .6s cubic-bezier(.22, .7, .25, 1) both; }
+.ut-bill__stage > li.is-out { animation: bill-out .6s cubic-bezier(.22, .7, .25, 1) both; }
+.is-back .ut-bill__stage > li.is-in, .is-back .ut-bill__stage > li.is-out { --way: -1; }
+@keyframes bill-in { from { transform: translateX(calc(var(--way, 1) * 106%)); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes bill-out { from { visibility: visible; transform: none; opacity: 1; } to { visibility: hidden; transform: translateX(calc(var(--way, 1) * -106%)); opacity: 0; } }
+.ut-bill__pause { position: absolute; top: .6rem; right: .6rem; z-index: 1; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: rgba(6, 40, 61, .78); color: #fff; cursor: pointer; }
+.ut-bill__pause[hidden] { display: none; }
+.ut-bill__pause:hover { background: var(--ut-ink); }
+.ut-bill__pause:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+.ut-bill__go, .ut-bill__pause.is-off .ut-bill__stop { display: none; }
+.ut-bill__pause.is-off .ut-bill__go { display: block; }
+@media (prefers-reduced-motion: reduce) { .ut-bill__stage > li.is-in, .ut-bill__stage > li.is-out { animation: none; } }
