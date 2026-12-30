@@ -30,7 +30,7 @@ $pageStyles = ['assets/css/home.css'];
 require __DIR__ . '/includes/header.php';
 ?>
 <div class="ut-wrap wo">
-  <div class="wo__poster"><?= $w['image_url'] ? '<img src="' . e(uthenga_shop_asset_url((string) $w['image_url'])) . '" alt="' . e($name) . '">' : ut_poster($w) ?></div>
+  <div class="wo__poster"><?= $w['image_url'] ? '<img src="' . e(uthenga_shop_asset_url((string) $w['image_url'])) . '" alt="' . e($name) . '">' : ut_poster($w) ?><?php $second = preg_replace('~\.(\w+)$~', '-2.$1', (string) $w['image_url']); if ($w['image_url'] && str_starts_with($second, 'assets/images/posters/') && is_file(__DIR__ . '/' . $second)): ?><img src="<?= e(BASE_URL . $second) ?>" alt="Another poster for <?= e($name) ?>" loading="lazy" style="margin-top:1rem"><?php endif; ?></div>
   <div>
     <h1><?= e($name) ?></h1>
     <?php if (count($sides) === 2) echo ut_match($sides); ?>

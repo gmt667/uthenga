@@ -14,6 +14,7 @@
         washes[i].classList.toggle('is-on', i === at);
         picks[i].setAttribute('aria-pressed', String(i === at));
       }
+      var row = picks[at].parentNode; row.scrollLeft = picks[at].offsetLeft - row.offsetLeft - (row.clientWidth - picks[at].offsetWidth) / 2;
     };
     var stop = function () { clearInterval(timer); };
     Array.prototype.forEach.call(picks, function (button, i) { button.addEventListener('click', function () { stop(); show(i); }); });

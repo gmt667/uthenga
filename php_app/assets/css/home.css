@@ -136,6 +136,6 @@
 }
 .ut-bill__stage .ut-bill__buy { display: inline-flex; margin-top: .8rem; aspect-ratio: auto; }
 .ut-hero__wash span { position: absolute; inset: 0; opacity: 0; transition: opacity .5s; } .ut-hero__wash span.is-on { opacity: 1; }
-.ut-bill__stage .ps { box-shadow: 0 24px 60px rgba(0, 0, 0, .45); } .ut-bill__pick button { flex: 1 1 0; max-width: 56px; } .ut-bill__pick .ps--small { width: 100%; height: 100%; border-radius: 0; }
+.ut-bill__stage .ps { box-shadow: 0 24px 60px rgba(0, 0, 0, .45); } .ut-hero__grid > * { min-width: 0; } @media (max-width: 900px) { .ut-hero__grid { grid-template-columns: minmax(0, 1fr); } } .ut-bill__pick { overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; } .ut-bill__pick::-webkit-scrollbar { display: none; } .ut-bill__pick button { flex: 1 0 44px; max-width: 56px; } .ut-bill__pick .ps--small { width: 100%; height: 100%; border-radius: 0; }
 .ut-bill__stage p { margin-top: 1rem; }
 .ut-hero:has(.ut-hero__wash) .ut-finder__tabs button:not([aria-selected="true"]) { background: rgba(255, 255, 255, .16); color: #fff; } .ut-hero:has(.ut-hero__wash) .ut-finder__tabs button:not([aria-selected="true"]):hover { background: rgba(255, 255, 255, .28); }

@@ -124,11 +124,13 @@ function uthenga_hero_posters(int $limit = 5): array
     $dated = array_values(array_filter($more, static fn(array $w): bool => $w['starts_on'] !== null));
     $always = array_values(array_filter($more, static fn(array $w): bool => $w['starts_on'] === null));
     $room = max(0, $limit - count($found));
-    $own = array_slice($own, 0, max(0, $room - min(5, count($more))));
+    $own = array_slice($own, 0, max(0, $room - min(10, count($more))));
     $room -= count($own);
     // The same coach every day would be dull, so they take turns.
     $coach = $room > 1 && $always ? [$always[(int) date('z') % count($always)]] : [];
     // The next one of each kind first, so a week of football does not push out the music.
+    // A real poster goes before one we drew.
+    usort($dated, static fn(array $a, array $b): int => [(string) $a['image_url'] === '', $a['starts_on']] <=> [(string) $b['image_url'] === '', $b['starts_on']]);
     $first = $rest = $kinds = [];
     foreach ($dated as $w) { if (isset($kinds[$w['kind']])) $rest[] = $w; else { $kinds[$w['kind']] = true; $first[] = $w; } }
     $picked = array_slice([...$first, ...$rest], 0, max(0, $room - count($coach)));

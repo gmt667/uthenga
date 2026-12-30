@@ -158,7 +158,7 @@ require_once __DIR__ . '/includes/header.php';
       </script>
     <?php endif; ?>
 
-    <?php if (!$filtering && ($been = uthenga_whats_been(4))): ?>
+    <?php if (!$filtering && ($been = uthenga_whats_been(12))): ?>
       <h2 class="ut-subhead">Shows you may have missed</h2>
       <ul class="wo-more wo-more--been"><?php foreach ($been as $o): ?><li><a href="<?= e(uthenga_whats_on_url($o)) ?>"><img src="<?= e(uthenga_shop_asset_url((string) $o['image_url'])) ?>" alt="" loading="lazy"><strong><?= e(uthenga_whats_on_title($o)) ?></strong><span><?= date('j F', strtotime($o['starts_on'])) ?>, <?= e($o['city']) ?></span></a></li><?php endforeach; ?></ul>
     <?php endif; ?>

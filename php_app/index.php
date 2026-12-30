@@ -58,7 +58,7 @@ foreach (['Karonga', 'Mzuzu', 'Kasungu', 'Lilongwe', 'Mangochi', 'Zomba', 'Blant
 }
 $places = array_column($stops, 'city');
 
-$posters = uthenga_hero_posters(7);
+$posters = uthenga_hero_posters(12);
 require_once __DIR__ . '/includes/header.php';
 ?>
 
