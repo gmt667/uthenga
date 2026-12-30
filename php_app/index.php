@@ -21,7 +21,7 @@ if ($legacySearch !== '') redirect(BASE_URL . 'search.php?q=' . rawurlencode($le
 
 $pageTitle = 'Buses, taxis, events and stays in Malawi';
 $activeNav = 'home';
-$pageStyles = ['assets/css/home.css'];
+$pageStyles = ['assets/css/home.css', 'assets/css/video.css'];
 $today = date('Y-m-d');
 
 /* Upcoming events, soonest first, filtered on the page by group. */
@@ -59,6 +59,8 @@ foreach (['Karonga', 'Mzuzu', 'Kasungu', 'Lilongwe', 'Mangochi', 'Zomba', 'Blant
 $places = array_column($stops, 'city');
 
 $posters = uthenga_hero_posters(12);
+require_once __DIR__ . '/includes/videos.php';
+$films = ut_videos(array_column($posters, 'id'));
 require_once __DIR__ . '/includes/header.php';
 ?>
 
@@ -74,7 +76,7 @@ require_once __DIR__ . '/includes/header.php';
       <ol class="ut-bill__stage"><?php foreach ($posters as $i => $poster): ?>
         <li<?= $i ? ' hidden' : ' class="is-on"' ?>><a href="<?= e($poster['url']) ?>"<?= $poster['image_url'] ? '' : ' aria-label="' . e($poster['title']) . '"' ?>><?php if ($poster['image_url']): ?><img src="<?= e(uthenga_shop_asset_url((string) $poster['image_url'])) ?>" alt="<?= e($poster['title']) ?>" <?= $i ? 'loading="lazy"' : 'fetchpriority="high"' ?>><?php else: ?><?= ut_poster($poster['elsewhere']) ?><?php endif; ?></a>
           <p><strong><?= e($poster['title']) ?></strong><span><?= e((string) $poster['location']) ?><?= !empty($poster['date']) ? ', ' . date('j F', strtotime($poster['date'])) : '' ?></span><?php if ($poster['boosted']): ?><small>Promoted</small><?php endif; ?></p>
-          <a class="btn btn-primary ut-bill__buy" href="<?= e($poster['url']) ?>"><?= e($poster['verb']) ?><span class="sr-only">: <?= e($poster['title']) ?></span></a></li>
+          <a class="btn btn-primary ut-bill__buy" href="<?= e($poster['url']) ?>"><?= e($poster['verb']) ?><span class="sr-only">: <?= e($poster['title']) ?></span></a><?php if ($film = $films[$poster['id']] ?? null): ?> <a class="btn ut-bill__video" href="<?= e(ut_video_link($film)) ?>" target="_blank" rel="noopener" data-video="<?= e($film['youtube_id']) ?>" data-video-big data-name="<?= e($film['title'] ?: $poster['title']) ?>"><?= ut_video_play() ?> Watch video<span class="sr-only">: <?= e($poster['title']) ?></span></a><?php endif; ?></li>
       <?php endforeach; ?></ol>
       <?php if (count($posters) > 1): ?><button type="button" class="ut-bill__pause" aria-label="Stop the slideshow" title="Stop the slideshow" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path class="ut-bill__stop" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="ut-bill__go" d="M8 5l11 7-11 7z"/></svg></button><div class="ut-bill__pick" role="group" aria-label="Choose a poster"><?php foreach ($posters as $i => $poster): ?><button type="button" aria-pressed="<?= $i ? 'false' : 'true' ?>"><?php if ($poster['image_url']): ?><img src="<?= e(uthenga_shop_asset_url((string) $poster['image_url'])) ?>" alt="<?= e($poster['title']) ?>"><?php else: ?><?= ut_poster($poster['elsewhere'], true) ?><span class="sr-only"><?= e($poster['title']) ?></span><?php endif; ?></button><?php endforeach; ?></div><?php endif; ?>
     </div>
@@ -190,4 +192,4 @@ require_once __DIR__ . '/includes/header.php';
   </div>
 </section>
 
-<?php $pageFooterScripts = ['assets/js/home.js']; require_once __DIR__ . '/includes/footer.php'; ?>
+<?php $pageFooterScripts = ['assets/js/home.js', 'assets/js/video.js']; require_once __DIR__ . '/includes/footer.php'; ?>

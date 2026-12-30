@@ -1844,6 +1844,10 @@ $userRoleLabel = 'Event Organizer';
             <div id="ew-gallery-grid" class="ew-gallery-grid"></div>
             <button type="button" class="ecc-btn ecc-btn-secondary" onclick="document.getElementById('ew-gallery-input').click()">+ Add Images</button>
             <input type="file" id="ew-gallery-input" accept="image/jpeg,image/png,image/webp" hidden>
+
+            <label class="ew-label" style="margin-top:1.25rem;" for="ew-video">YouTube video <small>(if you have one)</small></label>
+            <div class="ew-video"><input type="text" inputmode="url" id="ew-video" class="ew-input" maxlength="500" placeholder="https://youtu.be/"><button type="button" class="ecc-btn ecc-btn-secondary" id="ew-video-save">Save the video</button></div>
+            <p class="ew-match-hint" id="ew-video-say" role="status">People can play it beside your poster. On YouTube press Share, copy the link and paste it here.</p>
           </div>
 
           <!-- STEP 3: SCHEDULE -->
@@ -5866,6 +5870,7 @@ $userRoleLabel = 'Event Organizer';
       try { localStorage.setItem('ev-resume-draft', JSON.stringify({ id: ev.id, title: ev.title, at: Date.now() })); } catch (e) {}
       showResumeBanner(ev);
       bootstrapWizard(ev, true);
+      railStatus('Draft saved', 'saved');
     });
   };
 
@@ -5974,6 +5979,7 @@ $userRoleLabel = 'Event Organizer';
       else { img.style.display = 'none'; ph.style.display = 'block'; }
       renderGallery();
       if (window.UthengaMatch) UthengaMatch.poster(state.event);
+      fillVideo();
     }
     if (n === 4) renderVenueStep();
     if (n === 5) {
@@ -6350,6 +6356,24 @@ save().then(function(res) {
         renderGallery();
       });
   };
+  // The video belongs to the listing, not to the event's own record, so it is saved by itself.
+  function videoCall(body) {
+    var at = base + 'vendor/videos.php';
+    return fetch(body ? at : at + '?listing_id=' + encodeURIComponent(state.event.listing_id), body ? { method: 'POST', body: body, credentials: 'same-origin' } : { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+  }
+  function fillVideo() {
+    var field = document.getElementById('ew-video'), save = document.getElementById('ew-video-save'), say = document.getElementById('ew-video-say'), listing = state.event.listing_id;
+    field.value = '';
+    save.disabled = !listing;
+    if (!listing) return;
+    videoCall().then(function (v) { if (state.event.listing_id === listing && !field.value) { field.value = v.link; if (v.name) say.textContent = v.name; } }).catch(function () { /* the field stays empty */ });
+    save.onclick = function () {
+      var f = new FormData(); f.append('json', '1'); f.append('listing_id', listing); f.append('video', field.value); f.append('csrf_token', document.getElementById('events-workspace').dataset.csrf);
+      save.disabled = true; say.textContent = 'Checking with YouTube…';
+      videoCall(f).then(function (r) { say.textContent = r.say + (r.name ? ' ' + r.name : ''); if (r.ok) field.value = r.link; }).catch(function () { say.textContent = 'We could not reach Uthenga. Check your connection and try again.'; }).then(function () { save.disabled = false; });
+    };
+  }
+
   function renderGallery() {
     var grid = document.getElementById('ew-gallery-grid');
     if (!grid) return;
@@ -6972,6 +6996,7 @@ save().then(function(res) {
 <script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
 <?php require_once __DIR__ . '/../includes/teams.php'; $pickTeams = array_map(static fn(array $t): array => ['id' => $t['id'], 'name' => $t['name'], 'sport' => $t['sport'], 'league' => $t['league'], 'colour' => $t['colour_a'], 'badge' => ut_team_badge($t)], array_values(uthenga_teams())); ?>
 <script>window.UTHENGA_TEAMS = <?= json_encode(['teams' => $pickTeams, 'sports' => UTHENGA_TEAM_SPORTS, 'base' => BASE_URL], JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) ?>;</script>
+<style>.ew-video { display: flex; gap: .6rem; } .ew-video .ew-input { flex: 1; min-width: 0; margin: 0; } @media (max-width: 560px) { .ew-video { flex-direction: column; } }</style>
 <script src="<?= BASE_URL ?>assets/js/match-poster.js?v=<?= uthenga_asset_version('assets/js/match-poster.js') ?>"></script>
 </body>
 </html>

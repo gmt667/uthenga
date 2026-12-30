@@ -6,6 +6,7 @@ require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/shop_helpers.php';
 require_once __DIR__ . '/../includes/whats_on.php';
 require_once __DIR__ . '/../includes/image_upload.php';
+require_once __DIR__ . '/../includes/videos.php';
 requireAdminPermission('marketing.view');
 $pageTitle = 'Home page posters';
 $activeNav = 'admin-whatson';
@@ -23,6 +24,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         dbExecute("UPDATE uthenga_whats_on SET {$field} = 1 - {$field}, updated_by = ? WHERE id = ?", [$_SESSION['user_id'], $id]);
         $_SESSION['admin_notice'] = uthenga_whats_on_title($old) . ($field === 'on_hero' ? ($old['on_hero'] ? ' is off the home page.' : ' can show on the home page.') : ($old['is_active'] ? ' is hidden.' : ' is showing again.'));
         redirect($self . '?' . http_build_query(['kind' => $_GET['kind'] ?? '']));
+    } elseif (isset($_POST['video_off']) && is_string($_POST['video_off'])) {
+        $film = ut_videos([$_POST['video_off']])[$_POST['video_off']] ?? null;
+        if ($film) {
+            ut_video_save($film['item_id'], '', null, (string) $_SESSION['user_id']);
+            $of = dbQueryOne('SELECT title FROM listings WHERE BINARY id = ?', [$film['item_id']])['title'] ?? 'your listing';
+            logAction('Video taken off', $of . ': ' . $film['title']);
+            if ($film['vendor_id']) uthenga_notify_user((string) $film['vendor_id'], 'video', 'Your video was taken off', 'The YouTube video on ' . $of . ' is off. Write to us if you want to know why.', 'vendor/videos.php');
+        }
+        $_SESSION['admin_notice'] = 'The video is off.';
+        redirect($self . '#videos');
     } elseif (isset($_POST['fares']) && $old) {
         foreach ((array) ($_POST['f'] ?? []) as $fareId => $row) {
             $n = static fn(string $k): ?float => is_numeric($row[$k] ?? null) && $row[$k] > 0 ? round((float) $row[$k]) : null;
@@ -37,6 +48,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($names) {
             $marks = implode(',', array_fill(0, count($ids), '?'));
             dbExecute("DELETE FROM uthenga_whats_on WHERE id IN ($marks)", $ids);
+            foreach (array_keys(ut_videos($ids)) as $gone) ut_video_save($gone, '', null, (string) $_SESSION['user_id']);
             foreach (['uthenga_coach_fares', 'uthenga_coach_times', 'uthenga_coach_offices'] as $table) if (uthenga_table_exists($table)) dbExecute("DELETE FROM {$table} WHERE coach_id IN ($marks)", $ids);
             logAction('Posters deleted', implode(', ', array_slice($names, 0, 20)) . (count($names) > 20 ? ' and ' . (count($names) - 20) . ' more' : ''));
         }
@@ -52,6 +64,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         elseif (!$url($form['seller_url'] ?? '') || !$url($form['source_url'] ?? '')) $error = 'Web addresses must start with https://';
         else {
             try {
+                // Checked before anything is saved, so a wrong link loses nothing.
+                if (($form['video'] ?? '') !== '' && ut_video_id($form['video']) === '') throw new RuntimeException('That is not a link to a YouTube video. Open the video on YouTube, press Share, and copy the link.');
+                if ($old && isset($form['video'])) ut_video_save($id, $form['video'], null, (string) $_SESSION['user_id']);
                 $image = ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE ? (string) ($old['image_url'] ?? '') : uthenga_store_image($_FILES['image'], 'posters');
                 if (!empty($_POST['drop_image'])) $image = '';
                 $none = static fn(string $v, int $max): ?string => $v === '' ? null : mb_substr($v, 0, $max);
@@ -61,6 +76,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $id = mb_substr(trim(preg_replace('/[^a-z0-9]+/', '-', mb_strtolower($form['title'])), '-'), 0, 28) . '-' . bin2hex(random_bytes(3));
                     dbExecute('INSERT INTO uthenga_whats_on (kind, title, versus, starts_on, starts_at, venue, city, price_from, prices, about, seller, seller_url, phone, source, source_url, image_url, on_hero, updated_by, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...$values, $id]);
                 }
+                if (!$old && ($form['video'] ?? '') !== '') ut_video_save($id, $form['video'], null, (string) $_SESSION['user_id']);
                 logAction($old ? 'Poster changed' : 'Poster added', $form['title']);
                 $_SESSION['admin_notice'] = 'Saved.';
                 redirect($self . '?edit=' . rawurlencode($id));
@@ -100,6 +116,7 @@ if ($edit || $adding): $v = static fn(string $k): string => e((string) ($edit[$k
     <label class="form-label" for="sl">Its web address</label><input class="form-control" id="sl" name="source_url" type="url" placeholder="https://" value="<?= $v('source_url') ?>">
     <label class="form-label" for="im">The organiser's own poster, if they gave it to you</label><input class="form-control" type="file" id="im" name="image" accept="image/jpeg,image/png,image/webp">
     <?php if (!empty($edit['image_url'])): ?><label class="ws-check"><input type="checkbox" name="drop_image" value="1"> Use the drawn poster instead</label><?php endif; ?>
+    <label class="form-label" for="yt">YouTube video to play beside it</label><input class="form-control" id="yt" name="video" type="text" inputmode="url" maxlength="500" placeholder="https://youtu.be/" value="<?= e((string) ($edit['video'] ?? ut_video_link(!empty($edit['id']) ? (ut_videos([$edit['id']])[$edit['id']] ?? null) : null))) ?>"><small>On YouTube press Share and copy the link. Empty it to take the video off.</small>
     <label class="ws-check"><input type="checkbox" name="on_hero" value="1" <?= !empty($edit['on_hero']) ? 'checked' : '' ?>> Show it on the home page</label>
     <?php if ($mayEdit): ?><button class="btn btn-primary">Save</button><?php if ($edit && !empty($edit['id'])): ?> <button class="btn btn-secondary" name="delete" value="1" formnovalidate onclick="return confirm('Delete this for good?')">Delete</button><?php endif; endif; ?>
   </form>
@@ -116,6 +133,9 @@ if ($edit || $adding): $v = static fn(string $k): string => e((string) ($edit[$k
   <div class="ws-scroll"><table class="ws-table"><thead><tr><?php if ($mayEdit): ?><th></th><?php endif; ?><th>Name</th><th>When</th><th>Tickets</th><th>Home page</th><th></th></tr></thead><tbody><?php foreach ($rows as $w): $past = $w['starts_on'] && $w['starts_on'] < uthenga_malawi('Y-m-d'); ?>
     <tr<?= $past || !$w['is_active'] ? ' class="is-off"' : '' ?>><?php if ($mayEdit): ?><td><input type="checkbox" form="bin" name="pick[]" value="<?= e($w['id']) ?>" aria-label="Tick <?= e(uthenga_whats_on_title($w)) ?>"></td><?php endif; ?><td><a href="<?= $self ?>?edit=<?= rawurlencode($w['id']) ?>"><?= e(uthenga_whats_on_title($w)) ?></a><small><?= e($w['venue']) ?></small></td><td><?= $w['starts_on'] ? date('j M Y', strtotime($w['starts_on'])) : 'Always' ?><?= $past ? '<small>Finished</small>' : '' ?></td><td><?= $w['price_from'] !== null ? 'From ' . formatMWK((float) $w['price_from']) : 'No price given' ?><small><?= e((string) $w['seller']) ?></small></td>
       <?php foreach (['on_hero' => [$w['on_hero'] ? 'Yes' : 'No', $w['on_hero'] ? 'Take off' : 'Put on'], 'is_active' => ['', $w['is_active'] ? 'Hide' : 'Show']] as $field => [$say, $verb]): ?><td><?= $say ?><?php if ($mayEdit): ?> <form method="post"><?= $csrf ?><input type="hidden" name="id" value="<?= e($w['id']) ?>"><button class="ut-link" name="flip" value="<?= $field ?>"><?= $verb ?></button></form><?php endif; ?></td><?php endforeach; ?></tr><?php endforeach; ?></tbody></table></div></section>
+<?php $films = uthenga_table_exists('uthenga_videos') ? dbQuery('SELECT v.*, l.title AS listing, l.listing_type, u.name AS vendor_name FROM uthenga_videos v INNER JOIN listings l ON BINARY l.id = BINARY v.item_id LEFT JOIN users u ON BINARY u.id = BINARY v.vendor_id ORDER BY v.created_at DESC LIMIT 100') : []; ?>
+<section id="videos"><h2>Videos from businesses</h2><?php if (!$films): ?><p>None yet. Businesses add them on their Videos page.</p><?php else: ?><p>These show at once. Take off any that does not belong.</p>
+  <div class="ws-scroll"><table class="ws-table"><thead><tr><th>Video</th><th>On</th><th>Added</th><th></th></tr></thead><tbody><?php foreach ($films as $f): ?><tr><td><a href="<?= e(ut_video_link($f)) ?>" target="_blank" rel="noopener"><?= e($f['title'] ?: 'Watch it') ?></a><small><?= e($f['channel']) ?></small></td><td><a href="<?= e(BASE_URL . marketplace_detail_url(['type' => $f['listing_type'], 'id' => $f['item_id']])) ?>"><?= e($f['listing']) ?></a><small><?= e((string) $f['vendor_name']) ?></small></td><td><?= date('j M Y', strtotime($f['created_at'])) ?></td><td><?php if ($mayEdit): ?><form method="post"><?= $csrf ?><button class="ut-link" name="video_off" value="<?= e($f['item_id']) ?>">Take off</button></form><?php endif; ?></td></tr><?php endforeach; ?></tbody></table></div><?php endif; ?></section>
 <script>(function () { var all = document.querySelector('[data-all]'); if (all) all.addEventListener('change', function () { document.querySelectorAll('input[form=bin][name]').forEach(function (b) { b.checked = all.checked; }); }); })();</script>
 <?php endif;
 require __DIR__ . '/includes/admin_footer.php';

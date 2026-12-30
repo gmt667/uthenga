@@ -11,6 +11,26 @@
   /* ---- the worker behind the page ---- */
   var worker = 'serviceWorker' in navigator && window.isSecureContext ? navigator.serviceWorker.register(WORKER, { scope: BASE, updateViaCache: 'none' }).catch(function () { return null; }) : Promise.resolve(null);
 
+  /* ---- our pages on other sites ----
+     A phone hands these links to another app, and some phones cannot open it. If people are still here, or come
+     straight back, give them the number or the address to use themselves. */
+  if (matchMedia('(pointer: coarse)').matches) document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('.ut-social a, .wa-fab'); if (!a) return;
+    var wa = /wa\.me\/(\d+)/.exec(a.href), left = 0, timer, name = wa ? 'WhatsApp' : (a.getAttribute('aria-label') || '').replace('Uthenga on ', ''), what = wa ? '+' + wa[1] : a.href;
+    function done() { clearTimeout(timer); document.removeEventListener('visibilitychange', moved); }
+    function help() {
+      done(); var old = document.querySelector('.so-help'); if (old) old.remove();
+      var t = el('div', 'so-help'), copy = button(wa ? 'Copy the number' : 'Copy the link', 'btn btn-primary btn-sm', function () {
+        (navigator.clipboard ? navigator.clipboard.writeText(what) : Promise.reject()).then(function () { copy.textContent = 'Copied'; }, function () { getSelection().selectAllChildren(t.querySelector('b')); });
+      });
+      t.setAttribute('role', 'status'); t.append(el('p', '', 'Did ' + name + ' not open? ' + (wa ? 'Write to us on this number.' : 'Open this address in your browser.')), el('b', '', what), copy);
+      if (wa) { var call = el('a', 'btn btn-secondary btn-sm', 'Call instead'); call.href = 'tel:' + what; t.append(call); }
+      t.append(button('Close', 'so-shut', function () { t.remove(); })); document.body.append(t);
+    }
+    function moved() { if (document.hidden) { left = Date.now(); clearTimeout(timer); } else if (left) { if (Date.now() - left < 8000) help(); else done(); } }
+    document.addEventListener('visibilitychange', moved); timer = setTimeout(help, 3000);
+  });
+
   /* ---- installing ---- */
   var offer = null, waiting = [];
   function hideInstall() { document.querySelectorAll('[data-install]').forEach(function (n) { n.hidden = true; }); var bar = document.querySelector('.app-bar'); if (bar) bar.remove(); }

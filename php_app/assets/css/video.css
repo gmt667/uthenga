@@ -1,0 +1,19 @@
+/* A video beside a poster, and the large player. */
+.ut-video { margin: 0; }
+.ut-video > a, .ut-video > iframe { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 12px; overflow: hidden; background: #06283d; }
+.ut-video > a img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.ut-video > a span { position: absolute; inset: 0; margin: auto; display: grid; place-items: center; width: 72px; height: 72px; border-radius: 50%; background: #d5101f; color: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, .45); }
+.ut-video > a span svg { width: 34px; height: 34px; }
+.ut-video > a:hover span { background: #b30c19; }
+.ut-video > a:focus-visible { outline: 3px solid var(--ut-sky, #5cb8fa); outline-offset: 3px; }
+.ut-video figcaption { margin-top: .6rem; color: var(--clr-text-soft); font-size: .98rem; }
+.ut-show { width: min(960px, calc(100vw - 2rem)); max-width: none; padding: 1rem 1.25rem 1.1rem; border: 0; border-radius: 14px; background: #06283d; color: #fff; }
+.ut-show::backdrop { background: rgba(3, 20, 31, .82); }
+.ut-show__top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: .75rem; }
+.ut-show__top strong { font: 650 1.15rem/1.25 var(--font-display); }
+.ut-show__top button { flex: none; min-height: 44px; padding: 0 1rem; border: 1px solid rgba(255, 255, 255, .5); border-radius: 8px; background: none; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.ut-show__top button:hover { background: rgba(255, 255, 255, .14); }
+.ut-show__film { aspect-ratio: 16 / 9; max-height: calc(100dvh - 170px); width: 100%; border-radius: 8px; overflow: hidden; background: #000; }
+.ut-show__film iframe { display: block; width: 100%; height: 100%; border: 0; }
+.ut-show p { margin: .75rem 0 0; } .ut-show p a { color: #cfe3f0; }
+@media print { .ut-video { display: none; } }

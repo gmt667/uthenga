@@ -55,6 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 uthenga_sync_charges();
 $waiting = dbQuery("SELECT b.*, l.title, u.name AS vendor_name FROM uthenga_poster_boosts b LEFT JOIN listings l ON l.id = b.listing_id LEFT JOIN users u ON u.id = b.vendor_id WHERE b.status = 'pending' ORDER BY b.created_at");
+require_once __DIR__ . '/../includes/videos.php';
+$films = ut_videos(array_column($waiting, 'listing_id'));
 $totals = uthenga_charge_totals();
 $byVendor = dbQuery(
     "SELECT u.name, c.vendor_id, SUM(c.tickets) AS tickets, SUM(c.gross_amount) AS gross, SUM(c.fee_amount) AS fee, SUM(c.tax_amount) AS tax, SUM(c.net_amount) AS net,
@@ -73,7 +75,7 @@ $csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_tok
   <?php foreach ($waiting as $b): ?>
     <form method="post" class="glass-panel" style="display:flex;flex-wrap:wrap;gap:1rem;align-items:center;padding:1rem;margin-bottom:.75rem"><?= $csrf ?><input type="hidden" name="boost_id" value="<?= (int) $b['id'] ?>">
       <a href="<?= e(uthenga_shop_asset_url((string) $b['image_url'])) ?>" target="_blank" rel="noopener"><img src="<?= e(uthenga_shop_asset_url((string) $b['image_url'])) ?>" alt="Poster for <?= e((string) $b['title']) ?>" width="96" height="120" style="object-fit:cover;border-radius:6px"></a>
-      <p style="flex:1;min-width:200px;margin:0"><strong><?= e((string) $b['title']) ?></strong><br><?= e((string) $b['vendor_name']) ?><br><?= (int) $b['days'] ?> days, <?= formatMWK((float) $b['amount']) ?></p>
+      <p style="flex:1;min-width:200px;margin:0"><strong><?= e((string) $b['title']) ?></strong><br><?= e((string) $b['vendor_name']) ?><br><?= (int) $b['days'] ?> days, <?= formatMWK((float) $b['amount']) ?><?php if ($film = $films[$b['listing_id']] ?? null): ?><br><a href="<?= e(ut_video_link($film)) ?>" target="_blank" rel="noopener">Its video: <?= e($film['title'] ?: 'watch it') ?></a><?php endif; ?></p>
       <label>Note to the business<input class="form-control" name="note" maxlength="300"></label>
       <span style="display:flex;gap:.5rem"><button class="btn btn-primary" name="decision" value="approve">Put it up</button><button class="btn btn-secondary" name="decision" value="reject">Turn down</button></span>
     </form>

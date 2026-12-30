@@ -15,6 +15,8 @@ function ut_social_links(): array
     if ($links !== null) return $links;
     $saved = json_decode((string) getSetting('social_links', ''), true);
     $links = (is_array($saved) ? $saved : []) + ['facebook' => FACEBOOK_PAGE_URL, 'whatsapp' => 'https://wa.me/' . preg_replace('/\D/', '', SUPPORT_PHONE)];
+    // The short address of a Facebook page fails in some phone apps, so send people straight to where it ends up.
+    if (($links['facebook'] ?? '') === 'https://www.facebook.com/profile.php?id=61592102205321') $links['facebook'] = FACEBOOK_PAGE_URL;
     return $links = array_filter(array_intersect_key(array_merge(array_fill_keys(array_keys(UT_SOCIAL), ''), $links), UT_SOCIAL));
 }
 

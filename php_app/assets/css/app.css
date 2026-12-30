@@ -18,3 +18,7 @@
 .nt-list { max-height: min(300px, 38vh); overflow-y: auto; overscroll-behavior: contain; padding-right: .4rem; }
 @media (max-width: 520px) { .vw-top .vw-theme { flex: none; width: 40px; height: 44px; padding: 0; overflow: hidden; font-size: 0; } .vw-top .vw-theme::before { content: ""; display: inline-block; width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 50%; background: linear-gradient(90deg, currentColor 50%, transparent 50%); vertical-align: middle; } .vw-top__end { gap: .2rem; } }
 #ap-install[hidden] { display: none; }
+.so-help { position: fixed; z-index: 1240; inset: auto .75rem .75rem; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; max-width: 460px; margin-inline: auto; padding: 1rem 1.1rem; border-radius: 12px; background: #06283d; color: #fff; box-shadow: 0 18px 50px rgba(6, 40, 61, .45); }
+.so-help p { flex-basis: 100%; margin: 0; color: #fff; } .so-help b { flex-basis: 100%; overflow-wrap: anywhere; font-size: 1.1rem; user-select: all; } .so-help .so-shut { min-height: 40px; margin-left: auto; padding: 0 .4rem; border: 0; background: none; color: #fff; font: inherit; text-decoration: underline; cursor: pointer; }
+@media print { .so-help { display: none; } }
+.so-help { border: 1px solid rgba(255, 255, 255, .4); } .so-help .btn-secondary { background: none; border-color: rgba(255, 255, 255, .6); color: #fff; }

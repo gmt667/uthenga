@@ -26,7 +26,9 @@ require_once __DIR__ . '/includes/share_card.php';
 $share = uthenga_share_for('on', (string) $w['id']);
 $pageTitle = $name;
 $activeNav = $bus ? 'transport' : 'events';
-$pageStyles = ['assets/css/home.css'];
+$pageStyles = ['assets/css/home.css', 'assets/css/video.css'];
+require_once __DIR__ . '/includes/videos.php';
+if ($film = ut_videos([(string) $w['id']])[$w['id']] ?? null) $pageFooterScripts = ['assets/js/video.js'];
 require __DIR__ . '/includes/header.php';
 ?>
 <div class="ut-wrap wo">
@@ -36,6 +38,7 @@ require __DIR__ . '/includes/header.php';
     <?php if (count($sides) === 2) echo ut_match($sides); ?>
     <?php if ($over): ?><div class="alert alert-info">This has finished.</div><?php endif; ?>
     <?php if ($w['about']): ?><p class="wo__about"><?= e($w['about']) ?></p><?php endif; ?>
+    <?php if ($film): ?><div class="wo__film"><?= ut_video_box($film, $name) ?></div><?php endif; ?>
     <dl>
       <?php if ($w['starts_on']): ?><dt>When</dt><dd><?= date('l j F Y', strtotime($w['starts_on'])) ?><?= $w['starts_at'] ? ', ' . substr($w['starts_at'], 0, 5) : '' ?></dd><?php endif; ?>
       <dt><?= $bus ? 'Towns' : 'Where' ?></dt><dd><?= e($bus ? $w['venue'] : implode(', ', array_filter([$w['venue'], stripos($w['venue'], $w['city']) === false ? $w['city'] : '']))) ?></dd>

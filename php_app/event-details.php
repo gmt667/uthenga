@@ -19,7 +19,8 @@ if ($kind === 'transport') {
 }
 $lists = ['event' => ['events.php', 'All events'], 'accommodation' => ['hotels.php', 'All places to stay'], 'tour' => ['tours.php', 'All tours']];
 $activeNav = ['accommodation' => 'stays', 'tour' => 'tourism'][$kind] ?? 'events';
-$pageStyles = ['assets/css/listing.css'];
+$pageStyles = ['assets/css/listing.css', 'assets/css/video.css'];
+require_once __DIR__ . '/includes/videos.php';
 
 if (!$listing || !isset($lists[$kind])) {
     http_response_code(404);
@@ -83,7 +84,8 @@ $checkOut = preg_match('/^\d{4}-\d\d-\d\d$/', (string) ($_GET['check_out'] ?? ''
 $pageTitle = $listing['title'];
 require_once __DIR__ . '/includes/share_card.php';
 $share = uthenga_share_for('listing', $id);
-$pageFooterScripts = ['assets/js/listing.js'];
+$film = ut_videos([(string) $listing['id']])[$listing['id']] ?? null;
+$pageFooterScripts = $film ? ['assets/js/listing.js', 'assets/js/video.js'] : ['assets/js/listing.js'];
 require __DIR__ . '/includes/header.php';
 
 $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
@@ -180,6 +182,7 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
   </aside>
 
   <div class="ld-body">
+    <?php if ($film): ?><section><h2>Video</h2><?= ut_video_box($film, (string) $listing['title']) ?></section><?php endif; ?>
     <?php if (trim((string) $listing['description']) !== ''): ?><section><h2>About</h2><p><?= nl2br(e($listing['description'])) ?></p></section><?php endif; ?>
 
     <?php if ($rooms): ?><section><h2>Rooms</h2><ul class="ld-rooms"><?php foreach ($rooms as $room): $extras = json_decode((string) $room['amenities'], true) ?: []; $photos = json_decode((string) $room['room_images'], true) ?: []; ?>

@@ -7,7 +7,7 @@
   var picks = hero ? hero.querySelectorAll('.ut-bill__pick button') : [];
   if (picks.length > 1) {
     var bill = hero.querySelector('.ut-bill'), slides = hero.querySelectorAll('.ut-bill__stage > li'), washes = hero.querySelectorAll('.ut-hero__wash > *'), toggle = hero.querySelector('.ut-bill__pause');
-    var WAIT = 10000, at = 0, timer, over = false, within = false, off = false;
+    var WAIT = 10000, at = 0, timer, over = false, within = false, off = false, film = false;
     var show = function (next, back) {
       next = (next + picks.length) % picks.length;
       if (next === at) return;
@@ -24,7 +24,7 @@
     // Each poster gets its full 10 seconds, counted again after any pause or choice.
     var run = function () {
       clearInterval(timer);
-      if (!off && !over && !within && !document.hidden) timer = setInterval(function () { show(at + 1); }, WAIT);
+      if (!off && !over && !within && !film && !document.hidden) timer = setInterval(function () { show(at + 1); }, WAIT);
     };
     Array.prototype.forEach.call(picks, function (button, i) { button.addEventListener('click', function () { show(i, i < at); run(); }); });
     bill.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { over = true; run(); } });
@@ -32,6 +32,7 @@
     bill.addEventListener('focusin', function (e) { within = e.target !== toggle && e.target.matches(':focus-visible'); run(); });
     bill.addEventListener('focusout', function () { within = false; run(); });
     document.addEventListener('visibilitychange', run);
+    document.addEventListener('ut-video', function (e) { film = e.detail; run(); });
     toggle.hidden = false;
     toggle.addEventListener('click', function () {
       off = !off;

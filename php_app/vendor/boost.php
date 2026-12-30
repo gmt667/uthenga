@@ -6,6 +6,7 @@ requireApprovedVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
 require_once __DIR__ . '/../includes/image_upload.php';
 require_once __DIR__ . '/../includes/shop_helpers.php';
+require_once __DIR__ . '/../includes/videos.php';
 
 $vendorId = (string) $_SESSION['user_id'];
 $price = uthenga_boost_price();
@@ -30,6 +31,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (dbCount("SELECT COUNT(*) FROM uthenga_poster_boosts WHERE vendor_id = ? AND listing_id = ? AND (status = 'pending' OR (status = 'approved' AND ends_at > NOW()))", [$vendorId, $listing['id']]) > 0) {
             throw new RuntimeException('That listing already has a boost waiting or running.');
         }
+        // A wrong video link stops here, before anything is sent. An empty one leaves the video as it is.
+        $link = is_string($_POST['video'] ?? null) ? mb_substr(trim($_POST['video']), 0, 500) : '';
+        if ($link !== '') ut_video_save($listing['id'], $link, $vendorId, $vendorId);
         // The price is worked out here, never taken from the form.
         dbExecute('INSERT INTO uthenga_poster_boosts (vendor_id, listing_id, image_url, days, daily_rate, amount) VALUES (?,?,?,?,?,?)', [$vendorId, $listing['id'], $image, $days, round($price / $days, 2), $price]);
         uthenga_office_notice('marketing.view', 'A poster to check for the home page', uthenga_vendor_business_name($vendorId) . ', ' . $listing['title'] . ', ' . formatMWK($price) . '.', 'admin/money-terms.php');
@@ -55,6 +59,8 @@ if ($error !== '') echo '<div class="alert alert-error" role="alert">' . e($erro
   <?php if ($made): ?><input type="hidden" name="poster_id" value="<?= (int) $made['id'] ?>"><img class="ws-preview" src="<?= e($made['image_url']) ?>" alt="The poster you made"><p><a href="<?= BASE_URL ?>vendor/boost.php">Use another picture</a></p><?php else: ?>
   <label class="form-label" for="b-poster">Poster picture, upright works best</label><input class="form-control" id="b-poster" type="file" name="poster" accept="image/jpeg,image/png,image/webp">
   <small>Leave this empty to use the listing's own picture. No poster yet? <a href="<?= BASE_URL ?>vendor/poster.php">Make one here</a>.</small><?php endif; ?>
+  <label class="form-label" for="b-video">YouTube video to play with it, if you have one</label><input class="form-control" id="b-video" name="video" type="text" inputmode="url" maxlength="500" placeholder="https://youtu.be/" value="<?= e(is_string($_POST['video'] ?? null) ? $_POST['video'] : '') ?>">
+  <small>A “Watch video” button then shows under your poster. Leave this empty to keep the video you already have.</small>
   <button class="btn btn-primary">Send my poster, <?= formatMWK($price) ?></button>
 </form>
 <?php endif; ?>
