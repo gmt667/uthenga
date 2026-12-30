@@ -1,0 +1,11 @@
+.ta-lead { max-width: 62ch; font-size: 1.08rem; margin: 0 0 1.5rem; }
+.ta-list { list-style: none; margin: 0; padding: 0; }
+.ta-list li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 1rem 2rem; padding: 1.1rem 0; border-top: 1px solid var(--clr-border); }
+.ta-list p { margin: 0; } .ta-list strong { display: block; font-size: 1.08rem; overflow-wrap: anywhere; } .ta-list span { color: var(--clr-text-soft); }
+.ta-do { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .6rem; } .ta-do label { margin-right: auto; }
+.ta-gaps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 0 2.5rem; }
+.ta-gaps article { padding: 1.1rem 0; border-top: 1px solid var(--clr-border); } .ta-gaps h3 { margin: 0 0 .25rem; font-size: 1.08rem; } .ta-gaps p { margin: 0 0 .8rem; color: var(--clr-text-soft); }
+.ta-spot div { display: flex; flex-wrap: wrap; gap: .5rem; } .ta-spot input { flex: 1 1 200px; min-width: 0; } .ta-spot small { display: block; margin-top: .35rem; color: var(--clr-text-muted); }
+.ta-teach { max-width: 640px; }
+@media (max-width: 760px) { .ta-list li { grid-template-columns: minmax(0, 1fr); } }
+#vw-main > section { margin-bottom: 2.75rem; } .ta-do label { display: inline-flex; align-items: center; gap: .5rem; margin: 0 auto 0 0; } .ta-do input { margin: 0; width: 1.15rem; height: 1.15rem; flex: none; } .ta-gaps h3 { margin-top: 0 !important; padding-top: 0; } .ta-teach .btn { margin-top: .25rem; }

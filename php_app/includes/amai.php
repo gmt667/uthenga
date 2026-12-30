@@ -14,6 +14,7 @@ require_once __DIR__ . '/malawi_locations.php';
 require_once __DIR__ . '/malawi_guide.php';
 require_once __DIR__ . '/whats_on.php';
 require_once __DIR__ . '/amai_help.php';
+require_once __DIR__ . '/amai_ways.php';
 
 final class UthengaAmai
 {
@@ -39,11 +40,14 @@ final class UthengaAmai
         [$text, $chichewa] = amai_english($text);
         [$text, $guess] = amai_spell($text, self::places());
         // "How much is it?" is about the thing we were just talking about.
-        if (!empty($memory['last']) && str_word_count($text) <= 6 && preg_match('/^(?:and |ok |so )?(?:how much(?: is (?:it|that|one)| are they)?|(?:what is |what.?s )?the price|when(?: is (?:it|that))?|where(?: is (?:it|that))?|what (?:day|time)(?: is it)?)[ ?.!]*$/', $text)) $text = (string) $memory['last'];
+        if (!empty($memory['last']) && empty($memory['about']) && str_word_count($text) <= 6 && preg_match('/^(?:and |ok |so )?(?:how much(?: is (?:it|that|one)| are they)?|(?:what is |what.?s )?the price|when(?: is (?:it|that))?|where(?: is (?:it|that))?|what (?:day|time)(?: is it)?)[ ?.!]*$/', $text)) $text = (string) $memory['last'];
         $want = self::understand($text, $memory);
         $town = $memory['town'] ?? '';
-        $memory = array_intersect_key($want, array_flip(['kind', 'place', 'from', 'people', 'budget', 'nights', 'start', 'end', 'has', 'order'])) + ['town' => $town];
+        $kept = array_intersect_key($memory, ['at' => 1, 'about' => 1, 'last' => 1]);
+        $memory = array_intersect_key($want, array_flip(['kind', 'place', 'from', 'people', 'budget', 'nights', 'start', 'end', 'has', 'order'])) + ['town' => $town] + $kept;
         $answer = self::reply($message, $text, $want, $memory);
+        // A question about something else ends the talk about one listing.
+        if (empty($answer['about']) && empty($answer['map']) && ($kept['about'] ?? '') === ($memory['about'] ?? '') && empty($answer['help'])) unset($memory['about']);
         $answer['items'] = array_map(static fn(array $i): array => array_diff_key($i, ['on' => 1]), $answer['items']);
         if ($guess !== '' && empty($answer['missed']) && empty($answer['help'])) $answer['reply'] = 'I took that to mean ' . $guess . '. ' . $answer['reply'];
         if ($chichewa && empty($answer['help'])) $answer['reply'] = (!empty($answer['missed']) ? 'Pepani, sindinamvetse. ' : ($answer['items'] ? 'Izi ndi zomwe ndapeza. ' : '')) . $answer['reply'];
@@ -56,8 +60,13 @@ final class UthengaAmai
             return ['reply' => 'Moni! Tell me where you want to go or what you feel like doing, and I will look at what is on sale.', 'items' => [], 'links' => [], 'ask' => ['What is on this month?', 'Best beaches in Malawi', 'Price of Malawi Gin']];
         }
         if (preg_match('/\b(thanks|thank you|zikomo)\b/', $text)) return ['reply' => 'You are welcome. Travel well.', 'items' => [], 'links' => [], 'ask' => ['Plan a weekend in Zomba']];
-        // What the office has taught it comes first, then how the site works.
+        // What the office has taught it comes first, then the way somewhere, one listing, and how the site works.
         if ($known = amai_taught_answer($text)) return $known + ['help' => true];
+        if ($way = amai_way_answer($message, $text, $memory)) return $way;
+        if ($near = amai_near_answer($message, $text, $memory)) return $near;
+        if ($one = amai_listing_answer($message, $text, $want, $memory)) return $one;
+        if ($all = amai_listing_business($text)) return $all;
+        if ($place = amai_where_answer($message, $text, $memory)) return $place;
         if ($known = amai_help($text)) return $known + ['help' => true];
         if (preg_match('/\b(complain\w*|help desk|my booking|help me|i need help|support)\b/', $text)) return ['reply' => 'Your bookings and tickets are under your account. If something went wrong, tell our team and they will sort it out.', 'items' => [], 'links' => [['My tickets', 'dashboard.php'], ['Ask our team', 'support.php?tab=new']], 'ask' => ['How do I pay?', 'Where is my ticket?'], 'help' => true];
         if ($km = self::distance($text, $memory)) return $km;
@@ -279,8 +288,10 @@ final class UthengaAmai
                     $items = array_values(array_filter($items, static fn(array $i): bool => str_contains($i['about'], 'shared taxi')));
                     if (!$items) return ['reply' => 'I cannot see a shared taxi' . $in . $when . ' just now. For a ride across town, or from the airport, book a driver and our office confirms it.', 'items' => [], 'links' => [['Shared taxis', 'mbanda/index.php'], ['Book a driver', 'airport-transfer.php'], ['Hire a car', 'car-rental.php']], 'ask' => ['Buses to ' . $near]];
                 }
+                // How far it is helps whether or not there is a seat.
+                $road = $w['from'] !== '' && $w['place'] !== '' && ($p = uthenga_map_find($w['from'])) && ($q = uthenga_map_find($w['place'])) && ($way = uthenga_map_way($p, $q)) ? ' By road it is about ' . uthenga_map_km($way['km']) . ', roughly ' . uthenga_map_time($way['minutes']) . ' of driving without stops.' : '';
                 $route = ($w['from'] !== '' ? ' from ' . $w['from'] : '') . ($w['place'] !== '' ? ' to ' . $w['place'] : '');
-                return ['reply' => $items && $w['order'] === 'cheapest' ? 'The cheapest seat' . $route . $when . ' is ' . rtrim(str_replace(' a seat', '', $items[0]['price'])) . '.' : ($items && str_starts_with($items[0]['url'], 'whats-on') ? 'These coaches run' . $route . '. You book with them by phone, and fares can change, so check when you ring.' : ($items ? 'These leave next' . $route . $when . ' and still have ' . ($people > 1 ? $people . ' seats' : 'seats') . '.' : 'I cannot see any seats' . $route . $when . '. More are added closer to the day, or you can hire a car.')), 'items' => $items, 'links' => [['All buses', 'bus-tickets.php'], ['Shared taxis', 'mbanda/index.php']], 'ask' => $w['place'] !== '' ? ['Where can I stay in ' . $w['place'] . '?', 'What is on in ' . $w['place'] . '?'] : ['Buses from Lilongwe to Blantyre']];
+                return ['map' => $road !== '', 'reply' => ($items && $w['order'] === 'cheapest' ? 'The cheapest seat' . $route . $when . ' is ' . rtrim(str_replace(' a seat', '', $items[0]['price'])) . '.' : ($items && str_starts_with($items[0]['url'], 'whats-on') ? 'These coaches run' . $route . '. You book with them by phone, and fares can change, so check when you ring.' : ($items ? 'These leave next' . $route . $when . ' and still have ' . ($people > 1 ? $people . ' seats' : 'seats') . '.' : 'I cannot see any seats' . $route . $when . '. More are added closer to the day, or you can hire a car.'))) . $road, 'items' => $items, 'links' => [['All buses', 'bus-tickets.php'], ['Shared taxis', 'mbanda/index.php']], 'ask' => $w['place'] !== '' ? ['Where can I stay in ' . $w['place'] . '?', 'What is on in ' . $w['place'] . '?'] : ['Buses from Lilongwe to Blantyre']];
             case 'car': return ['reply' => 'You can hire a car by the day, or book a driver to meet you at the airport. Our office confirms before you pay.', 'items' => [], 'links' => [['Hire a car', 'car-rental.php'], ['Airport driver', 'airport-transfer.php']], 'ask' => ['Buses from Lilongwe to Blantyre']];
             case 'drink': return ['reply' => 'Our own shop sells beer, wine and spirits to adults, delivered or collected.', 'items' => [], 'links' => [['Open the drinks shop', 'shop.php']], 'ask' => ['What is on this weekend?']];
         }
@@ -386,7 +397,7 @@ final class UthengaAmai
         return ['reply' => $a . ' to ' . $b . ' is about ' . number_format($km) . ' kilometres by road.' . ($near ? ' ' . current($near)[2] . ' is in ' . current($near)[0] . ' district, so allow a little more or less.' : '') . ' How long it takes depends on the road and the stops, so ask the bus company for the time.', 'items' => [], 'links' => [['Find a bus', 'bus-tickets.php?' . http_build_query(['from' => $a, 'to' => $b])]], 'ask' => ['Buses from ' . $a . ' to ' . $b, 'Where can I stay in ' . $b . '?'], 'help' => true];
     }
 
-    private static function rides(array $w, int $people): array
+    public static function rides(array $w, int $people): array
     {
         // A company asked for by name: "AXA bus times".
         $by = static fn(string $company): bool => preg_match('/\b' . preg_quote(mb_strtolower((string) strtok($company, ' ')), '/') . '\b/', $w['text'] ?? '') === 1;

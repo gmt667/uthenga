@@ -51,7 +51,7 @@ $m = []; $ask('bus to Karonga from Mzuzu', $m);
 $ok('"to X from Y" is read the right way round', [$m['from'], $m['place']] === ['Mzuzu', 'Karonga']);
 $m = []; $ask('is there a bus tonight to Mzuzu', $m);
 $ok('a bus tonight is a bus, not an event', $m['kind'] === 'ride');
-$ok('road distances', amai_road('Lilongwe', 'Blantyre') === 311 && amai_road('Blantyre', 'Lilongwe') === 311 && str_contains($say('how far is Mzuzu from Lilongwe'), '367'));
+$ok('road distances', amai_road('Lilongwe', 'Blantyre') === 311 && amai_road('Blantyre', 'Lilongwe') === 311 && (uthenga_map_ready() || str_contains($say('how far is Mzuzu from Lilongwe'), '367')));
 $rows = array_filter(AMAI_ROADS, static fn(array $r, int $i): bool => count($r) !== $i, ARRAY_FILTER_USE_BOTH);
 $ok('the road table is whole', !$rows && count(AMAI_ROADS) === count(AMAI_TOWNS));
 $m = []; $dear = array_map(static fn(array $i): int => (int) preg_replace('/\\D/', '', $i['price']), $ask('cheapest beer', $m)['items']); $up = $dear; sort($up);
@@ -68,4 +68,27 @@ setSetting('ai_answers', json_encode([['ask' => "parking at the office\noffice c
 $ok('a taught answer is used, in other words too', $say('Is there any parking near your offices?') === 'QA parking answer.');
 $ok('and it does not answer something else', $say('Hotels in Lilongwe with parking') !== 'QA parking answer.');
 setSetting('ai_answers', $old);
+// One listing, read from what its owner wrote.
+$l = array_values(array_filter(amai_listing_all(), static fn(array $l): bool => $l['listing_type'] === 'event' && count(amai_listing_facts($l)['prices']) > 0 && count(amai_listing_named($l['title'])) === 1))[0] ?? null;
+if ($l) {
+    $f = amai_listing_facts($l); $m = []; $r = $ask('how much is ' . $l['title'], $m);
+    $ok('a ticket is quoted at its own price', str_contains($r['reply'], $f['prices'][0]['price'] > 0 ? formatMWK($f['prices'][0]['price']) : 'free') && $m['about'] === $l['id']);
+    $ok('its date is its own date', str_contains($say('when is ' . $l['title']), date('j F Y', strtotime($f['date']))));
+    $was = dbCount('SELECT COUNT(*) FROM uthenga_listing_answers');
+    dbExecute("DELETE FROM uthenga_listing_answers WHERE listing_id = ? AND question LIKE 'is there a helipad%'", [$l['id']]);
+    $ok('what a business has not said is not made up', str_contains($say('is there a helipad at ' . $l['title'] . '?'), 'will not guess'));
+    $ok('and the question goes to the business', dbCount("SELECT COUNT(*) FROM uthenga_listing_answers WHERE listing_id = ? AND vendor_id = ? AND question LIKE 'is there a helipad%'", [$l['id'], $l['vendor_id']]) === 1);
+    dbExecute("UPDATE uthenga_listing_answers SET answer = 'Behind the stage.' WHERE listing_id = ? AND question LIKE 'is there a helipad%'", [$l['id']]);
+    $ok('its owner\'s answer is used from then on', str_contains($say('do you have a helipad at ' . $l['title']), 'Behind the stage.'));
+    dbExecute("DELETE FROM uthenga_listing_answers WHERE listing_id = ? AND question LIKE 'is there a helipad%'", [$l['id']]);
+}
+$ok('a phone number in a question is not passed on', (static function () use ($l): bool { if (!$l) return true; amai_listing_ask_owner($l, 'helipad ring me 0999 123 456 or a@b.com'); $q = (string) (dbQueryOne('SELECT question FROM uthenga_listing_answers ORDER BY id DESC LIMIT 1')['question'] ?? ''); dbExecute("DELETE FROM uthenga_listing_answers WHERE question LIKE 'helipad ring me%'"); return $q !== '' && !preg_match('/0999|a@b/', $q); })());
+// The map, where it has been built.
+if (uthenga_map_ready() && uthenga_map_roads()) {
+    foreach (['How far is Mzuzu from Lilongwe?', 'Lilongwe to Mzuzu distance', 'how long does it take to drive from Lilongwe to Mzuzu', 'distance between Lilongwe and Mzuzu', 'ndi kutali bwanji kuchokera ku Lilongwe kupita ku Mzuzu', 'how far is lilongwe to mzuzu, short or long'] as $q) $ok('"' . $q . '"', preg_match('/^Lilongwe to Mzuzu is about \d+ km by road|^Mzuzu to Lilongwe is about \d+ km/', preg_replace('/^Izi ndi zomwe ndapeza\. /', '', $say($q))) === 1);
+    $ok('a place that is not on the map gets no distance', !preg_match('/\d+ km/', $say('how far is Wakanda from Lilongwe')));
+    $m = []; $r = $ask('how far is Zomba from me', $m); $ok('"from me" asks for the place first', !empty($r['where']) && !preg_match('/\d+ km/', $r['reply']));
+    $m = ['at' => [-13.9626, 33.7741]]; $r = $ask('how far is Zomba from me', $m); $ok('and measures from it once shared', str_starts_with($r['reply'], 'Where you are to Zomba is about'));
+    $ok('a distance opens in Google Maps', str_starts_with($r['links'][0][1], 'https://www.google.com/maps/dir/?api=1&origin='));
+}
 exit($fails ? 1 : 0);

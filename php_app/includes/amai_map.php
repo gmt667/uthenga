@@ -43,6 +43,12 @@ function uthenga_map_find(string $said, ?array $by = null): ?array
     if (strlen($q) < 3 || strlen($q) > 80) return null;
     $q = UTHENGA_MAP_SAID[$q] ?? $q;
     $rows = dbQuery('SELECT * FROM uthenga_map_places WHERE search_name = ? ORDER BY weight DESC LIMIT 60', [$q]);
+    // A district town must never lose to a hamlet of the same name: the map may write the town as "Mulanje Boma".
+    if (defined('AMAI_TOWNS') && (!$rows || $rows[0]['weight'] < 90) && in_array($q, array_map('mb_strtolower', AMAI_TOWNS), true)) {
+        $boma = dbQuery('SELECT * FROM uthenga_map_places WHERE search_name IN (?, ?, ?, ?) ORDER BY weight DESC LIMIT 5', [$q . ' boma', $q . ' town', $q . ' district hospital', $q . ' mission hospital']);
+        $rows = $boma ? [['name' => ucwords($q), 'kind' => 'town', 'weight' => 90, 'town' => ucwords($q)] + $boma[0]] : [];
+        if (!$rows) return null;
+    }
     $exact = (bool) $rows;
     // "Chilinde in Lilongwe", "Chilinde Lilongwe": the town says which one is meant.
     if (!$rows && preg_match('/^(.{3,}?) (?:in |at |near )?([a-z]+(?: [a-z]+)?)$/', $q, $m)) foreach ([$m[2], substr((string) strrchr($m[2], ' '), 1)] as $end) {

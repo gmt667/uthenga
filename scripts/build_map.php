@@ -4,6 +4,7 @@
  * place people ask for. Run it by hand, once, and again every few months:
  *
  *   php scripts/build_map.php              download, build, check
+ *   php scripts/build_map.php --keep          also keep the downloaded files
  *   php scripts/build_map.php --no-download   build again from the files already here
  *
  * The data is © OpenStreetMap contributors, under the Open Database Licence, which allows business use when
@@ -144,6 +145,7 @@ foreach (array_chunk($rows, 400) as $some) {
 $db->commit();
 rename("$dir/roads.bin.new", "$dir/roads.bin");
 foreach (glob("$dir/way_*.json") ?: [] as $old) unlink($old);
+if (!in_array('--keep', $argv, true)) foreach (['roads', 'places'] as $what) @unlink("$dir/$what.xml"); // 190 MB nobody needs once the map is made
 echo ' ' . count($rows) . ' names, ' . count($towns) . " cities and towns\n";
 
 /* Checked against the UN road table: both were measured by other people. */

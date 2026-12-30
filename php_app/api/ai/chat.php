@@ -21,6 +21,12 @@ if (count($asked) >= 40) $say(429, ['success' => false, 'message' => 'That is a 
 $_SESSION['amai_asked'] = [...$asked, time()];
 if (!empty($in['wrong'])) { $keep('Uthenga AI was wrong', $question); $say(200, ['success' => true, 'message' => 'Thank you. Our team will put it right.']); }
 $memory = (array) ($_SESSION['amai_memory'] ?? []);
+// Where the visitor is, when they chose to share it. Kept for this visit, to about ten metres, and only inside Malawi.
+if (is_array($in['at'] ?? null) && is_numeric($in['at'][0] ?? null) && is_numeric($in['at'][1] ?? null)) {
+    [$la, $lo] = [round((float) $in['at'][0], 4), round((float) $in['at'][1], 4)];
+    if ($la < -17.2 || $la > -9.3 || $lo < 32.6 || $lo > 36.0) $say(200, ['success' => true, 'reply' => 'You seem to be outside Malawi, and my map stops at the border. Type the town you will start from.', 'items' => [], 'links' => [], 'ask' => [], 'web' => false]);
+    $memory['at'] = [$la, $lo];
+}
 try { $answer = UthengaAmai::answer($question, $memory); }
 catch (Throwable $error) { error_log('[Uthenga AI] ' . $error->getMessage()); $say(500, ['success' => false, 'message' => 'I could not look that up. Please try again.']); }
 $_SESSION['amai_memory'] = $memory;
@@ -28,5 +34,5 @@ if (!empty($answer['missed']) && mb_strlen($question) > 3) $keep('Uthenga AI had
 session_write_close();
 if (empty($answer['web'])) $answer['reply'] = UthengaAmai::word($question, $answer);
 $answer['web'] = !empty($answer['web']);
-unset($answer['missed'], $answer['help'], $answer['taught']);
+unset($answer['missed'], $answer['help'], $answer['taught'], $answer['about']);
 $say(200, ['success' => true] + $answer);
