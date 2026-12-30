@@ -12,6 +12,8 @@ $price = uthenga_boost_price();
 $days = uthenga_boost_days();
 $listings = dbQuery('SELECT id, title, image, listing_type FROM listings WHERE vendor_id = ? AND is_active = 1 ORDER BY created_at DESC', [$vendorId]);
 $error = '';
+// Sent here from the poster maker with a poster already made.
+$made = dbQueryOne('SELECT * FROM uthenga_vendor_posters WHERE id = ? AND vendor_id = ?', [(int) ($_REQUEST['poster_id'] ?? $_GET['poster'] ?? 0), $vendorId]) ?: null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
@@ -23,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $listing = null;
         foreach ($listings as $row) if ($row['id'] === ($_POST['listing_id'] ?? '')) $listing = $row;
         if (!$listing) throw new RuntimeException('Choose which of your listings the poster is for.');
-        $image = ($_FILES['poster']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE ? (string) $listing['image'] : uthenga_store_image($_FILES['poster'], 'posters');
+        $image = ($_FILES['poster']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE ? (string) ($made['image_url'] ?? $listing['image']) : uthenga_store_image($_FILES['poster'], 'posters');
         if ($image === '') throw new RuntimeException('Add a poster picture.');
         if (dbCount("SELECT COUNT(*) FROM uthenga_poster_boosts WHERE vendor_id = ? AND listing_id = ? AND (status = 'pending' OR (status = 'approved' AND ends_at > NOW()))", [$vendorId, $listing['id']]) > 0) {
             throw new RuntimeException('That listing already has a boost waiting or running.');
@@ -48,9 +50,10 @@ if ($error !== '') echo '<div class="alert alert-error" role="alert">' . e($erro
 <?php if (!$listings): ?><p class="cx-none">Publish an event, stay, tour or route first. Then you can boost it.</p><?php else: ?>
 <form method="post" enctype="multipart/form-data" class="ws-form">
   <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>">
-  <label class="form-label" for="b-listing">What is the poster for?</label><select class="form-control" id="b-listing" name="listing_id" required><?php foreach ($listings as $l): ?><option value="<?= e($l['id']) ?>"><?= e($l['title']) ?></option><?php endforeach; ?></select>
+  <label class="form-label" for="b-listing">What is the poster for?</label><select class="form-control" id="b-listing" name="listing_id" required><?php foreach ($listings as $l): ?><option value="<?= e($l['id']) ?>"<?= $made && $made['listing_id'] === $l['id'] ? ' selected' : '' ?>><?= e($l['title']) ?></option><?php endforeach; ?></select>
+  <?php if ($made): ?><input type="hidden" name="poster_id" value="<?= (int) $made['id'] ?>"><img class="ws-preview" src="<?= e($made['image_url']) ?>" alt="The poster you made"><p><a href="<?= BASE_URL ?>vendor/boost.php">Use another picture</a></p><?php else: ?>
   <label class="form-label" for="b-poster">Poster picture, upright works best</label><input class="form-control" id="b-poster" type="file" name="poster" accept="image/jpeg,image/png,image/webp">
-  <small>Leave this empty to use the listing's own picture.</small>
+  <small>Leave this empty to use the listing's own picture. No poster yet? <a href="<?= BASE_URL ?>vendor/poster.php">Make one here</a>.</small><?php endif; ?>
   <button class="btn btn-primary">Send my poster, <?= formatMWK($price) ?></button>
 </form>
 <?php endif; ?>

@@ -18,6 +18,7 @@ function dashboard_icon_svg(string $icon): string
         'users' => 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3.5 6',
         'vehicle' => 'M4 16V6h16v10zM4 11h16M7 16v3M17 16v3M7.5 13.5h.01M16.5 13.5h.01', 'store' => 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6',
         'shield' => 'M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z', 'user' => 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'star' => 'm12 4 2.5 5 5.5.8-4 3.900 1 5.500-5-2.700-5 2.700 1-5.500-4-3.900 5.500-.8z',
+        'image' => 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8.5h.01',
         'qr' => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2',
         'bed' => 'M3 18V6M3 14h18v4M21 14v-1a3 3 0 0 0-3-3h-7v4M7 11h.01', 'map' => 'M9 5 3 7v12l6-2 6 2 6-2V5l-6 2zM9 5v12M15 7v12',
     ];
@@ -111,11 +112,11 @@ function renderDashboardChromeStart(array $options = []): void
     $links = [
         'vendor/portal.php' => [$words[0], $words[1]], 'vendor/scan-tickets.php' => [$words[3], 'shield'], 'vendor/tickets.php' => [$words[2], 'ticket'],
         'vendor/portal.php?tab=bookings' => [$words[4], 'list'], 'vendor/portal.php?tab=customers' => [$words[5], 'users'],
-        'vendor/get-paid.php' => ['Scan to pay', 'qr'], ...(in_array($kind, ['event', 'tour'], true) ? ['vendor/promo-codes.php' => ['Promo codes', 'star']] : []), 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
+        'vendor/get-paid.php' => ['Scan to pay', 'qr'], ...(in_array($kind, ['event', 'tour'], true) ? ['vendor/promo-codes.php' => ['Promo codes', 'star']] : []), 'vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'],
     ];
     // A business still being checked sees only what works for it now.
     $waiting = vendorStanding($vendorId) === 'waiting';
-    if ($waiting) { $links = ['vendor/portal.php' => ['Get ready', $words[1]]] + ($kind === 'tour' ? ['vendor/tours-control-center.php' => ['Tours', 'map']] : []); $services = ['mine' => [], 'other' => []]; }
+    if ($waiting) { $links = ['vendor/portal.php' => ['Get ready', $words[1]]] + ($kind === 'tour' ? ['vendor/tours-control-center.php' => ['Tours', 'map']] : []) + ['vendor/poster.php' => ['Make a poster', 'image']]; $services = ['mine' => [], 'other' => []]; }
     $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys($services['mine']))), [$kind]);
     $link = static function (string $href, string $label, string $icon) use ($active): string {
         return '<a href="' . BASE_URL . e($href) . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . dashboard_icon_svg($icon) . '<span>' . e($label) . '</span></a>';
