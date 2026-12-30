@@ -185,7 +185,7 @@ function amai_near_answer(string $message, string $t, array &$memory): ?array
     $ours = count($items);
     foreach (uthenga_map_near($kinds, $by['lat'], $by['lng'], 6 - $ours, $wide) as $r) {
         if (!empty($by['name']) && $r['name'] === $by['name'] && $r['metres'] < 50) continue;
-        $items[] = ['title' => (string) $r['name'], 'about' => ucfirst(substr(AMAI_KIND_WORDS[$r['kind']] ?? 'a place', 2)) . ', ' . uthenga_map_km($r['metres'] / 1000) . ' ' . (in_array($by['kind'], ['city', 'town'], true) ? 'from the centre' : 'away') . ($r['phone'] !== '' ? '. ' . $r['phone'] : ''), 'left' => $kind === 'stay' ? 'not on Uthenga' : '', 'price' => '', 'image' => '', 'url' => uthenga_google_place($r['name'] . ', ' . ($r['town'] ?: 'Malawi') . ', Malawi')];
+        $items[] = ['title' => (string) $r['name'], 'about' => ucfirst(preg_replace('/^an? /', '', AMAI_KIND_WORDS[$r['kind']] ?? 'a place')) . ', ' . uthenga_map_km($r['metres'] / 1000) . ' ' . (in_array($by['kind'], ['city', 'town'], true) ? 'from the centre' : 'away') . ($r['phone'] !== '' ? '. ' . $r['phone'] : ''), 'left' => $kind === 'stay' ? 'not on Uthenga' : '', 'price' => '', 'image' => '', 'url' => uthenga_google_place($r['name'] . ', ' . ($r['town'] ?: 'Malawi') . ', Malawi')];
     }
     if (in_array($by['kind'], ['city', 'town'], true)) $memory['town'] = $by['name'];
     $help = in_array($kind, ['hospital', 'clinic', 'police'], true) ? ' In an emergency ring 998 for an ambulance or 997 for the police.' : '';
