@@ -205,6 +205,9 @@ function amai_wikipedia(string $question): ?array
         $in = mb_strtolower($p['title'] . ' ' . $text);
         $hit = count(array_filter($words, static fn(string $w): bool => str_contains($in, $w)));
         if ($hit < max(1, (int) ceil(count($words) * 0.7))) continue;
+        // The page has to be about it, not only mention it, and a number asked about has to be there too.
+        if (!array_filter($words, static fn(string $w): bool => mb_strlen($w) > 3 && !in_array($w, ['area', 'lake', 'town', 'city', 'place', 'plac', 'district', 'near', 'road'], true) && str_contains(mb_strtolower($p['title']), $w))) continue;
+        if (preg_match_all('/\b\d+\b/', $question, $nums) && array_filter($nums[0], static fn(string $n): bool => !preg_match('/\b' . $n . '\b/', $in))) continue;
         while (mb_strlen($text) > 480 && preg_match('/^(.+[.!?]) [^.!?]+[.!?]?$/us', $text, $m)) $text = $m[1];
         $url = (string) ($p['fullurl'] ?? '');
         if (!preg_match('~^https://en\.wikipedia\.org/~', $url)) continue;

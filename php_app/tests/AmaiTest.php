@@ -88,7 +88,7 @@ if (uthenga_map_ready() && uthenga_map_roads()) {
     foreach (['How far is Mzuzu from Lilongwe?', 'Lilongwe to Mzuzu distance', 'how long does it take to drive from Lilongwe to Mzuzu', 'distance between Lilongwe and Mzuzu', 'ndi kutali bwanji kuchokera ku Lilongwe kupita ku Mzuzu', 'how far is lilongwe to mzuzu, short or long'] as $q) $ok('"' . $q . '"', preg_match('/^Lilongwe to Mzuzu is about \d+ km by road|^Mzuzu to Lilongwe is about \d+ km/', preg_replace('/^Izi ndi zomwe ndapeza\. /', '', $say($q))) === 1);
     $ok('a place that is not on the map gets no distance', !preg_match('/\d+ km/', $say('how far is Wakanda from Lilongwe')));
     $m = []; $r = $ask('how far is Zomba from me', $m); $ok('"from me" asks for the place first', !empty($r['where']) && !preg_match('/\d+ km/', $r['reply']));
-    $m = ['at' => [-13.9626, 33.7741]]; $r = $ask('how far is Zomba from me', $m); $ok('and measures from it once shared', str_starts_with($r['reply'], 'Where you are to Zomba is about'));
+    $m = ['at' => [-13.9626, 33.7741]]; $r = $ask('how far is Zomba from me', $m); $ok('and measures from it once shared', str_starts_with($r['reply'], 'From where you are to Zomba is about'));
     $ok('a distance opens in Google Maps', str_starts_with($r['links'][0][1], 'https://www.google.com/maps/dir/?api=1&origin='));
 }
 exit($fails ? 1 : 0);

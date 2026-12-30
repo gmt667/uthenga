@@ -118,7 +118,7 @@ function amai_way_answer(string $message, string $t, array &$memory): ?array
         if (!$a) return null;
     }
     $crow = uthenga_map_metres($a['lat'], $a['lng'], $b['lat'], $b['lng']);
-    $A = empty($a['here']) ? $a['name'] : 'Where you are'; $B = $b['name']; $BB = empty($b['here']) ? $B : 'where you are';
+    $A = empty($a['here']) ? $a['name'] : 'From where you are'; $B = $b['name']; $BB = empty($b['here']) ? $B : 'where you are';
     $memory['about'] = $b['listing'] ?? ($a['listing'] ?? ''); $memory['town'] = in_array($b['kind'] ?? '', ['city', 'town'], true) ? $B : ($b['town'] ?? $B);
     $links = [['Directions in Google Maps', uthenga_google_way($a, $b)]];
     if ($a['name'] === $b['name'] && $crow < 300) return ['reply' => 'That is the same place.', 'items' => [], 'links' => [], 'ask' => [], 'help' => true];
@@ -132,7 +132,7 @@ function amai_way_answer(string $message, string $t, array &$memory): ?array
     }
     if (!$way) {
         $boat = ($a['kind'] ?? '') === 'island' || ($b['kind'] ?? '') === 'island' || preg_match('/likoma|chizumulu/i', $A . ' ' . $B . ' ' . ($a['town'] ?? '') . ' ' . ($b['town'] ?? ''));
-        return ['reply' => ($boat ? 'There is no road there: you cross the lake by boat, or fly. ' : 'My map has no road joining those two. ') . 'In a straight line, ' . $A . ' to ' . $BB . ' is ' . uthenga_map_km($crow / 1000) . '.' . ($boat ? ' Boat days change, so ask at the port before you set off.' : '') . ($notes ? ' ' . implode(' ', $notes) : ''), 'items' => [], 'links' => $links, 'ask' => [], 'help' => true];
+        return ['reply' => ($boat ? 'There is no road there: you cross the lake by boat, or fly. ' : 'My map has no road joining those two. ') . 'In a straight line, ' . (empty($a['here']) ? $A : 'from where you are') . ' to ' . $BB . ' is ' . uthenga_map_km($crow / 1000) . '.' . ($boat ? ' Boat days change, so ask at the port before you set off.' : '') . ($notes ? ' ' . implode(' ', $notes) : ''), 'items' => [], 'links' => $links, 'ask' => [], 'help' => true];
     }
     $km = $way['km']; $min = $way['minutes'];
     $size = $km <= 2 ? 'That is close enough to walk.' : ($km <= 15 ? 'That is a short distance.' : ($km <= 60 ? 'That is a short trip.' : ($km <= 160 ? 'That is a medium trip, and you can go and come back in a day.' : ($km <= 450 ? 'That is a long trip, so leave early.' : 'That is a very long trip. Start at dawn, or sleep on the way.'))));

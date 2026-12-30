@@ -41,8 +41,13 @@ function uthenga_map_find(string $said, ?array $by = null): ?array
     if (!uthenga_map_ready()) return null;
     $q = trim(preg_replace('/^(?:the|a|my|our) /', '', uthenga_map_plain($said)));
     if (strlen($q) < 3 || strlen($q) > 80) return null;
-    $q = UTHENGA_MAP_SAID[$q] ?? $q;
-    $rows = dbQuery('SELECT * FROM uthenga_map_places WHERE search_name = ? ORDER BY weight DESC LIMIT 60', [$q]);
+    $look = static fn(string $n): array => dbQuery('SELECT * FROM uthenga_map_places WHERE search_name = ? ORDER BY weight DESC LIMIT 60', [$n]);
+    $rows = isset(UTHENGA_MAP_SAID[$q]) ? $look(UTHENGA_MAP_SAID[$q]) : [];
+    if ($rows) $q = UTHENGA_MAP_SAID[$q]; else $rows = $look($q);
+    // Area 18 is on the map as 18A, 18B and so on.
+    if (!$rows && preg_match('/^area \d+$/', $q)) { $rows = dbQuery("SELECT * FROM uthenga_map_places WHERE search_name LIKE ? AND weight >= 60 ORDER BY weight DESC, search_name LIMIT 5", [$q . '_']); if ($rows) $rows = [['name' => ucfirst($q)] + $rows[0]]; }
+    // An airport by its town: the sign may say more than people do.
+    if (!$rows && preg_match('/^(.+?)(?: international)? airport$/', $q, $m)) $rows = dbQuery("SELECT * FROM uthenga_map_places WHERE kind = 'airport' AND (search_name LIKE ? OR town = ?) ORDER BY search_name LIKE ? DESC, CHAR_LENGTH(search_name) DESC LIMIT 1", ['%' . $m[1] . '%', $m[1], '%' . $m[1] . '%']);
     // A district town must never lose to a hamlet of the same name: the map may write the town as "Mulanje Boma".
     if (defined('AMAI_TOWNS') && (!$rows || $rows[0]['weight'] < 90) && in_array($q, array_map('mb_strtolower', AMAI_TOWNS), true)) {
         $boma = dbQuery('SELECT * FROM uthenga_map_places WHERE search_name IN (?, ?, ?, ?) ORDER BY weight DESC LIMIT 5', [$q . ' boma', $q . ' town', $q . ' district hospital', $q . ' mission hospital']);
@@ -123,7 +128,7 @@ function uthenga_map_snap(array $map, float $lat, float $lng): array
 function uthenga_map_way(array $a, array $b, bool $keep = true): ?array
 {
     if (!($map = uthenga_map_roads())) return null;
-    $file = UTHENGA_MAP_DIR . '/way_' . substr(hash('sha256', sprintf('2|%.4f,%.4f|%.4f,%.4f', $a['lat'], $a['lng'], $b['lat'], $b['lng'])), 0, 24) . '.json';
+    $file = UTHENGA_MAP_DIR . '/way_' . substr(hash('sha256', sprintf('3|%.4f,%.4f|%.4f,%.4f', $a['lat'], $a['lng'], $b['lat'], $b['lng'])), 0, 24) . '.json';
     if ($keep && is_file($file)) return json_decode((string) file_get_contents($file), true) ?: null;
     [$start, $offA] = uthenga_map_snap($map, $a['lat'], $a['lng']); [$end, $offB] = uthenga_map_snap($map, $b['lat'], $b['lng']);
     $off = $offA + $offB;
@@ -177,7 +182,8 @@ function uthenga_map_way(array $a, array $b, bool $keep = true): ?array
         }
         asort($past); $past = array_keys($past);
     }
-    $way = ['km' => round($metres / 1000, 1), 'minutes' => (int) round($seconds / 60), 'roads' => array_slice($roads, 0, 5), 'past' => $past, 'earth' => (int) round($earth / 1000), 'off' => round(max($offA, $offB) / 1000, 1)];
+    // Getting out of one town and into another is slower than the road between them.
+    $way = ['km' => round($metres / 1000, 1), 'minutes' => (int) round($seconds / 60 + min($metres / 1000, 12) * .6), 'roads' => array_slice($roads, 0, 5), 'past' => $past, 'earth' => (int) round($earth / 1000), 'off' => round(max($offA, $offB) / 1000, 1)];
     if ($keep) @file_put_contents($file, json_encode($way, JSON_UNESCAPED_UNICODE), LOCK_EX);
     return $way;
 }

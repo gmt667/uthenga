@@ -78,7 +78,9 @@ final class UthengaAmai
         if ($same = self::titled($text)) {
             $memory['last'] = $text;
             $memory['town'] = self::known(mb_strtolower($same[0]['about']), self::places());
-            return ['reply' => count($same) === 1 ? 'This is it.' : 'This is what I have on that.', 'items' => $same, 'links' => [], 'ask' => $memory['town'] !== '' ? ['How far is it from Blantyre?', 'What is on in ' . $memory['town'] . '?'] : ['What is on this weekend?']];
+            $i = $same[0]; $given = !in_array($i['price'], ['', 'Price not given'], true);
+            $one = $i['title'] . (preg_match('/^(?:Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day/', $i['about']) ? ' is on ' : ' is at ') . $i['about'] . '. ' . ($given ? 'Tickets: ' . lcfirst(str_replace('MK', "\u{1}", $i['price'])) . '.' : 'I have no ticket price for it.') . ($i['left'] === 'not sold on Uthenga' ? ' It is not sold on Uthenga, so get your ticket from the organiser.' : '');
+            return ['reply' => count($same) === 1 ? str_replace("\u{1}", 'MK', $one) : 'This is what I have on that.', 'items' => $same, 'links' => [], 'ask' => $memory['town'] !== '' ? ['How far is it from Blantyre?', 'What is on in ' . $memory['town'] . '?'] : ['What is on this weekend?']];
         }
         // A drink asked for by name is answered with the shop's own price.
         $wantsPrice = preg_match('/\b(price|cost|how much|bei|ndalama|mtengo)\b/', $text) === 1;
