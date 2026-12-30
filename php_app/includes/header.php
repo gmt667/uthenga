@@ -50,6 +50,8 @@ $documentStarted = !empty($documentStarted);
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
   <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/favicon.png">
+  <?= ut_app_head() ?>
+
   <title><?= e($pageTitle) ?> | <?= APP_NAME ?></title>
   <script>
     (function () {
@@ -81,7 +83,7 @@ $documentStarted = !empty($documentStarted);
     <script src="<?= BASE_URL ?><?= e($pageScriptPath) ?><?= $pageScriptJoiner ?>v=<?= rawurlencode($pageScriptVersion) ?>" defer></script>
   <?php endforeach; ?>
 </head>
-<body>
+<body<?= in_array(basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')), ['index.php', 'dashboard.php'], true) ? ' data-app-bar' : '' ?>>
 <?php else: ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>assets/css/site.css?v=<?= uthenga_asset_version('assets/css/site.css') ?>">
 <script>if (!document.querySelector('meta[name="csrf-token"]')) { document.head.insertAdjacentHTML('beforeend', '<meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">'); } if (!document.querySelector('meta[name="base-url"]')) { document.head.insertAdjacentHTML('beforeend', '<meta name="base-url" content="<?= BASE_URL ?>">'); }</script>

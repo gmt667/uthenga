@@ -67,6 +67,7 @@ final class UthengaTieInAppNotificationAdapter implements UthengaTieNotification
                 (string) $notification['title'],
                 (string) $notification['body'],
             ]);
+            if (function_exists('uthenga_notices_soon')) uthenga_notices_soon();
             return new UthengaTieNotificationDeliveryResult(
                 UthengaTieNotificationDeliveryResult::DELIVERED,
                 (string) $this->db->lastInsertId(),

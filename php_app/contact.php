@@ -14,6 +14,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = 'MSG-' . strtoupper(bin2hex(random_bytes(4)));
         dbExecute("INSERT INTO support_tickets (id, customer_id, customer_name, customer_email, subject, message, category, status) VALUES (?, ?, ?, ?, ?, ?, 'Technical', 'open')",
             [$id, $_SESSION['user_id'] ?? null, $in['name'], $in['email'], '[Contact Form] ' . $in['subject'], "From: {$in['name']} ({$in['email']})\n\n" . $in['message']]);
+        uthenga_office_notice('support.view', 'A new message from the website', $in['name'] . ': ' . $in['subject'], 'admin/support.php');
         $_SESSION['contact_sent'] = [...$lately, time()];
         $sent = 'Your message is with us. We will answer by email. Your reference is ' . $id . '.';
         $in['subject'] = $in['message'] = '';

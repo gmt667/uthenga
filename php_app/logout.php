@@ -27,6 +27,10 @@ if ($isAdminLogout) {
     }
 }
 
+// This phone or computer stops ringing for whoever is leaving.
+$device = (string) ($_COOKIE['uthenga_device'] ?? '');
+if (preg_match('/^[a-f0-9]{32}$/', $device)) try { if (uthenga_table_exists('uthenga_push_devices')) dbExecute('DELETE FROM uthenga_push_devices WHERE device = ?', [$device]); } catch (Throwable $error) { error_log('[Notices] ' . $error->getMessage()); }
+
 // Destroy session completely
 $_SESSION = [];
 if (ini_get('session.use_cookies')) {

@@ -130,6 +130,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$userId, $old['name'], ROLE_VENDOR, 'Vendor Registration', "New vendor application submitted for {$old['business_name']}"]
             );
 
+            uthenga_office_notice('vendors.view', 'A business wants to join', $old['business_name'] . ', ' . $old['city'] . '.', 'admin/vendors.php?status=pending');
             $welcomeSubject = 'Vendor application received';
             $welcomeHtml = "
             <div style='font-family:sans-serif;max-width:600px;margin:auto;padding:1.5rem;border:1px solid #e2e8f0;border-radius:8px;'>

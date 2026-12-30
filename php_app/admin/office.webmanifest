@@ -1,0 +1,47 @@
+{
+ "id": "/?office",
+ "name": "Uthenga office",
+ "short_name": "Office",
+ "description": "For Uthenga staff.",
+ "lang": "en",
+ "start_url": "dashboard.php",
+ "scope": "../",
+ "display": "standalone",
+ "background_color": "#06283d",
+ "theme_color": "#06283d",
+ "icons": [
+  {
+   "src": "../assets/images/app/office-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "../assets/images/app/office-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "../assets/images/app/office-mask-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Bookings",
+   "url": "bookings.php",
+   "description": "Every booking"
+  },
+  {
+   "name": "Businesses",
+   "url": "vendors.php",
+   "description": "Who sells here"
+  },
+  {
+   "name": "Income",
+   "url": "income.php",
+   "description": "What Uthenga earns"
+  }
+ ]
+}

@@ -29,6 +29,8 @@ $officeIsOwner = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
   <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/favicon.png">
+  <?= ut_app_head(true) ?>
+
   <title><?= e($officeTitle ?: $pageTitle) ?> | <?= APP_NAME ?> office</title>
   <script>try { var t = localStorage.getItem('uthenga-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <?php foreach (['style.css', 'admin.css', 'site.css', 'workspace.css', 'office.css'] as $sheet): ?><link rel="stylesheet" href="<?= BASE_URL ?>assets/css/<?= $sheet ?>?v=<?= uthenga_asset_version('assets/css/' . $sheet) ?>">
@@ -43,6 +45,6 @@ $officeIsOwner = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
     <header class="vw-top">
       <button type="button" class="vw-burger" data-side-toggle aria-controls="vw-side" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <?php if ($officeTitle !== ''): ?><h1><?= e($officeTitle) ?></h1><?php endif; ?>
-      <div class="vw-top__end"><a href="<?= BASE_URL ?>admin/profile.php"><?= e($adminName) ?></a><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
+      <div class="vw-top__end"><?= ut_bell() ?><a href="<?= BASE_URL ?>admin/profile.php"><?= e($adminName) ?></a><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
     </header>
     <main id="office-main" class="admin-content">

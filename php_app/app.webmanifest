@@ -1,0 +1,57 @@
+{
+ "id": "/?app",
+ "name": "Uthenga",
+ "short_name": "Uthenga",
+ "description": "Tickets for shows, matches, buses and taxis in Malawi, and a room for the night.",
+ "lang": "en",
+ "start_url": "app.php",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#ffffff",
+ "theme_color": "#06283d",
+ "categories": [
+  "travel",
+  "entertainment",
+  "shopping"
+ ],
+ "icons": [
+  {
+   "src": "assets/images/app/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/images/app/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png"
+  },
+  {
+   "src": "assets/images/app/mask-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "My tickets",
+   "url": "dashboard.php",
+   "description": "Tickets and bookings"
+  },
+  {
+   "name": "What is on",
+   "url": "events.php",
+   "description": "Shows and matches"
+  },
+  {
+   "name": "Buses",
+   "url": "bus-tickets.php",
+   "description": "Find a seat"
+  },
+  {
+   "name": "Drinks shop",
+   "url": "shop.php",
+   "description": "Order drinks"
+  }
+ ]
+}

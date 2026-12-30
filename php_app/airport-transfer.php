@@ -107,6 +107,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
                 if ($dbConnection instanceof PDO) {
                     $dbConnection->commit();
                 }
+                uthenga_office_notice('transport.view', 'Someone wants an airport driver', $airport . ', ' . date('j F, H:i', strtotime($pickupDatetime)) . '. Confirm it so they can pay.', 'admin/rides.php');
                 $successMsg = 'Airport transfer booked successfully! Reference code: ' . $bookingCode;
             } catch (Throwable $e) {
                 if ($dbConnection instanceof PDO && $dbConnection->inTransaction()) {

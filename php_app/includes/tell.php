@@ -13,7 +13,7 @@ function uthenga_tell(string $userId, string $type, string $title, string $messa
 {
     $person = dbQueryOne('SELECT email FROM users WHERE id = ?', [$userId]);
     if (!$person) return false;
-    uthenga_notify_user($userId, $type, mb_substr($title, 0, 200), $message);
+    uthenga_notify_user($userId, $type, mb_substr($title, 0, 200), $message, $path);
     if (!empty($person['email'])) uthenga_mail_note((string) $person['email'], $title, $message, $path);
     return true;
 }

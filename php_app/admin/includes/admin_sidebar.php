@@ -81,6 +81,6 @@ $menuIcons = ['grid' => 'home', 'file' => 'list', 'store' => 'wallet', 'help' =>
       <?php endforeach; ?>
     <?php endforeach; ?>
   </nav>
-  <div class="vw-side__end"><a href="<?= PUBLIC_BASE_URL ?>" target="_blank" rel="noopener">Uthenga website</a><form method="post" action="<?= BASE_URL ?>logout.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button>Sign out</button></form></div>
+  <div class="vw-side__end"><a href="<?= PUBLIC_BASE_URL ?>" target="_blank" rel="noopener">Uthenga website</a><a href="<?= PUBLIC_BASE_URL ?>install.php" target="_blank" rel="noopener" data-install data-office-install>Get the app</a><form method="post" action="<?= BASE_URL ?>logout.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button>Sign out</button></form></div>
 </aside>
 <?php require __DIR__ . '/../../includes/side_keep.php'; ?>

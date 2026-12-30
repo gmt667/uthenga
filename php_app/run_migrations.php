@@ -193,6 +193,7 @@ $migrations = [
             '103_vendor_posters.sql'             => $base . '103_vendor_posters.sql',
             '104_uthenga_ai_map_and_answers.sql' => $base . '104_uthenga_ai_map_and_answers.sql',
             '105_poster_orders.sql' => $base . '105_poster_orders.sql',
+            '106_notices_that_ring.sql' => $base . '106_notices_that_ring.sql',
     // Only adds columns that a legacy wallet schema (created before 086) lacks.
     '011_vendor_settlement_columns.sql'               => $base . '011_vendor_settlement_columns.sql',
 ];

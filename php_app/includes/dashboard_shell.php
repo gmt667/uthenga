@@ -130,6 +130,8 @@ function renderDashboardChromeStart(array $options = []): void
   <meta name="base-url" content="<?= BASE_URL ?>">
   <meta name="csrf-token" content="<?= e($_SESSION['csrf_token'] ?? '') ?>">
   <link rel="icon" type="image/png" href="<?= BASE_URL ?>assets/images/favicon.png">
+  <?= ut_app_head() ?>
+
   <title><?= e($title) ?> | <?= APP_NAME ?> for business</title>
   <script>try { var t = localStorage.getItem('uthenga-theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
   <?php foreach (['style.css', 'site.css', 'workspace.css'] as $sheet): ?><link rel="stylesheet" href="<?= BASE_URL ?>assets/css/<?= $sheet ?>?v=<?= uthenga_asset_version('assets/css/' . $sheet) ?>">
@@ -138,7 +140,7 @@ function renderDashboardChromeStart(array $options = []): void
   <?php foreach ((array) ($options['scripts'] ?? []) as $script): ?><script src="<?= BASE_URL . e($script) ?>?v=<?= uthenga_asset_version($script) ?>" defer></script>
   <?php endforeach; ?><script src="<?= BASE_URL ?>assets/js/workspace.js?v=<?= uthenga_asset_version('assets/js/workspace.js') ?>" defer></script>
 </head>
-<body class="vw">
+<body class="vw" data-app-bar>
   <a class="sr-only" href="#vw-main">Skip to content</a>
   <aside class="vw-side" id="vw-side">
     <a class="vw-brand" href="<?= BASE_URL ?>vendor/portal.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span><?= e(uthenga_vendor_business_name($vendorId)) ?><?= $waiting ? '<small>Waiting for approval</small>' : '' ?></span></a>
@@ -150,14 +152,14 @@ function renderDashboardChromeStart(array $options = []): void
       <?= $link('vendor/payment-settings.php', 'Payout details', 'wallet') . $link('profile.php', 'Account', 'user') . $link('support.php', 'Ask the office', 'list') ?>
       <?php if ($services['other']): ?><details><summary>Add a service</summary><?php foreach ($services['other'] as [$label, $icon, $href]) echo $link($href, $label, $icon); ?></details><?php endif; ?>
     </nav>
-    <div class="vw-side__end"><a href="<?= BASE_URL ?>dashboard.php">My own tickets</a><a href="<?= BASE_URL ?>index.php">Uthenga website</a><a href="<?= BASE_URL ?>logout.php">Sign out</a></div>
+    <div class="vw-side__end"><a href="<?= BASE_URL ?>dashboard.php">My own tickets</a><a href="<?= BASE_URL ?>index.php">Uthenga website</a><a href="<?= BASE_URL ?>install.php" data-install>Get the app</a><a href="<?= BASE_URL ?>logout.php">Sign out</a></div>
   </aside>
   <?php require __DIR__ . '/side_keep.php'; ?>
   <div class="vw-page">
     <header class="vw-top">
       <button type="button" class="vw-burger" data-side-toggle aria-controls="vw-side" aria-expanded="false" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <h1><?= e($title) ?></h1>
-      <div class="vw-top__end"><?= $options['actions'] ?? '' ?><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
+      <div class="vw-top__end"><?= $options['actions'] ?? '' ?><?= ut_bell() ?><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
     </header>
     <main id="vw-main">
     <?php

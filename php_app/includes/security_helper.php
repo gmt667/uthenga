@@ -81,6 +81,7 @@ function registerDeviceSession(string $userId): void {
                 $userId,
                 "Your account was used on " . $fingerprint['device_name'] . ". If that was not you, change your password now."
             ]);
+            if (function_exists('uthenga_notices_soon')) uthenga_notices_soon();
         } catch (Throwable $e) {
             // Try inserting without type or title in case schema differs, but catch errors to prevent login blocking
             try {

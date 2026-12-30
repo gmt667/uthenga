@@ -803,6 +803,7 @@ try {
                 'INSERT INTO support_tickets (id, customer_id, customer_name, customer_email, subject, message, category) VALUES (?,?,?,?,?,?,?)',
                 [$ticketId, $userId, $user['name'], $user['email'], $subject, $message, $category]
             );
+            uthenga_office_notice('support.view', 'A new question for support', $user['name'] . ': ' . $subject, 'admin/support.php');
             logAction('Created Support Ticket', "Customer submitted ticket: \"$subject\" (Category: $category)");
             echo json_encode(['success' => true, 'ticket_id' => $ticketId, 'message' => 'Support ticket submitted successfully.']);
             break;

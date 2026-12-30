@@ -1951,6 +1951,7 @@ if (!function_exists('uthenga_shop_notify_user')) {
                 'INSERT INTO notifications (user_id, type, title, message, is_read, created_at) VALUES (?, ?, ?, ?, 0, NOW())',
                 [$userId, $type, $title, $message]
             );
+            uthenga_notices_soon();
         } catch (Throwable $e) {
             try {
                 dbExecute(

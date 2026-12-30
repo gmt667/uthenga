@@ -26,7 +26,7 @@ make() {
   "$DUMP" --defaults-extra-file="$CNF" --single-transaction --quick --routines --triggers "$DB" 2>"$PART/err" | gzip > "$PART/database.sql.gz" || fail "The database could not be copied."
   gzip -dc "$PART/database.sql.gz" | tail -1 | grep -q 'Dump completed' || fail "The database copy is not complete."
   [ "$(gzip -dc "$PART/database.sql.gz" | grep -cE 'CREATE TABLE `(users|bookings|transactions)`')" -ge 3 ] || fail "The database copy has no bookings or accounts in it."
-  local files=(); for f in uploads .env config.local.php storage/data.key; do [ -e "$APP/$f" ] && files+=("$f"); done
+  local files=(); for f in uploads .env config.local.php storage/data.key storage/push.key; do [ -e "$APP/$f" ] && files+=("$f"); done
   tar -C "$APP" -czf "$PART/files.tar.gz" "${files[@]}" 2>"$PART/err" && gzip -t "$PART/files.tar.gz" || fail "The photos could not be copied."
   git -C "$SITE" rev-parse HEAD > "$PART/version" 2>/dev/null; rm -f "$PART/err"
   local day; day=$(date +%Y-%m-%d); rm -rf "${TO:?}/$day"; mv "$PART" "$TO/$day" || fail "The copy could not be put in its place."; PART=""

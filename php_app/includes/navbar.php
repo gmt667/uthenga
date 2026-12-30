@@ -46,6 +46,7 @@ $navHere = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
         <span class="theme-toggle-label"></span>
       </button>
       <?php if ($navIsCustomer || $navIsVendor): ?>
+        <?= ut_bell() ?>
         <details class="ut-menu">
           <summary><b><?= e(mb_strtoupper(mb_substr($navName, 0, 1))) ?></b><span><?= e($navName) ?></span></summary>
           <div>
@@ -54,6 +55,7 @@ $navHere = (string) ($_SERVER['SCRIPT_NAME'] ?? '');
                 : ['vendor/portal.php' => 'Business dashboard', 'vendor/get-paid.php' => 'Scan to pay', 'vendor/portal.php?tab=money' => 'Money', 'dashboard.php' => 'My own tickets', 'shop-orders.php' => 'Cart and orders', 'profile.php' => 'Account'] as $path => $label): ?>
               <a href="<?= BASE_URL . $path ?>"><?= e($label) ?></a>
             <?php endforeach; ?>
+            <a href="<?= BASE_URL ?>install.php" data-install>Get the app</a>
             <a href="<?= BASE_URL ?>logout.php">Sign out</a>
           </div>
         </details>

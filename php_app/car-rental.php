@@ -158,6 +158,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $isLoggedIn) {
                     if ($dbConnection instanceof PDO) {
                         $dbConnection->commit();
                     }
+                    uthenga_office_notice('transport.view', 'Someone wants a car', $car['vehicle_name'] . ' from ' . date('j F', strtotime($pickupDate)) . '. Confirm it so they can pay.', 'admin/rides.php');
                     $successMsg = 'Car rental booking request submitted successfully! Reference: ' . $bookingCode;
                 } catch (Throwable $e) {
                     if ($dbConnection instanceof PDO && $dbConnection->inTransaction()) {

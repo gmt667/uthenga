@@ -32,6 +32,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         // The price is worked out here, never taken from the form.
         dbExecute('INSERT INTO uthenga_poster_boosts (vendor_id, listing_id, image_url, days, daily_rate, amount) VALUES (?,?,?,?,?,?)', [$vendorId, $listing['id'], $image, $days, round($price / $days, 2), $price]);
+        uthenga_office_notice('marketing.view', 'A poster to check for the home page', uthenga_vendor_business_name($vendorId) . ', ' . $listing['title'] . ', ' . formatMWK($price) . '.', 'admin/money-terms.php');
         $_SESSION['vendor_notice'] = 'Sent. We check each poster before it goes up, and you pay nothing unless we put it up.';
         redirect(BASE_URL . 'vendor/boost.php');
     } catch (RuntimeException $problem) { $error = $problem->getMessage(); }

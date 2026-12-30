@@ -35,3 +35,13 @@ ErrorDocument 403 "Forbidden"
 <IfModule mod_setenvif.c>
     SetEnvIfExpr "-z req('Accept-Encoding') && req('User-Agent') =~ m#^Mozilla/#" force-gzip
 </IfModule>
+
+# The app's own description, and its worker, which must never be an old copy.
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+</IfModule>
+<IfModule mod_headers.c>
+    <FilesMatch "^(?:sw\.js|offline\.html|app\.webmanifest|office\.webmanifest)$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>
