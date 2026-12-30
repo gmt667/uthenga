@@ -17,3 +17,4 @@
 @media print { .nt, .nt-toast, .app-bar { display: none !important; } }
 .nt-list { max-height: min(300px, 38vh); overflow-y: auto; overscroll-behavior: contain; padding-right: .4rem; }
 @media (max-width: 520px) { .vw-top .vw-theme { flex: none; width: 40px; height: 44px; padding: 0; overflow: hidden; font-size: 0; } .vw-top .vw-theme::before { content: ""; display: inline-block; width: 20px; height: 20px; border: 2px solid currentColor; border-radius: 50%; background: linear-gradient(90deg, currentColor 50%, transparent 50%); vertical-align: middle; } .vw-top__end { gap: .2rem; } }
+#ap-install[hidden] { display: none; }
