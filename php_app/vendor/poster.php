@@ -29,7 +29,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             dbExecute('DELETE FROM uthenga_vendor_posters WHERE id = ?', [$row['id']]);
             // The picture itself stays while a page or a boost still shows it.
             $used = dbCount('SELECT COUNT(*) FROM listings WHERE image = ? OR gallery LIKE ?', [$row['image_url'], '%' . basename($row['image_url']) . '%']) + dbCount('SELECT COUNT(*) FROM uthenga_poster_boosts WHERE image_url = ?', [$row['image_url']]);
-            if (!$used && preg_match('~uploads/posters/([a-f0-9]{24}\.(?:jpg|png|webp))$~', $row['image_url'], $m)) @unlink(__DIR__ . '/../uploads/posters/' . $m[1]);
+            if (!$used && preg_match('~uploads/posters/([a-f0-9]{24}\.(?:jpg|png|webp))$~', $row['image_url'], $m)) {
+                @unlink(__DIR__ . '/../uploads/posters/' . $m[1]);
+                ut_picture_drop($row['image_url']);
+            }
             exit(json_encode(['ok' => true]));
         }
         if (!in_array($do, ['save', 'use', 'buy'], true)) throw new RuntimeException('That did not work. Refresh the page and try again.');
@@ -37,7 +40,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         foreach ($listings as $l) if ($l['id'] === ($_POST['listing'] ?? '')) $listing = $l;
         $title = mb_substr(trim((string) ($_POST['title'] ?? '')), 0, 160);
         if ($do === 'buy') {
-            if ($waiting) throw new RuntimeException('You can take your poster as soon as we have approved your business.');
+            if ($waiting) throw new RuntimeException('You can take your poster as soon as your business is open.');
             exit(json_encode(['ok' => true, 'until' => uthenga_poster_buy($vendorId, $listing, $title, (float) ($_POST['price'] ?? -1)), 'key' => uthenga_poster_key((string) ($listing['id'] ?? ''), $title)]));
         }
         if (!uthenga_poster_is_paid($vendorId, uthenga_poster_key((string) ($listing['id'] ?? ''), $title))) throw new RuntimeException('Pay for this poster first.');
@@ -125,7 +128,7 @@ renderDashboardChromeStart(['title' => 'Make a poster', 'active' => 'vendor/post
     <fieldset><legend>Shape</legend><div class="pm-shapes" id="pm-shapes" role="group" aria-label="Shape"></div></fieldset>
     <div class="pm-end">
       <?php if ($price > 0): ?><div class="pm-pay" id="pm-pay" hidden>
-        <?php if ($waiting): ?><p><strong>You can design it now.</strong> Taking it away costs <?= formatMWK($price) ?>, and opens once we have approved your business.</p>
+        <?php if ($waiting): ?><p><strong>You can design it now.</strong> Taking it away costs <?= formatMWK($price) ?>, and opens once your business is open.</p>
         <?php else: ?><button type="button" class="btn btn-primary" id="pm-buy">Get this poster, <?= formatMWK($price) ?></button><p>One price for <span id="pm-covers">this event</span>: every shape, and every change you make for <?= POSTER_DAYS ?> days. It comes off your next payout.<?= $owes > 0 ? ' You owe Uthenga ' . formatMWK($owes) . ' now.' : '' ?></p><?php endif; ?>
       </div><p class="pm-paid" id="pm-paid" hidden></p><?php endif; ?>
       <button type="button" class="btn btn-primary" id="pm-down">Download</button>

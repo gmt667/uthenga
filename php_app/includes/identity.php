@@ -35,6 +35,12 @@ function uthenga_unseal(?string $sealed): string
     return $plain === false ? '' : $plain;
 }
 
+/** Lets us notice the same ID number on two businesses without reading either. */
+function uthenga_identity_mark(string $number): string
+{
+    return hash_hmac('sha256', 'id|' . strtoupper(preg_replace('/[^A-Za-z0-9]/', '', $number)), uthenga_data_key());
+}
+
 /** @return array{0: array<string,string>, 1: string[]} the cleaned fields and what is wrong with them */
 function uthenga_identity_input(array $post): array
 {
@@ -58,6 +64,7 @@ function uthenga_identity_save(string $vendorId, array $in): void
         [$in['nationality'], $in['id_type'], uthenga_seal($in['id_number']), substr($in['id_number'], -4), $in['date_of_birth'], mb_substr($in['district'], 0, 60),
          $in['business_reg_number'] !== '' ? mb_substr($in['business_reg_number'], 0, 80) : null, $in['tax_number'] !== '' ? mb_substr($in['tax_number'], 0, 40) : null, $vendorId]
     );
+    if (uthenga_column_exists('vendor_profiles', 'id_hash')) dbExecute('UPDATE vendor_profiles SET id_hash = ? WHERE vendor_id = ?', [uthenga_identity_mark($in['id_number']), $vendorId]);
 }
 
 /** The identity fields, shared by sign-up and by the page that completes an older account. */

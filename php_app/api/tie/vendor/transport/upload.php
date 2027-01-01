@@ -62,12 +62,18 @@ try {
     $filename = 'bus_ops_' . ($type === 'image' ? 'image' : 'document') . '_' . bin2hex(random_bytes(12)) . '.' . $ext;
     $targetPath = $uploadDir . '/' . $filename;
 
+    $verdict = null;
+    if (str_starts_with($mime, 'image/')) {
+        require_once __DIR__ . '/../../../../includes/pictures.php';
+        $verdict = ut_picture_judge_api($tmpFile, $mime);
+    }
     $moved = @move_uploaded_file($tmpFile, $targetPath);
     if (!$moved) {
         throw UthengaTieErrors::validation(['file' => 'Could not save file to disk. Please try again.']);
     }
 
     @chmod($targetPath, 0644);
+    if ($verdict) ut_picture_keep($targetPath, $verdict);
     $url = BASE_URL . 'uploads/bus_ops/' . $filename;
 
     ob_clean();

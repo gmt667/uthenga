@@ -200,7 +200,7 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
       <p class="ld-links"><a href="https://www.google.com/maps/search/?api=1&amp;query=<?= rawurlencode($listing['location'] . ', Malawi') ?>" target="_blank" rel="noopener">Open in Google Maps</a> <a href="<?= BASE_URL ?>bus-tickets.php">Find a bus</a> <a href="<?= BASE_URL ?>mbanda/index.php">Share a taxi</a><?php if ($kind === 'event'): ?> <a href="<?= BASE_URL ?>hotels.php">Find somewhere to stay</a><?php endif; ?></p></section>
 
     <section><h2><?= $kind === 'event' ? 'Who is running it' : 'Who runs it' ?></h2><p><?= e((string) $listing['vendor_name']) ?></p>
-      <p class="ld-links"><?php if ($isCustomer): ?><button type="button" id="ld-save" aria-pressed="<?= $saved ? 'true' : 'false' ?>"><?= $saved ? 'Saved' : 'Save for later' ?></button> <?php endif; ?><button type="button" id="ld-share">Share</button> <a href="<?= BASE_URL ?>support.php">Report a problem</a></p></section>
+      <p class="ld-links"><?php if ($isCustomer): ?><button type="button" id="ld-save" aria-pressed="<?= $saved ? 'true' : 'false' ?>"><?= $saved ? 'Saved' : 'Save for later' ?></button> <?php endif; ?><button type="button" id="ld-share">Share</button> <a href="<?= BASE_URL ?>report.php?id=<?= rawurlencode((string) $listing['id']) ?>" rel="nofollow">Report this</a></p></section>
 
     <section id="reviews"><h2>Reviews</h2>
       <?php if (!$reviews): ?><p>Nobody has reviewed this yet.<?= $canReview ? '' : ' Reviews come from people who booked it here.' ?></p><?php endif; ?>

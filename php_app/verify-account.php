@@ -30,6 +30,10 @@ $finish = static function (array $user): never {
     $isVendor = in_array($user['role'], VENDOR_ROLES, true);
     uthenga_auth_login_user($user);
     logAction('Account Verified', 'Confirmed by one-time code.');
+    if ($isVendor && empty($user['is_approved'])) {
+        require_once __DIR__ . '/includes/papers.php';
+        try { uthenga_business_try_open((string) $user['id']); } catch (Throwable $e) { error_log('[Papers] ' . $e->getMessage()); }
+    }
     if ($isVendor && empty($user['is_approved'])) redirect(BASE_URL . 'vendor/portal.php');
     if ($target !== '') redirect($target);
     redirectByRole((string) $user['role']);

@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../pictures.php';
 /**
  * Quick Taxi Operations — Vehicle.
  *
@@ -27,7 +28,7 @@ final class UthengaTieVehicleContracts
             'plate_number' => strtoupper($plate),
             'colour' => self::text($input['colour'] ?? null, 40),
             'category' => self::text($input['category'] ?? null, 40),
-            'photo_url' => self::text($input['photo_url'] ?? null, 500),
+            'photo_url' => ut_own_picture((string) self::text($input['photo_url'] ?? null, 500)) ?: null,
         ];
     }
 

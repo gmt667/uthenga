@@ -20,6 +20,9 @@ ErrorDocument 403 "Forbidden"
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^ - [L]
 
+    # A business picture that is still being checked is not in its place yet.
+    RewriteRule ^((?:uploads|assets/images/events)/.+\.(?:jpe?g|png|webp))$ picture.php?f=$1 [L,NC]
+
     RewriteRule ^ 404.php [L]
 </IfModule>
 
@@ -27,6 +30,9 @@ ErrorDocument 403 "Forbidden"
     Header always set X-Content-Type-Options "nosniff"
     Header always set X-Frame-Options "SAMEORIGIN"
     Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # Only our own pages may use the camera or ask where someone is, and nobody may put our pages inside theirs.
+    Header always set Permissions-Policy "camera=(self), geolocation=(self), microphone=(), payment=(self)"
+    Header always set Content-Security-Policy "base-uri 'self'; frame-ancestors 'self'; object-src 'self'"
 </IfModule>
 
 # The nginx in front of Apache drops the browser's Accept-Encoding, so nothing was ever

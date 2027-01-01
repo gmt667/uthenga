@@ -296,7 +296,7 @@ function requireVendor(): void {
     $standing = vendorStanding((string) $_SESSION['user_id']);
     if ($standing === 'approved') return;
     if ($standing !== 'waiting') redirect(BASE_URL . 'vendor/pending.php');
-    $_SESSION['vendor_notice'] = ['good', 'That opens as soon as we have approved your business.'];
+    $_SESSION['vendor_notice'] = ['good', 'That opens as soon as your business is open. Add what is still missing first.'];
     redirect(BASE_URL . 'vendor/portal.php');
 }
 

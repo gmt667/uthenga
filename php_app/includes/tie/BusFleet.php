@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../pictures.php';
 /**
  * Bus Operations Center — Fleet, Drivers, Maintenance. Re-keys the exact
  * document/maintenance/issue log shape Quick Taxi's Vehicle.php already
@@ -102,7 +103,7 @@ final class UthengaTieBusFleetService
                 $id, $vendorId, $regNumber, trim((string) ($input['fleet_number'] ?? '')) ?: null, $makeModel,
                 trim((string) ($input['vehicle_type'] ?? '')) ?: null, trim((string) ($input['manufacturer'] ?? '')) ?: null, $year, trim((string) ($input['color'] ?? '')) ?: null,
                 $capacity, $standingCapacity, trim((string) ($input['luggage_capacity'] ?? '')) ?: null, json_encode($amenities),
-                !empty($input['gps_enabled']) ? 1 : 0, $maintThreshold, $boardingBuffer, trim((string) ($input['photo_url'] ?? '')) ?: null,
+                !empty($input['gps_enabled']) ? 1 : 0, $maintThreshold, $boardingBuffer, ut_own_picture((string) ($input['photo_url'] ?? '')) ?: null,
             ]);
         return ['created_vehicle_id' => $id] + $this->listVehicles($vendorId);
     }

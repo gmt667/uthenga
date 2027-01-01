@@ -97,6 +97,9 @@ final class UthengaEventsImages
             ? "Image resolution is {$width}x{$height}px. For a crisp marketplace hero, use at least " . self::MIN_WIDTH . 'x' . self::MIN_HEIGHT . 'px.'
             : null;
 
+        require_once __DIR__ . '/../pictures.php';
+        $verdict = ut_picture_judge_api((string) $file['tmp_name'], $mime);
+        [$width, $height] = getimagesize((string) $file['tmp_name']) ?: [$width, $height]; // the check may turn it or make it smaller
         $source = self::loadImage((string) $file['tmp_name'], $mime);
         if ($source === null) throw UthengaTieErrors::validation(['file' => 'The uploaded image could not be processed.']);
 
@@ -123,6 +126,7 @@ final class UthengaEventsImages
         }
         @chmod($folder . '/' . $original, 0644);
         $urls['original'] = "assets/images/events/{$eventId}/{$original}";
+        ut_picture_keep(array_map(static fn(string $v): string => $folder . '/' . basename($urls[$v]), [...array_keys(self::VARIANTS), 'original']), $verdict);
         return $urls;
     }
 

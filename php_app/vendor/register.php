@@ -6,7 +6,7 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/brand_icons.php';
 require_once __DIR__ . '/../includes/account_verification.php';
-require_once __DIR__ . '/../includes/identity.php';
+require_once __DIR__ . '/../includes/papers.php';
 
 // A signed-in customer adds a business to the account they already have. Their bookings stay with it.
 $member = null;
@@ -55,6 +55,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'city'          => trim($_POST['city'] ?? ''),
             'address'       => trim($_POST['address'] ?? ''),
             'description'   => trim($_POST['description'] ?? ''),
+            'spot'          => mb_substr(trim((string) ($_POST['spot'] ?? '')), 0, 900),
+            'face_ok'       => !empty($_POST['face_ok']),
         ];
         if ($member) { $old['name'] = (string) $member['name']; $old['email'] = (string) $member['email']; }
         $password  = (string) ($_POST['password'] ?? '');
@@ -76,6 +78,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         [$identity, $identityErrors] = uthenga_identity_input($_POST);
         $errors = array_merge($errors, $identityErrors);
         $old += $identity;
+        $spot = null;
+        try { $spot = ut_spot_read($old['spot']); } catch (RuntimeException $problem) { $errors[] = $problem->getMessage(); }
+        // Files are read even when something else is wrong, so nobody has to choose them twice.
+        $errors = array_merge($errors, ut_papers_from_form($_FILES, $identity['id_type']));
+        if (!$old['face_ok']) $errors[] = 'Tick the box to agree that we keep your photos and papers.';
 
         // Three cases: a customer who is signed in, a sign-up that was never confirmed, and someone new.
         // A shared phone number is fine: families and shops share one.
@@ -84,7 +91,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if (uthenga_signup_unfinished($account)) $unfinished = $account;
             else {
                 $known = true;
-                $_SESSION['business_draft'] = array_intersect_key($old, array_flip(['phone', 'business_name', 'category', 'city', 'address', 'description', 'nationality', 'district']));
+                $_SESSION['business_draft'] = array_intersect_key($old, array_flip(['phone', 'business_name', 'category', 'city', 'address', 'description', 'nationality', 'district', 'spot']));
             }
         }
 
@@ -114,6 +121,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     [$userId, $old['business_name'], $old['phone'], $old['address'], $old['city'], $old['category'], $old['description']]
                 );
                 uthenga_identity_save($userId, $identity);
+                dbExecute('UPDATE vendor_profiles SET gps_lat = ?, gps_lng = ?, papers_checked_at = NULL, papers_checked_by = NULL WHERE vendor_id = ?', [$spot[0], $spot[1], $userId]);
+                ut_papers_give($userId);
                 $pdo->commit();
             } catch (Throwable $e) {
                 // All or nothing: half an account is what used to lock people out.
@@ -130,41 +139,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 [$userId, $old['name'], ROLE_VENDOR, 'Vendor Registration', "New vendor application submitted for {$old['business_name']}"]
             );
 
-            uthenga_office_notice('vendors.view', 'A business wants to join', $old['business_name'] . ', ' . $old['city'] . '.', 'admin/vendors.php?status=pending');
-            $welcomeSubject = 'Vendor application received';
-            $welcomeHtml = "
-            <div style='font-family:sans-serif;max-width:600px;margin:auto;padding:1.5rem;border:1px solid #e2e8f0;border-radius:8px;'>
-              <h2 style='color:#06b6d4;'>Vendor Application Received</h2>
-              <p>Hello <strong>" . e($old['name']) . "</strong>,</p>
-              <p>We have received your vendor application for <strong>" . e($old['business_name']) . "</strong>.</p>
-              <table style='width:100%;border-collapse:collapse;margin:1rem 0;'>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Business:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['business_name']) . "</td></tr>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Category:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['category']) . "</td></tr>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Status:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>Pending Verification</td></tr>
-              </table>
-              <p>Our Admin or Super Admin team will review it and notify you once approved.</p>
-            </div>";
-            @uthenga_send_mail($email, $welcomeSubject, $welcomeHtml);
-
-            $adminSubject = 'New Vendor Application: ' . $old['business_name'];
-            $adminHtml = "
-            <div style='font-family:sans-serif;max-width:600px;margin:auto;padding:1.5rem;border:1px solid #e2e8f0;border-radius:8px;'>
-              <h2 style='color:#06b6d4;'>New Vendor Application</h2>
-              <table style='width:100%;border-collapse:collapse;margin:1rem 0;'>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Name:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['name']) . "</td></tr>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Email:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['email']) . "</td></tr>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Phone:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['phone']) . "</td></tr>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Business:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['business_name']) . "</td></tr>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>Category:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['category']) . "</td></tr>
-                <tr><td style='padding:8px;border-bottom:1px solid #edf2f7;'><strong>City:</strong></td><td style='padding:8px;border-bottom:1px solid #edf2f7;'>" . e($old['city']) . "</td></tr>
-              </table>
-            </div>";
-            @uthenga_send_mail(SUPPORT_EMAIL, $adminSubject, $adminHtml);
+            require_once __DIR__ . '/../includes/tell.php';
+            @uthenga_mail_note(SUPPORT_EMAIL, 'New business: ' . $old['business_name'], $old['name'] . "\n" . $old['email'] . "\n" . $old['phone'] . "\n" . $old['category'] . ', ' . $old['city'], 'admin/vendors.php?status=papers');
 
             if ($member) {
                 $_SESSION['user_role'] = ROLE_VENDOR;
                 session_regenerate_id(true);
-                redirect(BASE_URL . 'vendor/pending.php');
+                uthenga_business_try_open($userId);
+                redirect(BASE_URL . 'vendor/portal.php');
             }
             unset($_SESSION['verify_code_sent_for']);
             UthengaAccountVerification::begin(['id' => $userId]);
@@ -175,6 +157,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $pageTitle = 'List your business';
 $activeNav = '';
+$pageStyles = ['assets/css/papers.css'];
 require_once __DIR__ . '/../includes/header.php';
 $field = static function (string $name, string $label, array $attributes = []) use ($old): void {
     $attributes += ['type' => 'text'];
@@ -186,10 +169,10 @@ $field = static function (string $name, string $label, array $attributes = []) u
 <section class="ut-auth">
   <div class="ut-auth__card ut-auth__card--wide">
     <h1>List your business</h1>
-    <p><?= $member ? 'You are signed in as ' . e($member['email']) . '. Your business joins this account, and your own tickets and orders stay where they are.' : "Fill this in, confirm your email with a code, and our team reviews your application. You'll get an email as soon as it's approved." ?></p>
+    <p><?= $member ? 'You are signed in as ' . e($member['email']) . '. Your business joins this account, and your own tickets and orders stay where they are.' : "Fill this in, add your papers and confirm your email with a code. Your business then opens straight away." ?></p>
     <?php if ($known): ?><div class="alert alert-info" role="status"><strong>You already have an account with <?= e($old['email']) ?>.</strong> Sign in and we will add your business to it. We have kept what you typed, except your password and ID number.<p><a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= rawurlencode(BASE_URL . 'vendor/register.php') ?>">Sign in and carry on</a> <a class="btn btn-secondary" href="<?= BASE_URL ?>forgot_password.php">I forgot my password</a></p></div><?php endif; ?>
     <?php foreach ($errors as $message): ?><div class="alert alert-error" role="alert"><?= e($message) ?></div><?php endforeach; ?>
-    <form class="ut-auth__form" method="post" id="vendor-register-form">
+    <form class="ut-auth__form" method="post" enctype="multipart/form-data" id="vendor-register-form">
       <input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>">
       <h2 class="ut-auth__part">The business</h2>
       <div class="ut-pair">
@@ -211,10 +194,10 @@ $field = static function (string $name, string $label, array $attributes = []) u
       <?php if (!$member): ?><label class="ut-check"><input type="checkbox" data-show-password="password password2"> Show passwords</label><?php endif; ?>
       <h2 class="ut-auth__part">Your identity</h2>
       <p>We check who is selling before money can be paid out. Only our review team sees these.</p>
-      <?php uthenga_identity_fields($old); ?>
-      <button class="btn btn-primary btn-lg" type="submit">Send application</button>
+      <?php uthenga_identity_fields($old); ut_papers_fields($old); ?>
+      <button class="btn btn-primary btn-lg" type="submit">Open my business</button>
     </form>
     <?php if (!$member): ?><div class="ut-auth__alt"><a href="<?= BASE_URL ?>login.php?redirect=<?= rawurlencode(BASE_URL . 'vendor/register.php') ?>">I already have an account</a><a href="<?= BASE_URL ?>register.php">I only want to book</a></div><?php endif; ?>
   </div>
 </section>
-<?php $pageFooterScripts = ['assets/js/account.js']; require_once __DIR__ . '/../includes/footer.php'; ?>
+<?php $pageFooterScripts = ['assets/js/account.js', 'assets/js/papers.js']; require_once __DIR__ . '/../includes/footer.php'; ?>

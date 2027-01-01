@@ -82,6 +82,16 @@ function registerDeviceSession(string $userId): void {
                 "Your account was used on " . $fingerprint['device_name'] . ". If that was not you, change your password now."
             ]);
             if (function_exists('uthenga_notices_soon')) uthenga_notices_soon();
+            // By email too, because whoever got in can read the note here. Not for the very first sign-in.
+            $who = dbQueryOne('SELECT email, login_alert_email FROM users WHERE id = ?', [$userId]);
+            if (PHP_SAPI !== 'cli' && !empty($who['email']) && (int) ($who['login_alert_email'] ?? 1) === 1 && dbCount('SELECT COUNT(*) FROM device_sessions WHERE user_id = ?', [$userId]) > 1) {
+                register_shutdown_function(static function () use ($who, $fingerprint): void {
+                    try {
+                        require_once __DIR__ . '/tell.php';
+                        uthenga_mail_note((string) $who['email'], 'New sign-in to your Uthenga account', 'Your account was used on ' . $fingerprint['device_name'] . ' at ' . uthenga_local_time(date('Y-m-d H:i:s'), 'H:i, j F Y') . ".\n\nIf that was you, there is nothing to do. If not, change your password now.", 'forgot-password.php');
+                    } catch (Throwable $e) { error_log('[Sign-in alert] ' . $e->getMessage()); }
+                });
+            }
         } catch (Throwable $e) {
             // Try inserting without type or title in case schema differs, but catch errors to prevent login blocking
             try {

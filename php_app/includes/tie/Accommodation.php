@@ -136,10 +136,12 @@ final class UthengaAccommodationService
         $type = strtoupper(UthengaAccommodationContracts::text($input['property_type'] ?? 'HOTEL', 30));
         if (!in_array($type, ['HOTEL','LODGE','GUESTHOUSE','HOSTEL','SERVICED_APARTMENT'], true)) throw UthengaTieErrors::validation(['property_type' => 'Choose a supported nightly lodging type.']);
         $version = UthengaAccommodationContracts::integer($input['version'] ?? 0, 1, PHP_INT_MAX, 'version');
+        require_once __DIR__ . '/../pictures.php';
+        $picture = ut_own_picture(UthengaAccommodationContracts::text($input['image_url'] ?? '',500));
         $stmt = $this->db->prepare('UPDATE tie_accommodation_properties SET name=?,property_type=?,description=?,address=?,city=?,phone=?,email=?,image_url=?,check_in_time=?,check_out_time=?,version=version+1 WHERE id=? AND version=?');
-        $stmt->execute([$name,$type,UthengaAccommodationContracts::text($input['description'] ?? '',5000),$address,UthengaAccommodationContracts::text($input['city'] ?? '',120),UthengaAccommodationContracts::text($input['phone'] ?? '',60),UthengaAccommodationContracts::text($input['email'] ?? '',190),UthengaAccommodationContracts::text($input['image_url'] ?? '',500),$this->time($input['check_in_time'] ?? '14:00'),$this->time($input['check_out_time'] ?? '10:00'),$propertyId,$version]);
+        $stmt->execute([$name,$type,UthengaAccommodationContracts::text($input['description'] ?? '',5000),$address,UthengaAccommodationContracts::text($input['city'] ?? '',120),UthengaAccommodationContracts::text($input['phone'] ?? '',60),UthengaAccommodationContracts::text($input['email'] ?? '',190),$picture,$this->time($input['check_in_time'] ?? '14:00'),$this->time($input['check_out_time'] ?? '10:00'),$propertyId,$version]);
         if ($stmt->rowCount() !== 1) throw UthengaTieErrors::validation(['version' => 'Property settings changed in another session. Refresh and try again.']);
-        if (!empty($before['listing_id'])) $this->db->prepare('UPDATE listings SET title=?,description=?,location=?,image=IF(?=BINARY "",image,?) WHERE id=? AND vendor_id=?')->execute([$name,UthengaAccommodationContracts::text($input['description'] ?? '',5000),$address,UthengaAccommodationContracts::text($input['image_url'] ?? '',500),UthengaAccommodationContracts::text($input['image_url'] ?? '',500),$before['listing_id'],$before['vendor_id']]);
+        if (!empty($before['listing_id'])) $this->db->prepare('UPDATE listings SET title=?,description=?,location=?,image=IF(?=BINARY "",image,?) WHERE id=? AND vendor_id=?')->execute([$name,UthengaAccommodationContracts::text($input['description'] ?? '',5000),$address,$picture,$picture,$before['listing_id'],$before['vendor_id']]);
         $after = $this->propertyRow($propertyId); $this->audit($propertyId,$actorId,'property.updated','property',$propertyId,$correlationId,$before,$after);
         return $this->publicProperty($after);
     }

@@ -1061,7 +1061,8 @@ try {
             $title       = trim($_POST['title']       ?? '');
             $description = trim($_POST['description'] ?? '');
             $location    = trim($_POST['location']    ?? '');
-            $image       = trim($_POST['image']       ?? '');
+            require_once __DIR__ . '/includes/pictures.php';
+            $image       = ut_own_picture((string) ($_POST['image'] ?? ''));
             $listingType = trim($_POST['listing_type'] ?? '');
 
             if (empty($title) || empty($description) || empty($location) || empty($image)) {

@@ -23,6 +23,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $done = $approve
             ? uthenga_approve_boost($id, (string) $_SESSION['user_id'], $note)
             : dbExecuteAffected("UPDATE uthenga_poster_boosts SET status = 'rejected', reviewed_at = NOW(), reviewed_by = ?, note = ? WHERE id = ? AND status = 'pending'", [$_SESSION['user_id'], $note ?: null, $id]);
+        // Agreeing to the poster is agreeing to its picture.
+        if ($done && $approve) { require_once __DIR__ . '/../includes/pictures.php'; ut_picture_allow((string) (dbQueryOne('SELECT image_url FROM uthenga_poster_boosts WHERE id = ?', [$id])['image_url'] ?? ''), (string) $_SESSION['user_id']); }
         if ($done) uthenga_tell_vendor((string) dbQueryOne('SELECT vendor_id FROM uthenga_poster_boosts WHERE id = ?', [$id])['vendor_id'], $approve ? 'poster_on' : 'poster_off', $note);
         $message = $done ? ($approve ? 'The poster is on the home page.' : 'The poster was turned down. Nothing is charged.') : 'That one has already been dealt with.';
     } elseif (isset($_POST['poster_back'])) {

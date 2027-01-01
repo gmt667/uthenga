@@ -7,6 +7,7 @@
  * different on purpose; each one is laid out for what that person came to do.
  */
 require_once __DIR__ . '/restoration_helpers.php';
+require_once __DIR__ . '/functions.php';
 
 function dashboard_icon_svg(string $icon): string
 {
@@ -143,7 +144,7 @@ function renderDashboardChromeStart(array $options = []): void
 <body class="vw" data-app-bar>
   <a class="sr-only" href="#vw-main">Skip to content</a>
   <aside class="vw-side" id="vw-side">
-    <a class="vw-brand" href="<?= BASE_URL ?>vendor/portal.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span><?= e(uthenga_vendor_business_name($vendorId)) ?><?= $waiting ? '<small>Waiting for approval</small>' : '' ?></span></a>
+    <a class="vw-brand" href="<?= BASE_URL ?>vendor/portal.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span><?= e(uthenga_vendor_business_name($vendorId)) ?><?= $waiting ? '<small>Not open yet</small>' : '' ?></span></a>
     <?php if ($others): ?><p class="vw-switch">Also yours: <?php foreach ($others as $n => $o): ?><a href="<?= BASE_URL ?>vendor/portal.php?as=<?= e($o) ?>"><?= ['event' => 'events', 'transport' => 'transport', 'accommodation' => 'accommodation', 'tour' => 'tours'][$o] ?? e($o) ?></a> <?php endforeach; ?></p><?php endif; ?>
     <nav aria-label="Business">
       <?php foreach ($links as $href => [$label, $icon]) echo $link($href, $label, $icon); ?>
@@ -175,8 +176,3 @@ function renderDashboardChromeEnd(): void
     echo '</main></div></body></html>';
 }
 
-function uthenga_vendor_business_name(string $vendorId): string
-{
-    static $names = [];
-    return $names[$vendorId] ??= (string) (dbQueryOne("SELECT COALESCE(NULLIF(p.business_name, ''), u.name) AS n FROM users u LEFT JOIN vendor_profiles p ON p.vendor_id = u.id WHERE u.id = ?", [$vendorId])['n'] ?? '');
-}

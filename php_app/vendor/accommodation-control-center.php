@@ -1107,7 +1107,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $currency        = 'MWK';
         $shortDesc       = trim($_POST['short_description'] ?? 'Luxury accommodation property.');
         $description     = trim($_POST['description']      ?? $shortDesc);
-        $imageUrl        = trim($_POST['image_url']        ?? '');
+        require_once __DIR__ . '/../includes/pictures.php';
+        $imageUrl        = ut_own_picture((string) ($_POST['image_url'] ?? ''));
         $highlights      = $_POST['highlights']            ?? ['Lake View', 'Wi-Fi', 'Parking'];
         $amenities       = $_POST['amenities']             ?? ['WiFi', 'Air Conditioning', 'Free Parking', 'Restaurant'];
         if (is_string($amenities))   $amenities  = array_map('trim', explode(',', $amenities));
@@ -1247,7 +1248,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $docsDir    = __DIR__ . '/../storage/accommodation-documents';
             $galleryUrls = [$imageUrl];
 
-            $storeUpload = static function (array $file, string $targetDir, int $maxBytes, array $allowedMimes): ?array {
+            $storeUpload = static function (array $file, string $targetDir, int $maxBytes, array $allowedMimes) use ($propId, $mediaDir): ?array {
                 if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK || empty($file['tmp_name']) || !is_uploaded_file((string) $file['tmp_name'])) return null;
                 $size = (int) ($file['size'] ?? 0);
                 if ($size < 1 || $size > $maxBytes) throw new RuntimeException('Uploaded file exceeds the size limit.');
@@ -1256,15 +1257,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!isset($allowedMimes[$mime])) throw new RuntimeException('That file type is not permitted.');
                 if (str_starts_with($mime, 'image/') && @getimagesize((string) $file['tmp_name']) === false) throw new RuntimeException('The uploaded image is invalid.');
                 if (!is_dir($targetDir) && !mkdir($targetDir, 0700, true) && !is_dir($targetDir)) throw new RuntimeException('Secure file storage is unavailable.');
+                $verdict = null;
+                if ($targetDir === $mediaDir) { require_once __DIR__ . '/../includes/pictures.php'; $verdict = ut_picture_judge((string) $file['tmp_name'], $mime); $size = (int) filesize((string) $file['tmp_name']); }
                 $storedName = $propId . '-' . bin2hex(random_bytes(10)) . '.' . $allowedMimes[$mime];
                 if (!move_uploaded_file((string) $file['tmp_name'], $targetDir . '/' . $storedName)) throw new RuntimeException('Could not store the uploaded file.');
                 @chmod($targetDir . '/' . $storedName, 0600);
+                $sum = hash_file('sha256', $targetDir . '/' . $storedName);
+                if ($verdict) ut_picture_keep($targetDir . '/' . $storedName, $verdict);
                 return [
                     'storage_name' => $storedName,
                     'original_name' => mb_substr(basename((string) ($file['name'] ?? 'upload')), 0, 255),
                     'mime_type' => $mime,
                     'size_bytes' => $size,
-                    'checksum' => hash_file('sha256', $targetDir . '/' . $storedName),
+                    'checksum' => $sum,
                 ];
             };
             $mediaTypes = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp'];

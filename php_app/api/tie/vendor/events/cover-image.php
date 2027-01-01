@@ -43,11 +43,14 @@ if ($method === 'POST') {
             throw UthengaTieErrors::providerUnavailable('secure_file_storage');
         }
         @chmod($folder, 0775);
+        require_once __DIR__ . '/../../../../includes/pictures.php';
+        $verdict = ut_picture_judge_api((string) $file['tmp_name'], $mime);
         $name = bin2hex(random_bytes(18)) . '.' . $ext;
         if (!move_uploaded_file((string) $file['tmp_name'], $folder . '/' . $name)) {
             throw UthengaTieErrors::providerUnavailable('secure_file_storage');
         }
         @chmod($folder . '/' . $name, 0644);
+        ut_picture_keep($folder . '/' . $name, $verdict);
 
         UthengaTieApi::respond(['success' => true, 'url' => rtrim(BASE_URL, '/') . '/api/tie/vendor/events/cover-image.php?name=' . rawurlencode($name)]);
     } catch (Throwable $error) {
@@ -63,6 +66,8 @@ if (!preg_match('/^[a-f0-9]{36}\.(jpg|png|webp)$/', $name)) {
 }
 $path = __DIR__ . '/../../../../storage/venue-media/' . $name;
 if (!is_file($path)) {
+    require_once __DIR__ . '/../../../../includes/pictures.php';
+    ut_picture_show('storage/venue-media/' . $name);
     http_response_code(404);
     exit;
 }

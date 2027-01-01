@@ -348,6 +348,14 @@ function ut_bell(): string
 }
 
 /** What makes a page installable. $office is for staff pages, which install as an app of their own. */
+if (!function_exists('uthenga_vendor_business_name')) {
+function uthenga_vendor_business_name(string $vendorId): string
+{
+    static $names = [];
+    return $names[$vendorId] ??= (string) (dbQueryOne("SELECT COALESCE(NULLIF(p.business_name, ''), u.name) AS n FROM users u LEFT JOIN vendor_profiles p ON p.vendor_id = u.id WHERE u.id = ?", [$vendorId])['n'] ?? '');
+}
+}
+
 /** Dollars beside every kwacha price. Pages with a head of their own ask for the styles too. */
 if (!function_exists('ut_dollars')) {
 function ut_dollars(bool $styles = false): string

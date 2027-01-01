@@ -94,7 +94,8 @@ final class UthengaTieBusSettingsService
         if (!in_array($style, self::TICKET_TEMPLATE_STYLES, true)) throw UthengaTieErrors::validation(['template_style' => 'Choose a valid ticket template.']);
 
         $logoUrl = trim((string) ($input['logo_url'] ?? '')) ?: null;
-        if ($logoUrl !== null && !filter_var($logoUrl, FILTER_VALIDATE_URL)) throw UthengaTieErrors::validation(['logo_url' => 'Enter a valid logo URL.']);
+        require_once __DIR__ . '/../pictures.php';
+        if ($logoUrl !== null && ut_own_picture($logoUrl) === '') throw UthengaTieErrors::validation(['logo_url' => 'Upload the logo instead of giving a web address.']);
 
         $accentColor = trim((string) ($input['accent_color'] ?? '')) ?: null;
         if ($accentColor !== null && !preg_match('/^#[0-9a-f]{6}$/i', $accentColor)) throw UthengaTieErrors::validation(['accent_color' => 'Enter a valid hex color, e.g. #1d4ed8.']);

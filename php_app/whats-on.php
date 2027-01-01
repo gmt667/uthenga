@@ -48,6 +48,7 @@ require __DIR__ . '/includes/header.php';
     <?php if (!$over): ?><p class="wo__note"><?= $bus ? 'You book this coach by phone. Fares can change, so check when you call.' : 'Tickets for this are not sold on Uthenga. We list it so you know what is on.' ?></p><?php endif; ?>
     <?php if ($town !== '' && !$bus && !$over): ?><p>Coming from another town? <a href="<?= BASE_URL ?>bus-tickets.php?to=<?= rawurlencode($town) ?>">Buses to <?= e($town) ?></a> and <a href="<?= BASE_URL ?>hotels.php?location=<?= rawurlencode($town) ?>">places to stay</a>.</p><?php endif; ?>
     <p>Is this yours? <a href="<?= BASE_URL . (isLoggedIn() && hasRole(VENDOR_ROLES) ? 'vendor/portal.php' : 'vendor/register.php') ?>">Sell your tickets on Uthenga</a>, with seats counted live and tickets scanned at the gate.</p>
+    <p><a href="<?= BASE_URL ?>report.php?id=<?= rawurlencode((string) $w['id']) ?>" rel="nofollow">Report this</a></p>
   </div>
 </div>
 <?php if ($fares): ?><section class="ut-section fa"><div class="ut-wrap"><h2>Fares and times</h2>

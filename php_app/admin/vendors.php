@@ -6,7 +6,7 @@ $pageTitle = 'Vendor Verification & Validation';
 $activeNav = 'admin-vendors';
 
 require_once __DIR__ . '/includes/admin_header.php';
-require_once __DIR__ . '/../includes/identity.php';
+require_once __DIR__ . '/../includes/papers.php';
 require_once __DIR__ . '/../includes/connect.php';
 
 $message = '';
@@ -23,6 +23,11 @@ function vendor_payout_mark(array $p): string
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
     $action   = (string)($_POST['action'] ?? '');
     requireAdminPermission(in_array($action, ['approve', 'reject', 'verify_payment_profile', 'reject_payment_profile'], true) ? 'vendors.review' : 'vendors.manage');
+    if ($action === 'opening') {
+        setSetting('vendor_opens_itself', !empty($_POST['self']) ? '1' : '0', $_SESSION['user_id']);
+        logAction('How businesses open', !empty($_POST['self']) ? 'By themselves, once every paper is in' : 'After the office says yes');
+        $message = !empty($_POST['self']) ? 'New businesses open by themselves once every paper is in.' : 'New businesses now wait for you.';
+    }
     $vendorId = (string)($_POST['vendor_id'] ?? '');
     $reason   = trim((string)($_POST['reason'] ?? ''));
 
@@ -32,17 +37,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
         if ($action === 'approve' && dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND id_number_enc IS NOT NULL', [$vendorId]) === 0) {
             $err = 'This business has not given its ID details yet, so it cannot be approved. Ask the owner to sign in and add them.';
         } elseif ($action === 'approve') {
-            dbExecute("UPDATE vendor_profiles SET approval_status='approved', approved_at=NOW(), approved_by=? WHERE vendor_id=?", [$adminId, $vendorId]);
-            dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
-            // Tours they wrote while waiting go up now, if there is still a day to go on them.
-            require_once __DIR__ . '/../includes/vendor_workspace.php';
-            foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 0", [$vendorId]) as $tour) {
-                $about = json_decode((string) $tour['meta'], true) ?: [];
-                if (empty($about['showWhenApproved'])) continue;
-                unset($about['showWhenApproved']);
-                dbExecute('UPDATE listings SET is_active = ?, meta = ? WHERE id = ?', [uthenga_tour_open_dates($tour) ? 1 : 0, json_encode($about, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES), $tour['id']]);
-            }
-            uthenga_cache_invalidate();
+            uthenga_business_open($vendorId, (string) $adminId);
             logAction('Vendor Approved', $who);
             $message = "Approved. They have been told and can start selling.";
         } elseif ($action === 'reject') {
@@ -62,6 +57,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             $message = "Open again. They have been told.";
         } elseif ($action === 'verify_payment_profile' && !hash_equals(vendor_payout_mark(dbQueryOne('SELECT * FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) ?: []), (string) ($_POST['seen'] ?? ''))) {
             $err = 'They changed their payout details while this page was open. Check the new ones below.';
+        } elseif ($action === 'verify_payment_profile' && dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND opened_itself = 1 AND papers_checked_at IS NULL', [$vendorId]) > 0) {
+            $err = 'This business opened by itself and nobody has looked at its papers yet. Check them first, then its payout details.';
         } elseif ($action === 'verify_payment_profile') {
             dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='VERIFIED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
             logAction('Vendor Payment Profile Verified', $who);
@@ -89,6 +86,7 @@ $search       = trim((string)($_GET['q'] ?? ''));
 $where = ["1=1"];
 $params = [];
 
+if ($statusFilter === 'papers') $where[] = "vp.papers_checked_at IS NULL AND vp.approval_status IN ('approved', 'pending') AND (vp.opened_itself = 1 OR EXISTS (SELECT 1 FROM uthenga_vendor_papers pp WHERE BINARY pp.vendor_id = BINARY vp.vendor_id))";
 if ($statusFilter !== 'all' && in_array($statusFilter, ['pending', 'approved', 'rejected', 'suspended'], true)) {
     $where[] = "LOWER(vp.approval_status) = ?";
     $params[] = $statusFilter;
@@ -109,7 +107,8 @@ $vendors = dbQuery("
            COALESCE(vp.business_reg_number, 'Not given') AS reg_number,
            vp.nationality, vp.id_type, vp.id_last4, vp.id_number_enc, vp.date_of_birth, vp.district, vp.tax_number,
            COALESCE(vp.rejection_reason, '') AS rejection_reason,
-           vp.approval_status AS status, vp.created_at, vp.approved_at,
+           vp.approval_status AS status, vp.created_at, vp.approved_at, vp.papers_checked_at, vp.opened_itself, COALESCE(vp.check_note, '') AS check_note,
+           (SELECT COUNT(*) FROM uthenga_vendor_papers pp WHERE BINARY pp.vendor_id = BINARY vp.vendor_id) AS papers,
            u.name AS full_name, u.email, u.role, u.is_approved
     FROM vendor_profiles vp
     INNER JOIN users u ON u.id = vp.vendor_id
@@ -130,6 +129,7 @@ unset($row);
 $counts = [
     'all'       => (int)dbQueryOne("SELECT COUNT(*) AS c FROM vendor_profiles")['c'],
     'pending'   => (int)dbQueryOne("SELECT COUNT(*) AS c FROM vendor_profiles WHERE LOWER(approval_status)='pending'")['c'],
+    'papers'    => dbCount("SELECT COUNT(*) FROM vendor_profiles vp WHERE vp.papers_checked_at IS NULL AND vp.approval_status IN ('approved', 'pending') AND (vp.opened_itself = 1 OR EXISTS (SELECT 1 FROM uthenga_vendor_papers pp WHERE BINARY pp.vendor_id = BINARY vp.vendor_id))"),
     'approved'  => (int)dbQueryOne("SELECT COUNT(*) AS c FROM vendor_profiles WHERE LOWER(approval_status)='approved'")['c'],
     'rejected'  => (int)dbQueryOne("SELECT COUNT(*) AS c FROM vendor_profiles WHERE LOWER(approval_status)='rejected'")['c'],
     'suspended' => (int)dbQueryOne("SELECT COUNT(*) AS c FROM vendor_profiles WHERE LOWER(approval_status)='suspended'")['c'],
@@ -158,7 +158,8 @@ function vendorStatusLabel(string $status): string {
 <div class="page-header">
   <div>
     <h1 class="page-title">Businesses</h1>
-    <p class="text-muted">Check who a business is before it can sell.</p>
+    <p class="text-muted">A new business opens by itself once its email is confirmed and every paper is in, unless a paper was used before. Look at the papers before you agree to its payout details.</p>
+    <?php if (adminHasPermission('vendors.review')): ?><form method="POST"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><input type="hidden" name="action" value="opening"><label class="ws-check"><input type="checkbox" name="self" value="1" onchange="this.form.submit()"<?= (string) getSetting('vendor_opens_itself', '1') === '1' ? ' checked' : '' ?>> Let new businesses open by themselves</label><noscript><button class="btn btn-sm btn-secondary">Save</button></noscript></form><?php endif; ?>
   </div>
   <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
   </div>
@@ -207,6 +208,7 @@ function vendorStatusLabel(string $status): string {
     <a href="?status=pending<?= $search ? '&q='.urlencode($search) : '' ?>" class="btn btn-sm <?= $statusFilter==='pending'?'btn-primary':'btn-secondary' ?>">
       Pending (<?= $counts['pending'] ?>)
     </a>
+    <a href="?status=papers" class="btn btn-sm <?= $statusFilter==='papers'?'btn-primary':'btn-secondary' ?>">Papers to look at (<?= $counts['papers'] ?>)</a>
     <a href="?status=approved<?= $search ? '&q='.urlencode($search) : '' ?>" class="btn btn-sm <?= $statusFilter==='approved'?'btn-primary':'btn-secondary' ?>">Approved (<?= $counts['approved'] ?>)</a>
     <a href="?status=rejected<?= $search ? '&q='.urlencode($search) : '' ?>" class="btn btn-sm <?= $statusFilter==='rejected'?'btn-primary':'btn-secondary' ?>">Rejected (<?= $counts['rejected'] ?>)</a>
     <a href="?status=suspended<?= $search ? '&q='.urlencode($search) : '' ?>" class="btn btn-sm <?= $statusFilter==='suspended'?'btn-primary':'btn-secondary' ?>">Suspended (<?= $counts['suspended'] ?>)</a>
@@ -250,6 +252,8 @@ function vendorStatusLabel(string $status): string {
               <td><?= e(implode(', ', array_filter([trim((string) $vendor['city'], ' ,'), trim((string) $vendor['address'], ' ,')])) ?: 'Malawi') ?></td>
               <td>
                 <span class="badge <?= vendorStatusBadge($vendor['status']) ?>"><?= e(vendorStatusLabel((string) $vendor['status'])) ?></span>
+                <?php if ($vendor['check_note'] !== ''): ?><div class="text-xs" style="margin-top:2px;color:#b30c19;"><?= e($vendor['check_note']) ?></div><?php endif; ?>
+                <?php if ($vendor['status'] !== 'rejected' && !$vendor['papers_checked_at']): ?><div class="text-xs text-muted" style="margin-top:2px;"><?= (int) $vendor['papers'] ? 'Papers not looked at yet' : 'No papers yet' ?></div><?php endif; ?>
                 <?php if ($vendor['rejection_reason']): ?>
                   <div class="text-xs text-muted" style="margin-top:2px;color:#ef4444;">Note: <?= e($vendor['rejection_reason']) ?></div>
                 <?php endif; ?>
@@ -257,6 +261,7 @@ function vendorStatusLabel(string $status): string {
               <td style="text-align:right;">
                 <div style="display:inline-flex;gap:0.4rem;flex-wrap:wrap;justify-content:flex-end;">
                   <button class="btn btn-sm btn-secondary" onclick='viewDetails(<?= json_encode($vendor, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>)'>Details</button>
+                  <?php if (adminHasPermission('vendors.review')): ?><a class="btn btn-sm btn-secondary" href="<?= BASE_URL ?>admin/vendor-papers.php?id=<?= rawurlencode((string) $vendor['id']) ?>">Papers</a><?php endif; ?>
 
                   <?php if ($vendor['status'] !== 'approved'): ?>
                     <form method="POST" style="margin:0;">

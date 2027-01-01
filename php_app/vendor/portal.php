@@ -59,6 +59,8 @@ if ($tab === 'bookings' && isset($_GET['export'])) {
 
 $actions = $tab === 'bookings' ? '<a class="btn btn-secondary btn-sm" href="' . e($self . '?' . http_build_query(array_filter($filters) + ['tab' => 'bookings', 'export' => 1])) . '">Download as CSV</a>' : '';
 renderDashboardChromeStart(['title' => $titles[$tab], 'active' => 'vendor/portal.php' . ($tab === 'overview' ? '' : '?tab=' . $tab), 'actions' => $actions]);
+require_once __DIR__ . '/../includes/pictures.php';
+if (ut_pictures_ready() && ($held = dbCount("SELECT COUNT(DISTINCT grp) FROM uthenga_pictures WHERE BINARY owner_id = ? AND state = 'held'", [$vendorId])) > 0) echo '<div class="alert alert-info">' . ($held === 1 ? 'One of your pictures is' : $held . ' of your pictures are') . ' being checked. You can see ' . ($held === 1 ? 'it' : 'them') . ' now, and customers will once our office has looked.</div>';
 if ($notice = $_SESSION['vendor_notice'] ?? null) { unset($_SESSION['vendor_notice']); echo '<div class="alert alert-' . ($notice[0] === 'good' ? 'success' : 'error') . '" role="status">' . e($notice[1]) . '</div>'; }
 
 $tag = static fn(array $b): string => '<span class="tag tag-' . e($b['state']) . '">' . e($b['status']) . '</span>';

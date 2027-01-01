@@ -17,7 +17,7 @@ function uthenga_tell_vendor(string $vendorId, string $event, string $reason = '
 {
     $why = $reason !== '' ? ' The office wrote: ' . $reason : '';
     [$title, $text, $path] = [
-        'approve' => ['Your business is approved', 'Welcome to Uthenga. You can add what you sell now. When it is saved it shows on the website.', 'vendor/portal.php'],
+        'approve' => ['Your business is open', 'Welcome to Uthenga. You can add what you sell now. Pictures are checked before customers see them.', 'vendor/portal.php'],
         'reject' => ['Your application was not approved', 'We could not approve your business.' . $why . ' You can correct your details and write to us.', 'vendor/pending.php'],
         'suspend' => ['Your business account is paused', 'Your listings cannot be booked for now.' . $why, 'vendor/pending.php'],
         'reactivate' => ['Your business account is open again', 'Your listings can be booked again.', 'vendor/portal.php'],

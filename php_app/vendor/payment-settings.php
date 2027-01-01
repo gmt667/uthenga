@@ -5,6 +5,7 @@
  */
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../includes/auth_check.php';
+require_once __DIR__ . '/../includes/account_verification.php';
 
 requireWaitingVendor();
 require_once __DIR__ . '/../includes/dashboard_shell.php';
@@ -12,9 +13,14 @@ require_once __DIR__ . '/../includes/dashboard_shell.php';
 $vendorId = (string) ($_SESSION['user_id'] ?? '');
 $message = '';
 $err = '';
+$account = dbQueryOne('SELECT email, password_hash FROM users WHERE id = ?', [$vendorId]) ?: [];
+// The first time there is nothing to steal. After that, a change needs the password.
+$needsPassword = !empty($account['password_hash']) && dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) > 0;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && !validateCsrf()) $err = 'This page has been open a while. Please save again.';
 elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $password = is_string($_POST['my_password'] ?? null) ? $_POST['my_password'] : ''; // as typed
+    unset($_POST['my_password']);
     foreach ($_POST as $k => $v) $_POST[$k] = is_string($v) ? mb_substr(trim($v), 0, 120) : '';
     $method = trim((string) ($_POST['settlement_method'] ?? 'bank'));
     if (!in_array($method, ['bank', 'mobile_money'], true)) {
@@ -23,8 +29,13 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = 'Fill in the bank, the account name and the account number.';
     } elseif ($method === 'mobile_money' && (!in_array($_POST['mobile_money_provider'] ?? '', ['airtel', 'mpamba'], true) || !preg_match('/^(?:\+?265|0)?\s?(?:[89]\d{2})(?:\s?\d){6}$/', $_POST['mobile_money_number'] ?? ''))) {
         $err = 'Give the network and a Malawi phone number, such as 0991 234 567.';
+    } elseif ($needsPassword && UthengaAuthThrottle::blocked((string) $account['email'])) {
+        $err = 'Too many wrong passwords. Wait 15 minutes and try again.';
+    } elseif ($needsPassword && !password_verify($password, (string) $account['password_hash'])) {
+        UthengaAuthThrottle::fail((string) $account['email']);
+        $err = 'That is not your password. We ask for it so that nobody else can send your money somewhere new.';
     } else {
-        $existing = dbQueryOne('SELECT vendor_id FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]);
+        $existing = dbQueryOne('SELECT * FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]);
         $params = [
             $method,
             $method === 'bank' ? trim($_POST['bank_name']) : null,
@@ -52,6 +63,10 @@ elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
             ", [$vendorId, ...$params]);
         }
         $message = 'Saved. We check new details before the next payout.';
+        // Told by email as well, so the owner hears of it even if somebody else did this.
+        require_once __DIR__ . '/../includes/tell.php';
+        if ($existing) @uthenga_tell($vendorId, 'security', 'Your payout details were changed', 'From now on your money goes to ' . ($method === 'bank' ? trim($_POST['bank_name']) . ', account ending ' . substr(preg_replace('/\D/', '', $_POST['bank_account_number']), -4) : 'the mobile money number ending ' . substr(preg_replace('/\D/', '', $_POST['mobile_money_number']), -3)) . ', after we have rung you to check. If you did not do this, call us now on ' . SUPPORT_PHONE . '.', 'vendor/payment-settings.php');
+        logAction('Payout details changed', uthenga_vendor_business_name($vendorId));
     }
 }
 
@@ -77,6 +92,7 @@ if ($err): ?><div class="alert alert-error" role="alert"><?= e($err) ?></div><?p
     <div><label class="form-label" for="po-net">Network</label><select class="form-control" id="po-net" name="mobile_money_provider"><option value="airtel">Airtel Money</option><option value="mpamba" <?= $is('mobile_money_provider', 'mpamba') ?>>TNM Mpamba</option></select></div>
     <div><label class="form-label" for="po-phone">Phone number</label><input class="form-control" id="po-phone" type="tel" name="mobile_money_number" maxlength="20" value="<?= $val('mobile_money_number') ?>"></div>
   </fieldset>
+  <?php if ($needsPassword): ?><div><label class="form-label" for="po-pass">Your Uthenga password</label><input class="form-control" id="po-pass" type="password" name="my_password" autocomplete="current-password" required><small>So that nobody else can send your money somewhere new.</small></div><?php endif; ?>
   <button class="btn btn-primary">Save payout details</button>
 </form>
 <?php renderDashboardChromeEnd();

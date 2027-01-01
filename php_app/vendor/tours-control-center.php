@@ -85,7 +85,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             uthenga_cache_invalidate();
             logAction($tour ? 'Updated Tour' : 'Created Tour', "Tour \"$title\" ($id)");
-            $_SESSION['vendor_notice'] = ['good', $waiting ? 'Tour saved. It goes on the website when we have approved your business.' : 'Tour saved.'];
+            $_SESSION['vendor_notice'] = ['good', $waiting ? 'Tour saved. It goes on the website when your business is open.' : 'Tour saved.'];
             redirect($self . '?tour=' . rawurlencode($id));
         }
         $tour = array_merge($tour ?? ['id' => '', 'is_active' => 0], ['title' => $title, 'description' => $description, 'location' => $location, 'image' => $image, 'meta' => json_encode($meta)]);
@@ -101,7 +101,7 @@ if ($errors) { echo '<div class="alert alert-error" role="alert"><strong>Not sav
 
 if ($tourId === ''): ?>
   <?php if (!$tours): ?>
-    <p class="cx-none">You have no tours yet. Add one with a price, a group size and the dates it runs, and people can book it <?= $waiting ? 'as soon as we have approved you' : 'straight away' ?>.</p>
+    <p class="cx-none">You have no tours yet. Add one with a price, a group size and the dates it runs, and people can book it <?= $waiting ? 'as soon as your business is open' : 'straight away' ?>.</p>
   <?php endif; ?>
   <?php foreach ($tours as $t): $m = json_decode((string) $t['meta'], true) ?: []; $open = uthenga_tour_open_dates($t); ?>
     <article class="vw-tour">

@@ -95,7 +95,8 @@ final class UthengaTieVendorProfileService
         $driverName = trim(mb_substr((string) ($input['driver_name'] ?? ''), 0, 120));
         $driverPhone = trim(mb_substr((string) ($input['driver_phone'] ?? ''), 0, 60));
         $preferences = is_array($input['operational_preferences'] ?? null) ? $input['operational_preferences'] : [];
-        if ($image !== '' && !preg_match('~^(https?://|assets/)~i', $image)) throw UthengaTieErrors::validation(['vehicle_image_url' => 'Use an https image URL or an Uthenga assets/ path.']);
+        require_once __DIR__ . '/../pictures.php';
+        if ($image !== '' && ut_own_picture($image) === '') throw UthengaTieErrors::validation(['vehicle_image_url' => 'Upload the picture instead of giving a web address.']);
         $this->db->beginTransaction();
         try {
             $statement = $this->db->prepare("SELECT * FROM tie_vendor_service_profiles WHERE vendor_id=? AND profile_type='transport' ORDER BY is_active DESC, updated_at DESC LIMIT 1 FOR UPDATE"); $statement->execute([$vendorId]); $profile = $statement->fetch();

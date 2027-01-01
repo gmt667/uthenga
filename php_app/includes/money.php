@@ -150,6 +150,11 @@ function uthenga_hero_posters(int $limit = 5): array
     usort($picked, static fn(array $a, array $b): int => strcmp((string) $a['starts_on'], (string) $b['starts_on']));
     $samples = array_slice($samples, 0, max(0, $room - count($coach) - count($picked)));
 
+    // A picture still being checked is not for the front page.
+    require_once __DIR__ . '/pictures.php';
+    $hidden = ut_pictures_hidden(array_column([...array_values($found), ...$own, ...$samples], 'image_url'));
+    [$found, $own, $samples] = array_map(static fn(array $set): array => array_filter($set, static fn(array $p): bool => !isset($hidden[$p['image_url']])), [$found, $own, $samples]);
+
     $listed = static fn(array $p): array => $p + ['date' => '', 'elsewhere' => null, 'url' => BASE_URL . marketplace_detail_url(['type' => $p['listing_type'], 'id' => $p['id']]), 'verb' => $p['listing_type'] === 'event' ? 'Buy tickets' : 'Book now'];
     $posters = array_map($listed, [...array_values($found), ...$own]);
     foreach ([...$picked, ...$coach] as $w) {

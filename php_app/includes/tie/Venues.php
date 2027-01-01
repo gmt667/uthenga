@@ -709,11 +709,12 @@ final class UthengaVenuesService
     {
         $order = 0;
         foreach ($media as $item) {
-            if (!is_array($item) || trim((string) ($item['url'] ?? '')) === '') continue;
+            require_once __DIR__ . '/../pictures.php';
+            if (!is_array($item) || ($picture = ut_own_picture((string) ($item['url'] ?? ''))) === '') continue;
             $type = in_array(strtoupper((string) ($item['type'] ?? 'GALLERY')), ['COVER', 'GALLERY', 'FLOOR_PLAN'], true) ? strtoupper((string) $item['type']) : 'GALLERY';
             $spaceId = isset($item['space_id']) && trim((string) $item['space_id']) !== '' ? (string) $item['space_id'] : null;
             $this->db->prepare('INSERT INTO tie_venue_media (id, venue_id, space_id, media_type, url, sort_order, is_cover) VALUES (?,?,?,?,?,?,?)')
-                ->execute([generateId('VMED'), $venueId, $spaceId, $type, mb_substr(trim((string) $item['url']), 0, 500), $order++, !empty($item['is_cover']) ? 1 : 0]);
+                ->execute([generateId('VMED'), $venueId, $spaceId, $type, mb_substr($picture, 0, 500), $order++, !empty($item['is_cover']) ? 1 : 0]);
         }
     }
 
