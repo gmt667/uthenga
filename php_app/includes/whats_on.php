@@ -85,7 +85,7 @@ function ut_poster(array $w, bool $small = false): string
     $all = mb_strlen($w['title']);
     $size = min($long > 11 ? 11.5 : ($long > 8 ? 14 : 17), $all > 30 ? 11.5 : ($all > 18 ? 14 : 17), $w['versus'] ? 13 : 17);
     $sides = $kind === 'football' && (string) $w['versus'] !== '' ? array_filter([uthenga_team_named((string) $w['title']), uthenga_team_named((string) $w['versus'])]) : [];
-    $html = '<span class="ps ps--' . $kind . '" style="' . $style . ';--size:' . $size . '">' . ut_poster_art(count($sides) === 2 ? 'match' : $kind);
+    $html = '<span class="ps ps--' . $kind . (count($sides) === 2 ? ' ps--match' : '') . '" style="' . $style . ';--size:' . (count($sides) === 2 ? min($size, 10.5) : $size) . '">' . ut_poster_art(count($sides) === 2 ? 'match' : $kind);
     $html .= '<span class="ps__top">' . ($when ? '<b>' . date('j', $when) . '</b><span>' . date('F', $when) . '<br>' . date('l', $when) . ($w['starts_at'] ? ', ' . substr((string) $w['starts_at'], 0, 5) : '') . '</span>' : '<span>Every week</span>') . '</span>';
     if (count($sides) === 2) $html .= '<span class="ps__teams">' . ut_team_badge($sides[0]) . ut_team_badge($sides[1]) . '</span>';
     $html .= '<span class="ps__name">' . e((string) $w['title']) . ((string) $w['versus'] !== '' ? '<i>v</i>' . e((string) $w['versus']) : '') . '</span>';
