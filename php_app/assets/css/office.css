@@ -139,3 +139,4 @@ html[data-theme="dark"] .office :is(.badge-approved, .badge-active, .badge-confi
 .ob-do { max-width: 620px; margin-top: 2rem; } section.ob-do { padding: 1.3rem 1.4rem; border-radius: 10px; background: var(--clr-surface2); } .ob-do h2 { margin: 0 0 .5rem; } .ob-do summary { padding: .9rem 0; border-top: 1px solid var(--clr-border2); font-weight: 650; cursor: pointer; } .ob-do form { display: grid; gap: .9rem; justify-items: start; } .ob-do form > label { width: 100%; font-weight: 600; } .ob-do .form-control { margin-top: .3rem; }
 @media (max-width: 620px) { .ob-find { flex-wrap: wrap; } .ob-find .form-control { flex: 1 1 100%; max-width: none; } .ob-list .adm-do { white-space: normal; } }
 .office .ob-facts + section { margin-top: 2.2rem; }
+.office #payout-details { margin-bottom: 2.5rem; }

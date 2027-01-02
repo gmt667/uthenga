@@ -21,8 +21,8 @@ function uthenga_tell_vendor(string $vendorId, string $event, string $reason = '
         'reject' => ['Your application was not approved', 'We could not approve your business.' . $why . ' You can correct your details and write to us.', 'vendor/pending.php'],
         'suspend' => ['Your business account is paused', 'Your listings cannot be booked for now.' . $why, 'vendor/pending.php'],
         'reactivate' => ['Your business account is open again', 'Your listings can be booked again.', 'vendor/portal.php'],
-        'verify_payment_profile' => ['Your payout details are checked', 'What you earn will be sent there.', 'vendor/payment-settings.php'],
-        'reject_payment_profile' => ['We could not confirm your payout details', 'Please check them and save them again.' . $why, 'vendor/payment-settings.php'],
+        'verify_payment_profile' => ['Your withdrawal account is checked', 'Your money can be sent there now.', 'vendor/payment-settings.php'],
+        'reject_payment_profile' => ['We could not confirm a withdrawal account', 'Please check it and add it again.' . $why, 'vendor/payment-settings.php'],
         'poster_on' => ['Your poster is on the home page', 'Its price was taken off what we owe you. People who tap it go straight to booking.', 'vendor/boost.php'],
         'poster_off' => ['Your poster was not accepted', 'Nothing was charged.' . $why . ' You can send another.', 'vendor/boost.php'],
     ][$event];

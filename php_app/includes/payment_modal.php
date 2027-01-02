@@ -15,6 +15,7 @@
         <button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="mpamba" onclick="UthengaPay.selectMethodTile(this)">TNM Mpamba</button>
         <button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="bank" onclick="UthengaPay.selectMethodTile(this)">Bank transfer</button>
         <button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="card" onclick="UthengaPay.selectMethodTile(this)">Bank card</button>
+        <?php require_once __DIR__ . '/payment_services.php'; if (service_onekhusa_in()): ?><button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="onekhusa" onclick="UthengaPay.selectMethodTile(this)">OneKhusa</button><?php endif; ?>
         <?php if (function_exists('uthenga_usd_rate') && uthenga_usd_rate() > 0): ?><button type="button" class="uth-pay-method-card" aria-pressed="false" data-method="card" data-currency="USD" data-rate="<?= e((string) uthenga_usd_rate()) ?>" id="uth-pay-usd" onclick="UthengaPay.selectMethodTile(this)">Card in US dollars</button><?php endif; ?>
       </fieldset>
       <button type="button" class="btn btn-primary" onclick="UthengaPay.proceedToDetails()">Continue</button>

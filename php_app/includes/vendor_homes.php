@@ -56,7 +56,7 @@ function vendor_start_here(string $vendorId, string $kind): bool
         foreach (dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['other'] as [$label, $icon, $href]) echo '<a class="btn btn-secondary" href="' . BASE_URL . e($href) . '">' . dashboard_icon_svg($icon) . e($label) . '</a>';
         echo '</p></div></li>';
     }
-    foreach ([[!$still, 'Show us who you are', 'We still need ' . e(count($still) > 1 ? implode(', ', array_slice($still, 0, -1)) . ' and ' . end($still) : ($still[0] ?? '')) . '. All of it is locked away.', 'Add my papers', 'vendor/identity.php'], [$pay, 'Tell us where to send your money', 'A bank account, Airtel Money or TNM Mpamba.', 'Add payout details', 'vendor/payment-settings.php']] as [$done, $what, $why, $verb, $href])
+    foreach ([[!$still, 'Show us who you are', 'We still need ' . e(count($still) > 1 ? implode(', ', array_slice($still, 0, -1)) . ' and ' . end($still) : ($still[0] ?? '')) . '. All of it is locked away.', 'Add my papers', 'vendor/identity.php'], [$pay, 'Tell us where to send your money', 'A bank account, Airtel Money or TNM Mpamba.', 'Add a withdrawal account', 'vendor/payment-settings.php']] as [$done, $what, $why, $verb, $href])
         echo '<li' . ($done ? ' class="is-done"' : '') . '><div><strong>' . $what . '</strong><p>' . ($done ? 'Done.' : $why) . '</p></div>' . ($done ? '' : '<a class="btn btn-secondary" href="' . BASE_URL . $href . '">' . $verb . '</a>') . '</li>';
     echo '</ol><p>Stuck? <a href="' . BASE_URL . 'support.php">Ask the office</a> or call <a href="tel:' . e(preg_replace('/[^+\d]/', '', SUPPORT_PHONE)) . '">' . e(SUPPORT_PHONE) . '</a>.</p></section>';
     return true;

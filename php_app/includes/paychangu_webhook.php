@@ -15,6 +15,8 @@ function uthenga_paychangu_message(string $payload, string $signature): array
 {
     $secret = (string) uthenga_env('TIE_PAYCHANGU_WEBHOOK_SECRET', uthenga_env('PAYCHANGU_WEBHOOK_SECRET', ''));
     if ($secret === '' || $signature === '' || strlen($payload) > 65536 || !hash_equals(hash_hmac('sha256', $payload, $secret), strtolower($signature))) return [401, 'bad signature'];
+    // Money we sent to a business: looked up with PayChangu, whether or not customers can pay online.
+    if (preg_match('/\bUTHPO[0-9A-Z]{10,30}\b/', $payload, $out)) { require_once __DIR__ . '/payment_services.php'; $send = dbQueryOne('SELECT id FROM uthenga_payout_sends WHERE our_ref = ?', [$out[0]]); if ($send) payout_send_check((int) $send['id']); return [200, $send ? 'looked' : 'not one of ours']; }
     if (!uthenga_financial_callback_commit_allowed()) { uthenga_financial_callback_block('paychangu_webhook'); return [503, 'payment is switched off']; }
     $all = json_decode($payload, true);
     if (!is_array($all)) return [400, 'not readable'];

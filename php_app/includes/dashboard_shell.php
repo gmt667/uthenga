@@ -186,7 +186,7 @@ function renderDashboardChromeStart(array $options = []): void
       <?php foreach ($after as $head => $set): ?><h2><?= e($head) ?></h2><?php foreach ($set as $href => [$label, $icon]) echo $link($href, $label, $icon); endforeach; ?>
       <?php if ($services['mine']): ?><h2>More tools</h2><?php foreach ($services['mine'] as [$label, $icon, $href]) echo $link($href, $label, $icon); endif; ?>
       <h2>Business</h2>
-      <?= $link('vendor/payment-settings.php', 'Payout details', 'wallet') . $link('profile.php', 'Account', 'user') . $link('support.php', 'Ask the office', 'list') ?>
+      <?= $link('vendor/payment-settings.php', 'Withdrawal accounts', 'wallet') . $link('profile.php', 'Account', 'user') . $link('support.php', 'Ask the office', 'list') ?>
       <?php if ($services['other']): ?><details><summary>Add a service</summary><?php foreach ($services['other'] as [$label, $icon, $href]) echo $link($href, $label, $icon); ?></details><?php endif; ?>
     </nav>
     <div class="vw-side__end"><a href="<?= BASE_URL ?>dashboard.php">My own tickets</a><a href="<?= BASE_URL ?>index.php">Uthenga website</a><a href="<?= BASE_URL ?>install.php" data-install>Get the app</a><a href="<?= BASE_URL ?>logout.php">Sign out</a></div>

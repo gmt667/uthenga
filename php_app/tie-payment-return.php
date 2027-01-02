@@ -29,7 +29,7 @@ $signedIn = isLoggedIn();
       <p>Sign in with the account you paid from and we will show you how it went.</p>
       <a class="btn btn-primary" href="<?= BASE_URL ?>login.php?redirect=<?= urlencode($_SERVER['REQUEST_URI'] ?? BASE_URL . 'tie-payment-return.php') ?>">Sign in to continue</a>
     <?php else: ?>
-      <p id="payment-status-message">Waiting for verified confirmation from PayChangu…</p>
+      <p id="payment-status-message">Waiting for the payment service to confirm…</p>
       <p id="payment-status-detail" class="text-muted"></p>
       <div id="payment-status-actions" style="margin-top:1.25rem;"></div>
     <?php endif; ?>

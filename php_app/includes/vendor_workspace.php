@@ -120,7 +120,7 @@ function vendor_attention(string $vendorId): array
         if ($unread > 0) $todo[] = [$unread . ($unread === 1 ? ' message is' : ' messages are') . ' waiting for an answer.', 'Open messages', 'vendor/events-control-center.php#messages'];
     }
     if (uthenga_table_exists('uthenga_vendor_payment_profiles') && dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) === 0) {
-        $todo[] = ['We do not know where to send your money yet.', 'Add payout details', 'vendor/payment-settings.php'];
+        $todo[] = ['We do not know where to send your money yet.', 'Choose an account', 'vendor/payment-settings.php'];
     }
     if (dbCount('SELECT COUNT(*) FROM listings WHERE vendor_id = ?', [$vendorId]) === 0) $todo[] = ['You have nothing for sale yet.', 'Add your first listing', 'vendor/tickets.php'];
     return $todo;

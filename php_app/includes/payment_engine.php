@@ -242,6 +242,9 @@ class UthengaPaymentEngine {
         return $intent && hash_equals((string) $intent['customer_id'], $customerId);
     }
 
+    /** The company that handles this payment. */
+    private static function providerFor(array $intent): PaymentProviderInterface { return ($intent['provider_name'] ?? '') === 'onekhusa' ? new OneKhusaProvider() : new PayChanguProvider(); }
+
     /**
      * A provider "success" only settles an intent when it is for the same money.
      * An absent amount is treated as a mismatch: it cannot be proven correct.
@@ -373,19 +376,19 @@ class UthengaPaymentEngine {
         if ($dollars && ($method !== 'card' || uthenga_usd_rate() <= 0 || $intent['currency'] !== 'MWK')) {
             return ['success' => false, 'error' => 'Dollar payments are by card only.'];
         }
+        if ($method === 'onekhusa') { require_once __DIR__ . '/payment_services.php'; if (!service_onekhusa_in()) return ['success' => false, 'error' => 'That way of paying is not switched on. Please choose another.']; }
         $charge = $dollars ? uthenga_usd_from_mwk((float) $intent['gross_amount']) : (float) $intent['gross_amount'];
         // One charge per intent. A second call must not send a second prompt.
         $claimed = dbExecuteAffected("
             UPDATE uthenga_payment_intents
-            SET payment_method = ?, phone_number = ?, status = 'PAYMENT_PENDING', charge_currency = ?, charge_amount = ?
+            SET payment_method = ?, provider_name = ?, phone_number = ?, status = 'PAYMENT_PENDING', charge_currency = ?, charge_amount = ?
             WHERE intent_ref = ? AND status = 'CREATED' AND (expires_at IS NULL OR expires_at > ?)
-        ", [$method, $phone, $dollars ? 'USD' : null, $dollars ? $charge : null, $intentRef, date('Y-m-d H:i:s')]);
+        ", [$method, $method === 'onekhusa' ? 'onekhusa' : 'paychangu', $phone, $dollars ? 'USD' : null, $dollars ? $charge : null, $intentRef, date('Y-m-d H:i:s')]);
         if ($claimed !== 1) {
             return ['success' => false, 'error' => 'This payment has already been started or has expired.', 'intent' => $intent];
         }
 
-        // Initiate Charge via Provider Adapter
-        $provider = new PayChanguProvider();
+        $provider = self::providerFor(['provider_name' => $method === 'onekhusa' ? 'onekhusa' : 'paychangu']);
         $user = dbQueryOne('SELECT name, email FROM users WHERE id = ?', [$intent['customer_id']]) ?: [];
 
         $chargeResult = $provider->initiateCharge([
@@ -437,7 +440,7 @@ class UthengaPaymentEngine {
         // PROCESSING means a prompt is already on the customer's phone and may
         // still be approved, so ask the provider before giving the seat away.
         if ($intent['status'] === 'PROCESSING') {
-            $live = (new PayChanguProvider())->verifyCharge($intent['provider_tx_ref'] ?: $intent['intent_ref']);
+            $live = self::providerFor($intent)->verifyCharge($intent['provider_tx_ref'] ?: $intent['intent_ref']);
             if (strtolower((string) ($live['status'] ?? '')) === 'success') {
                 return ['success' => false, 'error' => 'This payment has already gone through and is being confirmed.', 'intent' => $intent];
             }
@@ -578,7 +581,7 @@ class UthengaPaymentEngine {
         if (in_array($intent['status'], ['FAILED', 'EXPIRED', 'CANCELLED', 'REFUNDED', 'PARTIALLY_REFUNDED'], true)) {
             // Someone can approve on their phone after the booking has closed. The money is real, so the office must hear of it.
             if (in_array($intent['status'], ['FAILED', 'EXPIRED', 'CANCELLED'], true) && (string) $intent['provider_tx_ref'] !== '') {
-                $late = (new PayChanguProvider())->verifyCharge((string) $intent['provider_tx_ref']);
+                $late = self::providerFor($intent)->verifyCharge((string) $intent['provider_tx_ref']);
                 if (($late['status'] ?? '') === 'success') {
                     self::flagOnce($intent, 'paid_after_close', 'PayChangu took MK ' . number_format((float) ($late['data']['amount'] ?? 0)) . ' after the booking had closed. Give it back in PayChangu.');
                     return ['success' => false, 'needs_review' => true, 'error' => 'Your payment came in after the booking had closed. Our team has been told and will give your money back. Your payment number is ' . $intent['intent_ref'] . '.', 'intent' => $intent];
@@ -588,7 +591,7 @@ class UthengaPaymentEngine {
         }
 
         // Mandatory Re-Query to Provider API
-        $provider = new PayChanguProvider();
+        $provider = self::providerFor($intent);
         $verification = $provider->verifyCharge($intent['provider_tx_ref'] ?: $intent['intent_ref']);
         $providerStatus = strtolower((string) ($verification['status'] ?? ($verification['data']['status'] ?? '')));
 

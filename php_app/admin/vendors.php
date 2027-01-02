@@ -14,11 +14,7 @@ $err = '';
 
 // Vendor verification schema is provisioned by database migrations, never by page requests.
 
-/** What was on the screen, so nobody agrees to an account they have not seen. */
-function vendor_payout_mark(array $p): string
-{
-    return hash('sha256', json_encode(array_map(static fn(string $k): string => (string) ($p[$k] ?? ''), ['settlement_method', 'bank_name', 'bank_account_name', 'bank_account_number', 'mobile_money_provider', 'mobile_money_number'])));
-}
+require_once __DIR__ . '/../includes/payout_accounts.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
     $action   = (string)($_POST['action'] ?? '');
@@ -55,30 +51,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && validateCsrf()) {
             dbExecute("UPDATE users SET is_approved=1, account_status='active' WHERE id=?", [$vendorId]);
             logAction('Vendor Reactivated', $who);
             $message = "Open again. They have been told.";
-        } elseif ($action === 'verify_payment_profile' && !hash_equals(vendor_payout_mark(dbQueryOne('SELECT * FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) ?: []), (string) ($_POST['seen'] ?? ''))) {
-            $err = 'They changed their payout details while this page was open. Check the new ones below.';
         } elseif ($action === 'verify_payment_profile' && dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND opened_itself = 1 AND papers_checked_at IS NULL', [$vendorId]) > 0) {
-            $err = 'This business opened by itself and nobody has looked at its papers yet. Check them first, then its payout details.';
-        } elseif ($action === 'verify_payment_profile') {
-            dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='VERIFIED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
-            logAction('Vendor Payment Profile Verified', $who);
-            $message = "Payout details confirmed. They have been told.";
-        } elseif ($action === 'reject_payment_profile') {
-            dbExecute("UPDATE uthenga_vendor_payment_profiles SET verification_status='REJECTED', verified_by=?, verified_at=NOW() WHERE vendor_id=?", [$adminId, $vendorId]);
-            logAction('Vendor Payment Profile Rejected', "$who. Reason: $reason");
-            $message = "Payout details turned down. They have been told.";
+            $err = 'This business opened by itself and nobody has looked at its papers yet. Check them first, then its withdrawal account.';
+        } elseif (in_array($action, ['verify_payment_profile', 'reject_payment_profile'], true)) {
+            try {
+                $yes = $action === 'verify_payment_profile'; $a = payout_account((string) $vendorId, (int) ($_POST['account'] ?? 0)); payout_account_decide((int) $a['id'], $yes, (string) $adminId);
+                logAction($yes ? 'Withdrawal account agreed' : 'Withdrawal account refused', $who . ': ' . payout_account_name($a) . ', ' . payout_account_end($a) . ($reason !== '' ? '. ' . $reason : ''));
+                $message = ($yes ? 'Agreed. ' : 'Turned down. ') . 'They have been told.';
+            } catch (RuntimeException $problem) { if ($problem instanceof PDOException) throw $problem; $err = $problem->getMessage(); }
         }
         if ($message !== '') uthenga_tell_vendor($vendorId, $action, $reason);
     }
 }
 
-$pendingPaymentProfiles = adminHasPermission('vendors.review') && uthenga_table_exists('uthenga_vendor_payment_profiles') ? dbQuery("
-    SELECT p.*, u.name AS vendor_name, u.email AS vendor_email
-    FROM uthenga_vendor_payment_profiles p
-    INNER JOIN users u ON u.id = p.vendor_id
-    WHERE p.verification_status = 'PENDING'
-    ORDER BY p.updated_at DESC
-") : [];
+$accountsToCheck = adminHasPermission('vendors.review') ? payout_accounts_waiting() : [];
 
 $statusFilter = strtolower(trim((string)($_GET['status'] ?? 'all')));
 $search       = trim((string)($_GET['q'] ?? ''));
@@ -158,7 +144,7 @@ function vendorStatusLabel(string $status): string {
 <div class="page-header">
   <div>
     <h1 class="page-title">Businesses</h1>
-    <p class="text-muted">A new business opens by itself once its email is confirmed and every paper is in, unless a paper was used before. Look at the papers before you agree to its payout details.</p>
+    <p class="text-muted">A new business opens by itself once its email is confirmed and every paper is in, unless a paper was used before. Look at the papers before you agree to its withdrawal account.</p>
     <?php if (adminHasPermission('vendors.review')): ?><form method="POST"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><input type="hidden" name="action" value="opening"><label class="ws-check"><input type="checkbox" name="self" value="1" onchange="this.form.submit()"<?= (string) getSetting('vendor_opens_itself', '1') === '1' ? ' checked' : '' ?>> Let new businesses open by themselves</label><noscript><button class="btn btn-sm btn-secondary">Save</button></noscript></form><?php endif; ?>
   </div>
   <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
@@ -168,37 +154,11 @@ function vendorStatusLabel(string $status): string {
 <?php if ($message): ?><div class="alert alert-success"><?= e($message) ?></div><?php endif; ?>
 <?php if ($err): ?><div class="alert alert-error"><?= e($err) ?></div><?php endif; ?>
 
-<!-- Vendor Payment Settlement Profiles Awaiting Verification -->
-<?php if (!empty($pendingPaymentProfiles)): ?>
-<div class="glass-panel" id="payout-details" style="padding:1.25rem;margin-bottom:1.25rem;">
-  <h2 style="margin-top:0;">Payout details to check</h2>
-  <p class="text-muted text-sm">This is where each business wants its money. Ring them on the number you already have and read it back to them before you agree. We never pay an account nobody has checked.</p>
-  <div class="table-responsive">
-    <table class="admin-table">
-      <thead><tr><th>Business</th><th>Kind</th><th>Send it to</th><th>Given on</th><th>Decide</th></tr></thead>
-      <tbody>
-        <?php foreach ($pendingPaymentProfiles as $pp): ?>
-          <tr>
-            <td><strong><?= e($pp['vendor_name']) ?></strong><div class="text-xs text-muted"><?= e($pp['vendor_email']) ?></div></td>
-            <td><?= e($pp['settlement_method'] === 'bank' ? 'Bank account' : 'Mobile money') ?></td>
-            <td class="text-sm">
-              <?php if ($pp['settlement_method'] === 'bank'): ?>
-                <?= e($pp['bank_name']) ?> — <?= e($pp['bank_account_name']) ?> (<?= e($pp['bank_account_number']) ?>)
-              <?php else: ?>
-                <?= e(ucfirst((string) $pp['mobile_money_provider'])) ?> — <?= e($pp['mobile_money_number']) ?>
-              <?php endif; ?>
-            </td>
-            <td class="text-xs text-muted"><?= e(office_when($pp['updated_at'] ?? null)) ?></td>
-            <td style="white-space:nowrap;">
-              <form method="POST" style="display:inline;"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="action" value="verify_payment_profile"><input type="hidden" name="seen" value="<?= e(vendor_payout_mark($pp)) ?>"><input type="hidden" name="vendor_id" value="<?= e($pp['vendor_id']) ?>"><button type="submit" class="btn btn-sm btn-primary">Verify</button></form>
-              <form method="POST" style="display:inline;"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token']) ?>"><input type="hidden" name="action" value="reject_payment_profile"><input type="hidden" name="vendor_id" value="<?= e($pp['vendor_id']) ?>"><button type="submit" class="btn btn-sm btn-secondary">Reject</button></form>
-            </td>
-          </tr>
-        <?php endforeach; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
+<?php if ($accountsToCheck): ?>
+<section id="payout-details"><h2>Withdrawal accounts to check</h2>
+  <p>This is where each business wants its money. Ring them on the number you already have and read it back to them before you agree. We never pay an account nobody has checked.</p>
+  <div class="ws-scroll"><table class="ws-table ob-list"><thead><tr><th>Business</th><th>Account</th><th>Name on it</th><th>Added</th><th><span class="sr-only">Decide</span></th></tr></thead><tbody><?php foreach ($accountsToCheck as $a): $f = static fn(string $do, string $say, string $look): string => '<form method="post"><input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '"><input type="hidden" name="action" value="' . $do . '"><input type="hidden" name="vendor_id" value="' . e($a['owner_id']) . '"><input type="hidden" name="account" value="' . (int) $a['id'] . '"><button class="btn btn-sm ' . $look . '">' . $say . '</button></form>'; ?>
+    <tr><td><strong><?= e($a['business']) ?></strong><small><?= e(implode(', ', array_filter([(string) $a['owner'], (string) ($a['phone'] ?: $a['email'])]))) ?></small></td><td><?= e(payout_account_name($a)) ?><small><?= e(implode(', ', array_filter([(string) $a['number'], (string) $a['branch']]))) ?></small></td><td><?= e($a['holder_name'] ?: 'Not given') ?></td><td><?= e(office_when($a['created_at'])) ?></td><td class="adm-do"><?= $f('verify_payment_profile', 'Agree', 'btn-primary') ?> <?= $f('reject_payment_profile', 'Turn down', 'btn-secondary') ?></td></tr><?php endforeach; ?></tbody></table></div></section>
 <?php endif; ?>
 
 <!-- Status Filter Tabs & Search Bar -->

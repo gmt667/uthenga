@@ -373,6 +373,8 @@ if (session_status() === PHP_SESSION_NONE) {
         'samesite' => 'Lax',
     ]);
     session_start();
+    // A browser may load a page quietly before anyone opens it. That look must not use up a message meant for the person.
+    if (str_contains(strtolower((string) ($_SERVER['HTTP_SEC_PURPOSE'] ?? '')), 'prefetch')) register_shutdown_function(static function (): void { if (session_status() === PHP_SESSION_ACTIVE) session_abort(); });
 }
 
 // CSRF token

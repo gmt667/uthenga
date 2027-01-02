@@ -43,25 +43,26 @@ function payout_where(array $p): string
 {
     if (empty($p['settlement_method'])) return '';
     if ($p['settlement_method'] === 'bank') return trim(implode(', ', array_filter([$p['bank_name'], $p['bank_branch'], $p['bank_account_name'], $p['bank_account_number']])));
-    return trim((['airtel' => 'Airtel Money', 'tnm' => 'TNM Mpamba'][strtolower((string) $p['mobile_money_provider'])] ?? ucfirst((string) $p['mobile_money_provider'])) . ', ' . $p['mobile_money_number'], ', ');
+    return trim((['airtel' => 'Airtel Money', 'tnm' => 'TNM Mpamba', 'mpamba' => 'TNM Mpamba'][strtolower((string) $p['mobile_money_provider'])] ?? ucfirst((string) $p['mobile_money_provider'])) . ', ' . $p['mobile_money_number'] . (!empty($p['bank_account_name']) ? ', ' . $p['bank_account_name'] : ''), ', ');
 }
 
 /**
  * Writes down money that has been sent. $lastLine and $amount are what the person saw, so a sale or refund that
  * came in meanwhile is never closed by a payment that did not include it.
  */
-function payout_record(string $vendorId, int $lastLine, float $amount, string $reference, string $staffId): int
+function payout_record(string $vendorId, int $lastLine, float $amount, string $reference, string $staffId, bool $bySend = false): int
 {
     $reference = mb_substr(trim($reference), 0, 150);
     if (mb_strlen($reference) < 3) throw new RuntimeException('Enter the number the bank or mobile money gave you for this payment.');
     $pdo = getDB();
-    $pdo->beginTransaction();
+    $own = !$pdo->inTransaction(); if ($own) $pdo->beginTransaction(); // a service send closes its sales inside its own step
     try {
+        if (!$bySend && uthenga_table_exists('uthenga_payout_sends') && dbCount("SELECT COUNT(*) FROM uthenga_payout_sends WHERE vendor_id = ? AND is_test = 0 AND state IN ('SENDING', 'PENDING', 'UNKNOWN')", [$vendorId])) throw new RuntimeException('A payment service is already sending this money. Wait for its answer, so nobody is paid twice.');
         $lines = dbQuery("SELECT id, net_payable FROM uthenga_vendor_payable_ledger WHERE vendor_id = ? AND payout_status = 'PENDING' AND id <= ? FOR UPDATE", [$vendorId, $lastLine]);
         $sum = round(array_sum(array_map(static fn(array $l): float => (float) $l['net_payable'], $lines)), 2);
         if (!$lines || $sum <= 0 || abs($sum - $amount) > 0.004) throw new RuntimeException('What we owe this business has changed since you opened the page. Check the amount and try again.');
         $where = dbQueryOne('SELECT * FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) ?: [];
-        if (($where['verification_status'] ?? '') !== 'VERIFIED') throw new RuntimeException('Check this business’s payout details first, under Businesses.');
+        if (($where['verification_status'] ?? '') !== 'VERIFIED') throw new RuntimeException('Check this business’s withdrawal account first, under Businesses.');
         if (dbQueryOne("SELECT id FROM vendor_payouts WHERE transaction_reference = ? AND status = 'processed'", [$reference])) throw new RuntimeException('That payment number is already written down. Check it, so nobody is paid twice.');
         $now = gmdate('Y-m-d H:i:s');
         dbExecute("INSERT INTO vendor_payouts (vendor_id, amount, currency, status, payout_method, transaction_reference, processed_at) VALUES (?, ?, 'MWK', 'processed', ?, ?, ?)", [$vendorId, $sum, mb_substr(payout_where($where), 0, 100), $reference, $now]);
@@ -69,9 +70,9 @@ function payout_record(string $vendorId, int $lastLine, float $amount, string $r
         dbExecute("UPDATE uthenga_vendor_payable_ledger SET payout_status = 'PROCESSED', settled_at = ? WHERE vendor_id = ? AND payout_status = 'PENDING' AND id <= ?", [$now, $vendorId, $lastLine]);
         dbExecute("UPDATE tie_event_withdrawals SET status = 'PAID', reference = ?, processed_at = ?, processed_by = ? WHERE vendor_id = ? AND status IN ('REQUESTED', 'PROCESSING')", [mb_substr($reference, 0, 64), $now, $staffId, $vendorId]);
         logAction('Business paid', 'Payout ' . $id . ': ' . formatMWK($sum) . ' to ' . $vendorId . ', number ' . $reference);
-        $pdo->commit();
+        if ($own) $pdo->commit();
         return $id;
-    } catch (Throwable $e) { if ($pdo->inTransaction()) $pdo->rollBack(); throw $e; }
+    } catch (Throwable $e) { if ($own && $pdo->inTransaction()) $pdo->rollBack(); throw $e; }
 }
 
 /** A payment written down by mistake: the lines it closed are owed again. */

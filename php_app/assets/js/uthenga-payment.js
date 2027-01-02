@@ -119,7 +119,7 @@
       if (!this.currentIntent) return; // still being created
       if (this.selectedMethod === 'bank') {
         this.requestBankAccount();
-      } else if (this.selectedMethod === 'card') {
+      } else if (this.selectedMethod === 'card' || this.selectedMethod === 'onekhusa') {
         this.openCardPage();
       } else {
         var label = this.selectedMethod === 'mpamba' ? 'TNM Mpamba' : 'Airtel Money';
@@ -157,10 +157,10 @@
     // Card details are typed on the payment company's own page, never here.
     openCardPage: function() {
       var self = this;
-      this.post('select_method', { intent_ref: this.currentIntent.intent_ref, method: 'card', phone: '', currency: this.selectedCurrency }).then(function(data) {
+      this.post('select_method', { intent_ref: this.currentIntent.intent_ref, method: this.selectedMethod, phone: '', currency: this.selectedCurrency }).then(function(data) {
         var url = data.charge_details && data.charge_details.data && data.charge_details.data.checkout_url;
         if (!data.success || !/^https:\/\//.test(url || '')) {
-          self.showProblem(data.error || 'Card payment is not available right now. Please choose another method.');
+          self.showProblem(data.error || 'This way of paying is not available right now. Please choose another method.');
           return;
         }
         location.assign(url);

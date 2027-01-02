@@ -86,30 +86,39 @@ function giveback_cancel(string $id, string $why, string $staff): string
     if (preg_match('/^(AP|CR)-/', $id)) throw new RuntimeException('Answer driver and car requests under Drivers and cars.');
     $b = dbQueryOne('SELECT b.*, l.vendor_id FROM bookings b LEFT JOIN listings l ON l.id = b.listing_id WHERE b.id = ?', [$id]) ?: throw new RuntimeException('That booking does not exist.');
     if (strtolower((string) $b['booking_status']) === 'cancelled') throw new RuntimeException('That booking is already cancelled.');
-    stay_once(static function () use ($b, $id, $staff): void {
+    $part = stay_once(static function () use ($b, $id, $staff): bool {
             dbQueryOne('SELECT id FROM bookings WHERE id = ? FOR UPDATE', [$id]);
             if ($b['listing_type'] === 'transport') {
-                if (dbCount("SELECT COUNT(*) FROM tie_bus_tickets WHERE booking_id = ? AND status = 'boarded'", [$id])) throw new RuntimeException('A passenger has already boarded, so it cannot be cancelled.');
+                $used = dbCount("SELECT COUNT(*) FROM tie_bus_tickets WHERE booking_id = ? AND status = 'boarded'", [$id]);
                 $seats = dbQuery("SELECT id, departure_seat_id FROM tie_bus_tickets WHERE booking_id = ? AND status = 'issued' FOR UPDATE", [$id]);
+                if ($used && !$seats) throw new RuntimeException('Everyone on this booking has already boarded, so it cannot be cancelled.');
                 if (!$seats && strtolower((string) $b['payment_status']) !== 'paid') throw new RuntimeException('They have not paid for this seat. It goes back on sale by itself.');
                 foreach ($seats as $s) { dbExecute("UPDATE tie_bus_tickets SET status = 'cancelled' WHERE id = ?", [$s['id']]); dbExecute('UPDATE tie_bus_departure_seats SET remaining_seats = LEAST(remaining_seats + 1, total_seats) WHERE id = ?', [$s['departure_seat_id']]); }
+                if ($used) return true;
             } elseif ($b['listing_type'] === 'accommodation') {
                 stay_release($id, $staff);
                 dbExecute("UPDATE event_tickets SET status = 'CANCELLED' WHERE booking_id = ?", [$id]);
             } else {
-                if (dbCount('SELECT COUNT(*) FROM event_tickets WHERE booking_id = ? AND checked_in_at IS NOT NULL', [$id])) throw new RuntimeException('A ticket of this booking was already used, so it cannot be cancelled.');
+                if (dbCount('SELECT COUNT(*) FROM event_tickets WHERE booking_id = ? AND checked_in_at IS NOT NULL', [$id])) {
+                    // Used tickets stay as they are. Only the others are cancelled, and only they are paid back.
+                    $n = dbExecuteAffected("UPDATE event_tickets SET status = 'CANCELLED' WHERE booking_id = ? AND checked_in_at IS NULL AND status NOT IN ('CANCELLED', 'REFUNDED', 'TRANSFERRED')", [$id]);
+                    if ($n < 1) throw new RuntimeException('Every ticket of this booking was already used, so it cannot be cancelled.');
+                    if ($b['listing_type'] === 'event' && (int) $b['ticket_type_id'] > 0) dbExecute('UPDATE ticket_types SET remaining_quantity = LEAST(total_quantity, remaining_quantity + ?) WHERE id = ?', [$n, $b['ticket_type_id']]);
+                    return true;
+                }
                 giveback_places($b);
                 dbExecute("UPDATE event_tickets SET status = 'CANCELLED' WHERE booking_id = ? AND status NOT IN ('REFUNDED', 'TRANSFERRED')", [$id]);
             }
             dbExecute("UPDATE bookings SET booking_status = 'cancelled', cancelled_at = NOW()" . (strtolower((string) $b['payment_status']) === 'paid' || $b['payment_gateway'] === 'desk' ? '' : ", payment_status = 'Failed'") . ' WHERE id = ?', [$id]);
+            return false;
         });
-    $paid = giveback_due(['booking_status' => 'cancelled'] + $b) > 0;
-    if ((string) $b['customer_id'] !== (string) $b['vendor_id']) uthenga_say((string) $b['customer_id'], 'booking', 'Your booking was cancelled', $b['listing_title'] . '. ' . $why . ($paid ? ' You will get your money back.' : ''), 'dashboard.php');
+    $paid = giveback_due($part ? $b : ['booking_status' => 'cancelled'] + $b) > 0;
+    if ((string) $b['customer_id'] !== (string) $b['vendor_id']) uthenga_say((string) $b['customer_id'], 'booking', $part ? 'Part of your booking was cancelled' : 'Your booking was cancelled', $b['listing_title'] . '. ' . $why . ($paid ? ' You will get your money back.' : ''), 'dashboard.php');
     uthenga_cache_invalidate();
     $b2 = dbQueryOne('SELECT * FROM bookings WHERE id = ?', [$id]); $due = giveback_due($b2);
     if ((string) $b['vendor_id'] !== '') uthenga_say((string) $b['vendor_id'], 'booking', 'The Uthenga office cancelled a booking', $b['customer_name'] . ', ' . $b['listing_title'] . '. ' . $why . ' The places are back on sale.' . ($b['payment_gateway'] === 'desk' ? ' If they paid you, give it back to them.' : ''), 'vendor/portal.php?tab=bookings');
     logAction('Cancelled Booking', "Booking $id cancelled by the office. $why");
-    return 'Cancelled. ' . $b['customer_name'] . ($b['payment_gateway'] === 'desk' ? '’s booking was made by the business, so ask them to ring.' : ' has been told.') . ($due > 0 ? ' ' . formatMWK($due) . ' is now due back to them.' : '');
+    return ($part ? 'The ones not used yet are cancelled. ' : 'Cancelled. ') . $b['customer_name'] . ($b['payment_gateway'] === 'desk' ? '’s booking was made by the business, so ask them to ring.' : ' has been told.') . ($due > 0 ? ' ' . formatMWK($due) . ' is now due back to them.' : '');
 }
 
 /** Puts the places of an event booking back on sale, without counting tickets that were cancelled one by one before. */

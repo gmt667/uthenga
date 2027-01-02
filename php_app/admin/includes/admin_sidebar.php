@@ -25,7 +25,7 @@ $officeMenu = [
         ['Home page and news', 'announcement', [['admin-whatson', 'Posters', 'whats-on.php'], ['admin-promotions', 'Notice', 'popup_manager.php'], ['admin-marketing', 'News by email', 'marketing.php']]],
     ],
     'Money' => [
-        ['Money', 'wallet', [['admin-income', 'Income', 'income.php'], ['admin-settlements', 'Paying businesses', 'finance/settlements.php'], ['admin-payments', 'Payments', 'payments.php'], ['admin-transactions', 'Transactions', 'transactions.php'], ['admin-reconciliation', 'Reconciliation', 'reconciliation.php'], ['admin-terms', 'Charges and boosts', 'money-terms.php']]],
+        ['Money', 'wallet', [['admin-income', 'Income', 'income.php'], ['admin-settlements', 'Paying businesses', 'finance/settlements.php'], ['admin-services', 'Accounts and services', 'payment-services.php'], ['admin-payments', 'Payments', 'payments.php'], ['admin-transactions', 'Transactions', 'transactions.php'], ['admin-reconciliation', 'Reconciliation', 'reconciliation.php'], ['admin-terms', 'Charges and boosts', 'money-terms.php']]],
         ['Reports', 'chart', [['admin-reports', 'Reports', 'reports.php'], ['admin-transaction-stats', 'Transaction figures', 'transaction-stats.php'], ['event-analytics', 'Event figures', 'event-organizer-analytics.php']]],
     ],
     'System' => [
@@ -41,7 +41,7 @@ $itemPermissions = [
     'admin-vendors' => 'vendors.view', 'admin-events' => 'events.view', 'admin-tours' => 'events.view', 'admin-stays' => 'stays.view',
     'admin-transport' => 'transport.view', 'admin-rides' => 'transport.view', 'admin-shop' => 'shop.view', 'admin-shop-global' => 'shop.view',
     'admin-bookings' => 'bookings.view', 'admin-transactions' => 'payments.view', 'admin-payments' => 'payments.view', 'admin-income' => 'payments.view',
-    'admin-reconciliation' => 'payments.view', 'admin-terms' => 'marketing.view', 'admin-settlements' => 'settlements.review', 'admin-transaction-stats' => 'reports.view',
+    'admin-reconciliation' => 'payments.view', 'admin-terms' => 'marketing.view', 'admin-settlements' => 'settlements.review', 'admin-services' => 'finance.manage', 'admin-transaction-stats' => 'reports.view',
     'admin-promotions' => 'marketing.view', 'admin-whatson' => 'marketing.view', 'admin-teams' => 'marketing.view', 'admin-marketing' => 'marketing.view', 'admin-reports' => 'reports.view', 'event-analytics' => 'reports.view',
     'admin-pictures' => 'marketing.view', 'admin-flagged' => 'support.view',
     'admin-support' => 'support.view', 'admin-ai' => 'support.view', 'admin-signups' => 'support.view', 'admin-logs' => 'audit.view', 'admin-security' => 'security.view',
