@@ -779,13 +779,10 @@ final class UthengaTicketsService
     {
         $ticketId = (string) ($input['ticket_id'] ?? '');
         $t = $this->ticketRow($listingId, $ticketId);
-        if (in_array($t['status'], ['CANCELLED', 'REFUNDED'], true)) throw UthengaTieErrors::validation(['ticket_id' => 'This ticket is already closed.']);
-        if ($t['checked_in_at'] !== null) throw UthengaTieErrors::validation(['ticket_id' => 'Checked-in tickets cannot be cancelled.']);
-
-        $this->db->prepare("UPDATE event_tickets SET status='CANCELLED' WHERE id=?" )->execute([$ticketId]);
-        if (!empty($t['ticket_type_id'])) {
-            $this->db->prepare('UPDATE ticket_types SET remaining_quantity = LEAST(remaining_quantity + 1, total_quantity) WHERE id=?')->execute([(int) $t['ticket_type_id']]);
-        }
+        // Frees the place, tells the holder, and starts the refund.
+        require_once __DIR__ . '/../event_desk.php';
+        try { event_drop($vendorId, $ticketId); }
+        catch (PDOException $error) { throw $error; } catch (RuntimeException $problem) { throw UthengaTieErrors::validation(['ticket_id' => $problem->getMessage()]); }
         $this->audit($listingId, $user['id'], 'ticket.cancelled', ['ticket_id' => $ticketId, 'reason' => $input['reason'] ?? null], (int) $t['ticket_type_id'], $ticketId, $t['booking_id']);
         return $this->ticketDetail($listingId, $vendorId, $ticketId);
     }

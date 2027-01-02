@@ -11,11 +11,12 @@
       var n = Math.max(1, Math.min(20, +sell.elements.many.value || 1)), have = box.children.length;
       for (; have < n; have++) {
         var d = box.firstElementChild.cloneNode(true), i = $('input', d), l = $('label', d);
-        i.id = 's-name' + have; l.htmlFor = i.id; l.textContent = 'Passenger ' + (have + 1); i.value = ''; i.required = false; i.placeholder = 'Same name if left empty'; box.appendChild(d);
+        i.id = 's-name' + have; l.htmlFor = i.id; l.textContent = (box.dataset.names || 'Passenger') + ' ' + (have + 1); i.value = ''; i.required = false; i.placeholder = 'Same name if left empty'; box.appendChild(d);
       }
       while (box.children.length > n) box.lastElementChild.remove();
-      var kind = $('[name=kind]:checked', sell) || $('[name=kind][type=hidden]', sell);
-      total.textContent = kind ? 'They pay MK ' + (kind.dataset.fare * n).toLocaleString('en-US') : '';
+      var kind = $('[data-fare]:checked', sell) || $('[data-fare][type=hidden]', sell), free = $('[data-free]', sell), gift = free && free.checked;
+      total.textContent = gift ? 'Nothing to pay' : kind ? (+kind.dataset.fare ? 'They pay MK ' + (kind.dataset.fare * n).toLocaleString('en-US') : 'Free') : '';
+      if (free) { $('[data-pay]', sell).hidden = gift; $('[data-word]', sell).textContent = gift ? 'Give' : 'Sell'; }
     };
     sell.addEventListener('input', fit); sell.addEventListener('change', fit); fit();
   }

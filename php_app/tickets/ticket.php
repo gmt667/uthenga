@@ -3,7 +3,8 @@ require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/tie/TicketTemplates.php';
 
-if (!isLoggedIn()) {
+$sharedTicket ??= null; // set by show.php, which has already checked the ticket's own secret
+if (!$sharedTicket && !isLoggedIn()) {
     redirect(BASE_URL . 'login.php');
 }
 
@@ -21,7 +22,7 @@ if (!$bk) {
 
 // IDs are strings such as "U-1A2B3C4D". An integer cast turns every one of
 // them into 0, which would make each customer the owner of every ticket.
-if ((string) $_SESSION['user_id'] !== (string) $bk['customer_id'] && !hasRole(ADMIN_ROLES)) {
+if (!$sharedTicket && (string) $_SESSION['user_id'] !== (string) $bk['customer_id'] && !hasRole(ADMIN_ROLES)) {
     require __DIR__ . '/../404.php';
     exit;
 }
@@ -131,23 +132,25 @@ if ($bk['listing_type'] === 'transport') {
     }
 } else {
     $facts = match ($bk['listing_type']) {
-        'event' => ['Ticket' => (string) ($ticketRow['name'] ?? $ticketType), 'Time' => (string) ($listingMeta['time'] ?? ''), 'Includes' => implode(', ', $perks)],
+        'event' => ['Ticket' => (string) ($ticketRow['name'] ?? $ticketType), 'Time' => (string) ($listingMeta['time'] ?? ''), 'Gates open' => substr((string) ($listingMeta['doorsOpen'] ?? ''), 0, 5), 'Place' => (string) ($listingMeta['venueName'] ?? ''), 'Ends' => !empty($listingMeta['endDate']) && $listingMeta['endDate'] !== ($listingMeta['date'] ?? '') ? date('j M Y', strtotime((string) $listingMeta['endDate'])) : '', 'Includes' => implode(', ', $perks)],
         'tour' => ['Meet at' => (string) ($listingMeta['meetingPoint'] ?? ''), 'Run by' => (string) ($listing['vendor_name'] ?? '')],
         default => ['Check in' => $fromDay ? date('j M Y', strtotime($fromDay)) : '', 'Check out' => $toDay ? date('j M Y', strtotime($toDay)) : '', 'Host' => (string) ($listing['vendor_name'] ?? '')],
     };
     foreach ($eventTickets ? $tickets : [] as $tk) $passes[] = ['id' => $tk['id'], 'code' => $tk['token'] !== '' ? UthengaGate::code($tk['id'], $tk['token']) : '', 'holder' => $tk['holder'], 'facts' => $facts,
         'off' => ['CHECKED_IN' => 'Used', 'CHECKED_OUT' => 'Used', 'CANCELLED' => 'Cancelled', 'REFUNDED' => 'Refunded', 'TRANSFERRED' => 'Given to someone else'][strtoupper((string) $tk['status'])] ?? ''];
 }
+if ($sharedTicket) $passes = array_values(array_filter($passes, static fn(array $p): bool => $p['id'] === $sharedTicket['id']));
 $kind = (string) $bk['listing_type'];
 $hint = ['transport' => 'Show this to the driver', 'accommodation' => 'Show this at reception', 'tour' => 'Show this to your guide'][$kind] ?? 'Show this at the gate';
 $place = (string) ($listing['location'] ?? '');
 $tier = $kind === 'event' && stripos((string) ($ticketRow['name'] ?? $ticketType), 'vip') !== false ? ' tk--vip' : '';
 $route = $kind === 'transport' ? [(string) ($listingMeta['routeFrom'] ?? ''), (string) ($listingMeta['routeTo'] ?? '')] : ['', ''];
 $nights = $kind === 'accommodation' && $fromDay && $toDay ? max(1, (int) round((strtotime($toDay) - strtotime($fromDay)) / 86400)) : 0;
-renderDashboardChromeStart(['title' => (string) $bk['listing_title'], 'active' => 'dashboard.php', 'scripts' => ['assets/js/qrcode-generator.js']]);
+if ($sharedTicket) { $pageTitle = 'Your ticket for ' . $bk['listing_title']; $activeNav = ''; $pageStyles = ['assets/css/workspace.css']; $pageScripts = ['assets/js/qrcode-generator.js', 'assets/js/workspace.js']; require __DIR__ . '/../includes/header.php'; }
+else renderDashboardChromeStart(['title' => (string) $bk['listing_title'], 'active' => 'dashboard.php', 'scripts' => ['assets/js/qrcode-generator.js']]);
 ?>
 <div class="tk-page"><div class="tk-column">
-  <p class="tk-bar"><?php if ($bk['payment_gateway'] === 'desk' && $kind === 'transport'): ?><a href="<?= BASE_URL ?>vendor/trips.php?go=trip&amp;id=<?= rawurlencode((string) ($details['departure_id'] ?? '')) ?>">Back to the trip</a><?php else: ?><a href="<?= BASE_URL ?>dashboard.php">All my tickets</a><?php endif; ?><button type="button" class="ut-link" onclick="print()">Print or save as PDF</button></p>
+  <p class="tk-bar"><?php if (!$sharedTicket && $bk['payment_gateway'] === 'desk' && $kind === 'transport'): ?><a href="<?= BASE_URL ?>vendor/trips.php?go=trip&amp;id=<?= rawurlencode((string) ($details['departure_id'] ?? '')) ?>">Back to the trip</a><?php elseif ($bk['customer_id'] === ($listing['vendor_id'] ?? null) && $kind === 'event'): ?><?php if (!$sharedTicket): ?><a href="<?= BASE_URL ?>vendor/events.php?go=event&amp;id=<?= rawurlencode((string) $bk['listing_id']) ?>">Back to the event</a><?php else: ?><span>Save this page, or take a picture of it.</span><?php endif; ?><?php elseif ($sharedTicket): ?><span>Save this page, or take a picture of it.</span><?php else: ?><a href="<?= BASE_URL ?>dashboard.php">All my tickets</a><?php endif; ?><button type="button" class="ut-link" onclick="print()">Print or save as PDF</button></p>
   <?php if (!$passes): ?><div class="alert alert-info">Your payment is confirmed. The ticket is still being prepared; refresh in a moment, or <a href="<?= BASE_URL ?>support.php">ask for help</a>.</div><?php endif; ?>
   <?php foreach ($passes as $n => $pass): $off = $isOver ? 'Cancelled' : $pass['off']; $facts = array_filter($pass['facts'], static fn($v): bool => trim((string) $v) !== ''); ?>
     <article class="tk tk--<?= e($kind) ?><?= $tier ?><?= $off !== '' ? ' is-off' : '' ?>">
@@ -183,4 +186,4 @@ renderDashboardChromeStart(['title' => (string) $bk['listing_title'], 'active' =
   <?php endforeach; ?>
   <p class="tk-bar"><span>Keep the code to yourself: whoever shows it first gets in.</span><a href="<?= BASE_URL ?>support.php">Get help with this booking</a></p>
 </div></div>
-<?php renderDashboardChromeEnd();
+<?php if ($sharedTicket) require __DIR__ . '/../includes/footer.php'; else renderDashboardChromeEnd();

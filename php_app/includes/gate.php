@@ -38,7 +38,8 @@ final class UthengaGate
         $lock->execute([$bookingId]);
         $booking = $lock->fetch(PDO::FETCH_ASSOC);
         if (!$booking) return 'TICKET_NOT_FOUND';
-        $free = strtolower((string) $booking['payment_gateway']) === 'complimentary';
+        // Given away, or sold by the organiser for cash: both may come in.
+        $free = in_array(strtolower((string) $booking['payment_gateway']), ['complimentary', 'desk'], true);
         if (!$free && strtolower((string) $booking['payment_status']) !== 'paid') return strtolower((string) $booking['payment_status']) === 'refunded' ? 'TICKET_REFUNDED' : 'PAYMENT_PENDING';
         if (strtolower((string) $booking['booking_status']) === 'cancelled') return 'TICKET_CANCELLED';
 
@@ -84,7 +85,7 @@ final class UthengaGate
                 $from = (string) ($l['start_date'] ?: ($meta['date'] ?? ''));
                 $to = (string) ($l['end_date'] ?: $from);
                 if ($to !== '' && $to < uthenga_malawi('Y-m-d', '-1 day')) continue;
-                $doors[] = ['id' => $l['id'], 'title' => $l['title'], 'kind' => 'event', 'when' => $from, 'open' => $from !== '' && $from <= $today && $today <= $to];
+                $doors[] = ['id' => $l['id'], 'title' => $l['title'], 'kind' => 'event', 'when' => $from, 'open' => $from !== '' && $from <= $today && ($today <= $to || ($to === uthenga_malawi('Y-m-d', '-1 day') && (int) uthenga_malawi('G') < 6))]; // a show that runs past midnight keeps its gate
             } elseif ($l['listing_type'] === 'tour') {
                 $days = (int) ($meta['durationDays'] ?? 1);
                 foreach ((array) ($meta['datesAvailable'] ?? []) as $date) {
@@ -162,7 +163,7 @@ final class UthengaGate
     {
         [$listingId, $date] = array_pad(explode('@', $door['id'], 2), 2, null);
         [$id, $secret] = self::read($code);
-        $t = dbQueryOne('SELECT t.*, b.details, b.listing_title, b.booking_status, b.payment_status, tt.name AS type_name FROM event_tickets t INNER JOIN bookings b ON b.id = t.booking_id LEFT JOIN ticket_types tt ON tt.id = t.ticket_type_id WHERE t.id = ?', [$id]);
+        $t = dbQueryOne('SELECT t.*, b.details, b.listing_title, b.booking_status, b.payment_status, b.payment_gateway, b.total_price, b.quantity, tt.name AS type_name FROM event_tickets t INNER JOIN bookings b ON b.id = t.booking_id LEFT JOIN ticket_types tt ON tt.id = t.ticket_type_id WHERE t.id = ?', [$id]);
         $log = static function (string $decision, ?string $reason) use ($listingId, $id, $t, $gate, $vendorId, $practice): void {
             if ($practice) return;
             dbExecute("INSERT INTO checkin_scans (request_id, listing_id, ticket_id, booking_id, decision, reason_code, gate, operator_id, operator_name, source, details) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scan', '{}')",
@@ -179,6 +180,7 @@ final class UthengaGate
             if ($in > uthenga_malawi('Y-m-d') || $out <= uthenga_malawi('Y-m-d')) { $log('DENY', 'WRONG_DATE'); return $answer(false, 'Wrong date', 'This stay is from ' . date('j F', strtotime($in)) . ' to ' . date('j F', strtotime($out)) . '.', $holder); }
         }
         $what = trim((string) ($t['type_name'] ?? '')) ?: ['tour' => 'Tour place', 'accommodation' => 'Room'][$door['kind']] ?? 'Ticket';
+        if ($t['payment_gateway'] === 'desk' && $door['kind'] === 'event' && empty($details['desk']['paid'])) $what .= '. They still have to pay MK ' . number_format((float) $t['total_price'] / max(1, (int) $t['quantity']));
         $used = static fn(array $row): string => 'Used at ' . uthenga_local_time((string) $row['checked_in_at'], 'H:i, j M') . ($row['checked_in_gate'] ? ', ' . $row['checked_in_gate'] : '') . '.';
         if ($practice) {
             if (in_array(strtoupper((string) $t['status']), ['CANCELLED', 'REFUNDED'], true) || strtolower((string) $t['booking_status']) === 'cancelled') return $answer(false, 'Cancelled ticket', '', $holder);

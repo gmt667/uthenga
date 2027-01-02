@@ -714,6 +714,7 @@ final class UthengaStaffService
                 throw UthengaTieErrors::validation(['email' => 'This person is already staff for this organization.']);
             }
         }
+        $this->db->prepare("DELETE FROM tie_staff_invitations WHERE vendor_id=? AND email=? AND status IN ('revoked','expired')")->execute([$vendorId, $email]); // one row for each address, so an old one must make way
         $dup = $this->db->prepare("SELECT COUNT(*) FROM tie_staff_invitations WHERE vendor_id=? AND email=? AND status IN ('pending','accepted')");
         $dup->execute([$vendorId, $email]);
         if ((int) $dup->fetchColumn() > 0) {
@@ -878,7 +879,8 @@ final class UthengaStaffService
         foreach ($eventIds as $eventId) {
             $ok = $this->db->prepare('SELECT COUNT(*) FROM tie_staff_assignments WHERE staff_id=? AND event_id=?');
             $ok->execute([$staffId, $eventId]);
-            if ((int) $ok->fetchColumn() === 0) {
+            if ((int) $ok->fetchColumn() > 0) $this->db->prepare("UPDATE tie_staff_assignments SET status='active', access_start_at=?, access_end_at=? WHERE staff_id=? AND event_id=?")->execute([$inv['access_start_at'], $inv['access_end_at'], $staffId, $eventId]);
+            else {
                 $this->db->prepare('INSERT INTO tie_staff_assignments (id, vendor_id, staff_id, event_id, role_id, status, assigned_by, access_start_at, access_end_at)
                                     VALUES (?,?,?,?,?,\'active\',\'invitation\',?,?)')
                     ->execute([$this->uuid(), $inv['vendor_id'], $staffId, $eventId, $inv['role_id'], $inv['access_start_at'], $inv['access_end_at']]);

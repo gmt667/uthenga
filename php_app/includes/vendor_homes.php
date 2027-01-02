@@ -32,7 +32,7 @@ function vendor_start_here(string $vendorId, string $kind): bool
     $taxi = $kind === 'transport' && !isset(dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['mine']['bus']);
     if ($kind === 'transport' && dbCount('SELECT COUNT(*) FROM ride_sharing_trips WHERE driver_id = ?', [$vendorId]) > 0) return false;
     $first = $taxi ? ['Post your first trip', 'Say where you are going, when you leave and the fare for a seat.', 'Post a trip', 'vendor/taxi.php#new'] : [
-        'event' => ['Create your first event', 'Add its name, poster, date and place, then its tickets and prices. You can keep it as a draft until it is ready.', 'Create an event', 'vendor/events-control-center.php#new'],
+        'event' => ['Create your first event', 'Add its name, poster, date and place, then its tickets and prices. You can keep it as a draft until it is ready.', 'Create an event', 'vendor/events.php?go=new'],
         'accommodation' => ['Add your lodge or hotel', 'Add its name, photos and place, then each kind of room with its price. It takes about ten minutes.', 'Add your place', 'vendor/stays.php?go=place'],
         'tour' => ['Add your first tour', 'Say what people will see, the price, the group size and the dates it runs.', 'Add a tour', 'vendor/tours-control-center.php?tour=new'],
         'transport' => ['Add your first bus', 'Its number plate and how many seats. Then the route and fare, then the times it runs. It takes about five minutes.', 'Add a bus', 'vendor/trips.php?go=fleet#bus'],
@@ -41,7 +41,7 @@ function vendor_start_here(string $vendorId, string $kind): bool
     $draft = dbQueryOne('SELECT id, title, listing_type FROM listings WHERE vendor_id = ? AND is_active = 0 ORDER BY created_at DESC LIMIT 1', [$vendorId]) ?: null;
     if (!$draft && uthenga_table_exists('tie_accommodation_properties') && ($place = dbQueryOne('SELECT name FROM tie_accommodation_properties WHERE vendor_id = ? ORDER BY created_at DESC LIMIT 1', [$vendorId]))) $draft = ['id' => '', 'title' => $place['name'], 'listing_type' => 'accommodation'];
     if ($draft && $draft['listing_type'] !== 'transport') $first = ['Finish ' . ($draft['title'] !== '' ? $draft['title'] : 'your draft'), 'It is saved as a draft. Nobody can see or book it until you publish it.', 'Carry on', [
-        'event' => 'vendor/events-control-center.php#events', 'accommodation' => 'vendor/stays.php?go=rooms', 'tour' => 'vendor/tours-control-center.php?tour=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
+        'event' => 'vendor/events.php?go=edit&id=' . rawurlencode($draft['id']), 'accommodation' => 'vendor/stays.php?go=rooms', 'tour' => 'vendor/tours-control-center.php?tour=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
     elseif ($kind === 'transport' && !$taxi && uthenga_table_exists('tie_bus_fleet_vehicles') && dbCount('SELECT COUNT(*) FROM tie_bus_fleet_vehicles WHERE vendor_id = ?', [$vendorId]) > 0) $first = ['Add your first route', 'Your bus is saved. Now add where it goes and the fare, then the times it runs.', 'Add a route', 'vendor/trips.php?go=route'];
     $pay = !uthenga_table_exists('uthenga_vendor_payment_profiles') || dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) > 0;
     $soon = ['event' => 'Your first event', 'accommodation' => 'Your lodge or hotel', 'transport' => $taxi ? 'Your first trip' : 'Your buses and routes'][$kind] ?? 'What you sell';
@@ -82,35 +82,35 @@ function vendor_todo_list(string $vendorId): void
 /* ── Events: how is each show selling, and who is in ─────────────────────── */
 function vendor_home_event(string $vendorId): void
 {
-    $events = dbQuery(
-        "SELECT l.id, l.title, l.location, l.image, e.start_date, COALESCE(e.end_date, e.start_date) AS end_date, e.start_time FROM listings l INNER JOIN tie_events_events e ON e.listing_id = l.id
-         WHERE l.vendor_id = ? AND l.is_active = 1 AND COALESCE(e.end_date, e.start_date) >= CURDATE() ORDER BY e.start_date, e.start_time LIMIT 30", [$vendorId]
-    );
+    require_once __DIR__ . '/event_desk.php';
+    require_once __DIR__ . '/event_setup.php'; uthenga_prepare_events($vendorId);
+    $self = BASE_URL . 'vendor/events.php'; $all = event_list($vendorId); $by = ['sale' => [], 'hidden' => [], 'draft' => [], 'over' => [], 'cancelled' => []];
+    foreach ($all as $e) $by[$e['state']][] = $e;
+    $coming = [...$by['sale'], ...$by['hidden']]; usort($coming, static fn(array $a, array $b): int => [$a['start_date'], $a['start_time']] <=> [$b['start_date'], $b['start_time']]);
+    $over = array_reverse([...$by['over'], ...$by['cancelled']]);
     $payable = uthenga_vendor_payable_summary($vendorId);
     $week = vendor_sales_between($vendorId, date('Y-m-d', strtotime('-6 days')), date('Y-m-d', strtotime('+1 day')));
-    $first = $events[0] ?? null;
-    if ($first):
-        $types = dbQuery('SELECT name, price, total_quantity, remaining_quantity FROM ticket_types WHERE listing_id = ? AND is_active = 1 ORDER BY price', [$first['id']]);
-        $sold = dbQueryOne("SELECT COALESCE(SUM(quantity), 0) AS n, COALESCE(SUM(total_price), 0) AS m FROM bookings WHERE listing_id = ? AND LOWER(payment_status) = 'paid' AND LOWER(booking_status) <> 'cancelled'", [$first['id']]);
-        $gate = UthengaGate::count($first['id']);
-        $isToday = $first['start_date'] <= uthenga_malawi('Y-m-d');
-    ?>
+    $row = static function (array $e) use ($self): void { $url = $self . '?go=' . ($e['state'] === 'draft' ? 'edit' : 'event') . '&amp;id=' . rawurlencode($e['id']); $has = (int) $e['places']; ?>
+      <li><span class="cx-date"><?php if ($e['start_date']): ?><b><?= date('j', strtotime($e['start_date'])) ?></b><?= date('M', strtotime($e['start_date'])) ?><?php else: ?><b>?</b><?php endif; ?></span><div><a href="<?= $url ?>"><?= e($e['title']) ?></a><p><?= ['draft' => 'Not on sale yet', 'hidden' => 'Off the website', 'cancelled' => 'Cancelled'][$e['state']] ?? e(implode(', ', array_filter([$e['venue_name'], $e['venue_city']]))) ?></p></div><div class="ev-sold"><?php if ($e['state'] === 'draft'): ?><span>Finish it</span><?php else: ?><i><b style="width:<?= $has ? round($e['gone'] / $has * 100, 1) : 0 ?>%"></b></i><span><?= number_format((int) $e['gone']) ?> of <?= number_format($has) ?> sold</span><?php endif; ?></div></li>
+    <?php }; ?>
+    <p class="st-start"><a class="btn btn-primary" href="<?= $self ?>?go=new">Create an event</a><?php if ($by['sale'] || $by['hidden']): ?> <a class="btn btn-secondary" href="<?= $self ?>?go=sell">Sell a ticket yourself</a><?php endif; ?></p>
+    <?php if ($next = $by['sale'][0] ?? null): $types = dbQuery('SELECT name, price, total_quantity, remaining_quantity FROM ticket_types WHERE listing_id = ? AND is_active = 1 ORDER BY sort_order, price', [$next['listing_id']]); $took = event_takings((string) $next['listing_id']); ?>
     <section class="ev-next">
-      <img src="<?= e($first['image']) ?>" alt="">
+      <a href="<?= $self ?>?go=event&amp;id=<?= rawurlencode($next['id']) ?>"><img src="<?= e(uthenga_shop_asset_url((string) $next['cover_image_url'])) ?>" alt=""></a>
       <div>
-        <p class="ev-when"><?= $isToday ? 'Today' : e(uthenga_days_away($first['start_date'])) ?><?= $first['start_time'] ? ', ' . substr($first['start_time'], 0, 5) : '' ?></p>
-        <h2><?= e($first['title']) ?></h2><p><?= e($first['location']) ?></p>
+        <p class="ev-when"><?= $next['today'] ? 'Today' : e(uthenga_days_away($next['start_date'])) ?><?= $next['start_time'] ? ', ' . substr($next['start_time'], 0, 5) : '' ?></p>
+        <h2><a href="<?= $self ?>?go=event&amp;id=<?= rawurlencode($next['id']) ?>"><?= e($next['title']) ?></a></h2><p><?= e(implode(', ', array_filter([$next['venue_name'], $next['venue_city']]))) ?></p>
         <ul class="ev-types"><?php foreach ($types as $t): $total = max(1, (int) $t['total_quantity']); $gone = $total - (int) $t['remaining_quantity']; ?><li><span><?= e($t['name']) ?> <small><?= $t['price'] > 0 ? formatMWK((float) $t['price']) : 'Free' ?></small></span><i><b style="width:<?= round($gone / $total * 100, 1) ?>%"></b></i><span><?= number_format($gone) ?> of <?= number_format($total) ?></span></li><?php endforeach; ?></ul>
-        <p class="ev-do"><?php if ($isToday): ?><a class="btn btn-primary" href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode($first['id']) ?>">Open the gate</a> <strong><?= $gate['in'] ?> of <?= $gate['sold'] ?> are in</strong><?php else: ?><a class="btn btn-primary" href="<?= BASE_URL ?>vendor/tickets.php?for=<?= rawurlencode($first['id']) ?>">Manage tickets</a> <strong><?= formatMWK((float) $sold['m']) ?> sold so far</strong><?php endif; ?></p>
+        <p class="ev-do"><?php if ($next['today']): ?><a class="btn btn-primary" href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode($next['listing_id']) ?>">Open the gate</a> <strong><?= number_format($took['in']) ?> of <?= number_format($took['all']) ?> are in</strong><?php else: ?><a class="btn btn-secondary" href="<?= $self ?>?go=event&amp;id=<?= rawurlencode($next['id']) ?>">See who is coming</a> <strong><?= formatMWK($took['online'] + $took['door']) ?> so far</strong><?php endif; ?></p>
       </div>
     </section>
     <?php endif;
-    vendor_figures([['Tickets sold, last 7 days', number_format($week['bookings']) . ' orders', formatMWK($week['sales'])], ['Events coming up', count($events), $events ? 'Last one on ' . date('j F', strtotime(end($events)['start_date'])) : 'None published'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
-    ?>
-    <div class="vw-split"><section><div class="cx-head"><h2>All upcoming events</h2><a href="<?= BASE_URL ?>vendor/events-control-center.php#new">Create an event</a></div>
-      <?php if (!$events): ?><p class="cx-none">No events are on sale. Create one, add its tickets, and it goes on the website.</p><?php else: ?><ul class="ev-list"><?php foreach ($events as $e): $c = dbQueryOne('SELECT COALESCE(SUM(total_quantity), 0) AS total, COALESCE(SUM(total_quantity - remaining_quantity), 0) AS gone FROM ticket_types WHERE listing_id = ? AND is_active = 1', [$e['id']]); ?>
-        <li><span class="cx-date"><b><?= date('j', strtotime($e['start_date'])) ?></b><?= date('M', strtotime($e['start_date'])) ?></span><div><a href="<?= BASE_URL ?>vendor/tickets.php?for=<?= rawurlencode($e['id']) ?>"><?= e($e['title']) ?></a><p><?= e($e['location']) ?></p></div><div class="ev-sold"><i><b style="width:<?= $c['total'] ? round($c['gone'] / $c['total'] * 100, 1) : 0 ?>%"></b></i><span><?= number_format((int) $c['gone']) ?> of <?= number_format((int) $c['total']) ?></span></div></li><?php endforeach; ?></ul><?php endif; ?></section>
-      <div><?php vendor_todo_list($vendorId); ?><section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section></div></div>
+    vendor_figures([['Sold on Uthenga, last 7 days', number_format($week['bookings']) . ($week['bookings'] === 1 ? ' order' : ' orders'), formatMWK($week['sales'])], ['Events coming up', count($coming), $coming ? 'Last one on ' . date('j F', strtotime(end($coming)['start_date'])) : 'Nothing is on sale'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]); ?>
+    <div class="vw-split"><section><h2>Coming up</h2>
+      <?php if (!$coming): ?><p class="cx-none">Nothing is on sale. Create an event, and it goes on the website.</p><?php else: ?><ul class="ev-list"><?php foreach ($coming as $e) $row($e); ?></ul><?php endif; ?>
+      <?php if ($by['draft']): ?><h2>Not finished</h2><ul class="ev-list"><?php foreach ($by['draft'] as $e) $row($e); ?></ul><?php endif; ?>
+      <?php if ($over): ?><details class="cx-closed"><summary>Over and cancelled (<?= count($over) ?>)</summary><ul class="ev-list"><?php foreach (array_slice($over, 0, 60) as $e) $row($e); ?></ul></details><?php endif; ?></section>
+      <div><?php vendor_todo_list($vendorId); ?><section><h2>Sales on Uthenga, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section></div></div>
     <?php
 }
 

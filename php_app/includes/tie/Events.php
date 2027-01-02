@@ -605,14 +605,15 @@ final class UthengaEventsService
         return $this->fullEvent($after);
     }
 
+    /** Cancels the event, tells everyone with a ticket, and starts their refunds. */
     public function cancel(string $eventId, string $vendorId, string $actorId, int $expectedVersion, ?string $reason = null): array
     {
+        require_once __DIR__ . '/../event_desk.php';
         $row = $this->eventRow($eventId, $vendorId);
-        if (in_array($row['status'], ['CANCELLED', 'ARCHIVED'], true)) throw UthengaTieErrors::validation(['status' => 'This event is already cancelled or archived.']);
-        $after = $this->applyUpdate($eventId, $vendorId, "UPDATE tie_events_events SET status='CANCELLED',updated_by=?,version=version+1 WHERE id=? AND vendor_id=? AND version=?", [$actorId], $expectedVersion);
-        $this->audit($eventId, $actorId, 'event.cancelled', $row, array_merge($after, ['reason' => $reason]));
-        $this->syncListing($eventId);
-        return $this->fullEvent($after);
+        if ((int) $row['version'] !== $expectedVersion) throw UthengaTieErrors::validation(['version' => 'This event was changed elsewhere. Reload and try again.']);
+        try { event_cancel($vendorId, $eventId, (string) $reason); }
+        catch (PDOException $error) { throw $error; } catch (RuntimeException $problem) { throw UthengaTieErrors::validation(['status' => $problem->getMessage()]); }
+        return $this->fullEvent($this->eventRow($eventId, $vendorId));
     }
 
     public function archive(string $eventId, string $vendorId, string $actorId, int $expectedVersion): array
@@ -677,9 +678,9 @@ final class UthengaEventsService
                 $tStmt = $this->db->prepare('SELECT * FROM ticket_types WHERE listing_id=? ORDER BY sort_order');
                 $tStmt->execute([$row['listing_id']]);
                 foreach ($tStmt->fetchAll() as $t) {
-                    $price = $copyPricing ? $t['price'] : 0;
-                    $this->db->prepare('INSERT INTO ticket_types (listing_id,name,description,price,total_quantity,remaining_quantity,sale_start,sale_end,access_scope,transferable,refundable,tier,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)')
-                        ->execute([$listingId, $t['name'], $t['description'], $price, $t['total_quantity'], $t['total_quantity'], null, null, $t['access_scope'], $t['transferable'], $t['refundable'], $t['tier'], $t['sort_order']]);
+                    $price = $t['price']; // a copy that forgot its prices would go on sale for free
+                    $this->db->prepare('INSERT INTO ticket_types (max_per_customer,min_qty,category,is_active,listing_id,name,description,price,total_quantity,remaining_quantity,sale_start,sale_end,access_scope,transferable,refundable,tier,sort_order) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)')
+                        ->execute([$t['max_per_customer'], $t['min_qty'], $t['category'], $t['is_active'], $listingId, $t['name'], $t['description'], $price, $t['total_quantity'], $t['total_quantity'], null, null, $t['access_scope'], $t['transferable'], $t['refundable'], $t['tier'], $t['sort_order']]);
                 }
             }
             $this->audit($newId, $user['id'], 'event.duplicated', ['source_event_id' => $eventId], null);
@@ -703,6 +704,7 @@ final class UthengaEventsService
         if (trim((string) ($row['short_description'] ?? '')) === '') $issues[] = ['step' => 'identity', 'message' => 'Add a short description.'];
         if (empty($row['cover_image_url'])) $issues[] = ['step' => 'media', 'message' => 'Upload a cover image.'];
         if (empty($row['start_date'])) $issues[] = ['step' => 'schedule', 'message' => 'Set a start date and time.'];
+        elseif (($row['end_date'] ?: $row['start_date']) < uthenga_malawi('Y-m-d')) $issues[] = ['step' => 'schedule', 'message' => 'That day has passed. Choose a later one.'];
         if (empty($row['venue_id'])) $issues[] = ['step' => 'venue', 'message' => 'Choose or add a venue.'];
         if (trim((string) ($row['description'] ?? '')) === '') $issues[] = ['step' => 'description', 'message' => 'Add an event description.'];
         $ticketCount = 0;
@@ -812,7 +814,7 @@ final class UthengaEventsService
             for ($week = 0; $week < 520 && count($candidates) < $maxOccurrences * 3; $week += $interval) {
                 $weekStart = $start->modify('monday this week')->modify("+{$week} week");
                 foreach ($byweekday as $wd) {
-                    $date = $weekStart->modify("+{$wd} day");
+                    $date = $weekStart->modify('+' . (($wd + 6) % 7) . ' day'); // 0 is Sunday, and the week starts on Monday
                     if ($date < $start) continue;
                     $candidates[] = $date;
                 }
@@ -886,7 +888,7 @@ final class UthengaEventsService
             'eventId' => $eventId,
             'category' => $event['category'],
             'date' => $firstOcc['occurrence_date'] ?? $event['start_date'],
-            'time' => $displayTime ? date('g:i A', strtotime($displayTime)) : null,
+            'time' => $displayTime ? substr((string) $displayTime, 0, 5) : null,
             'standardTicketPrice' => (float) ($standard['price'] ?? 0),
             'vipTicketPrice' => (float) ($vip['price'] ?? ($standard['price'] ?? 0)),
             'standardAvailable' => $standardAvailable,
@@ -896,8 +898,17 @@ final class UthengaEventsService
             'doorsOpen' => $event['doors_open_time'],
             'highlights' => json_decode($event['highlights'] ?? '[]', true) ?: [],
             'venueName' => $venue['name'] ?? null,
+            'venueAddress' => $venue['address'] ?? null,
+            'coordinates' => !empty($venue['gps_lat']) && !empty($venue['gps_lng']) ? ['lat' => (float) $venue['gps_lat'], 'lng' => (float) $venue['gps_lng']] : null,
+            'endDate' => $event['end_date'],
+            'endTime' => $event['end_time'] ? substr((string) $event['end_time'], 0, 5) : null,
+            'rules' => array_intersect_key(json_decode((string) $event['policies'], true) ?: [], ['age_restriction' => 1, 'refund_policy' => 1, 'refund_custom_text' => 1, 'id_verification_required' => 1]),
             'teams' => json_decode((string) ($event['teams'] ?? ''), true) ?: null,
         ];
+
+        // What other parts of the site keep here stays.
+        $kept = json_decode((string) (dbQueryOne('SELECT meta FROM listings WHERE id = ?', [$event['listing_id']])['meta'] ?? ''), true) ?: []; unset($kept['privateDraft']);
+        $meta += $kept;
 
         $gallery = json_decode($event['gallery'] ?? '[]', true) ?: [];
         $galleryUrls = array_values(array_filter(array_map(fn($g) => $g['detail'] ?? $g['original'] ?? null, $gallery)));
@@ -907,7 +918,7 @@ final class UthengaEventsService
             ->execute([
                 $event['title'],
                 $event['description'] ?: ($event['short_description'] ?: ''),
-                $venue['city'] ?? ($venue['name'] ?? ''),
+                $venue ? mb_substr(implode(', ', array_filter([(string) $venue['name'], strcasecmp((string) $venue['city'], (string) $venue['name']) === 0 ? '' : (string) $venue['city']])), 0, 190) : (string) (dbQueryOne('SELECT location FROM listings WHERE id = ?', [$event['listing_id']])['location'] ?? ''),
                 $event['cover_image_url'] ?: '',
                 json_encode($galleryUrls),
                 $vendorName,

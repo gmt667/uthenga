@@ -919,7 +919,10 @@ class UthengaPaymentEngine {
         // table's real convention (see admin/pages/reports.php, transport.php),
         // not the lowercase 'paid' this used to write.
         if ($bookingId !== '' && uthenga_table_exists('bookings')) {
-            dbExecute("
+            // Tickets that are gone by the time the money arrives: the money goes back instead.
+            $late = false;
+            if ($intent['service_type'] === 'event' && ($was = dbQueryOne('SELECT * FROM bookings WHERE id = ? OR booking_code = ?', [$bookingId, $bookingId]))) { require_once __DIR__ . '/event_desk.php'; $late = event_late_money($was); }
+            if (!$late) dbExecute("
                 UPDATE bookings
                 SET booking_status = 'confirmed', payment_status = 'Paid', updated_at = NOW()
                 WHERE id = ? OR booking_code = ?
@@ -964,6 +967,7 @@ class UthengaPaymentEngine {
         // reason as the accommodation branch above: the payment is already
         // captured and the booking already Paid, so a failure here is logged
         // for manual follow-up rather than allowed to undo the payment.
+        if (!empty($late)) return;
         if (in_array($intent['service_type'], ['event', 'tour', 'accommodation'], true) && $bookingId !== '' && class_exists('UthengaTicketsService')) {
             try {
                 UthengaTicketsService::issueOnCommit($pdo, $bookingId);

@@ -31,7 +31,7 @@ function dashboard_icon_svg(string $icon): string
 function dashboard_vendor_services(string $vendorId, string $role): array
 {
     $all = [
-        'event' => ['Events and tickets', 'calendar', 'vendor/events-control-center.php'],
+        'event' => ['Events and tickets', 'calendar', 'vendor/events.php?go=new'],
         'accommodation' => ['Rooms and stays', 'bed', 'vendor/stays.php'],
         'tour' => ['Tours', 'map', 'vendor/tours-control-center.php'],
         'bus' => ['Buses', 'vehicle', 'vendor/trips.php?go=fleet'],
@@ -125,6 +125,13 @@ function renderDashboardChromeStart(array $options = []): void
             'vendor/stays.php?go=guests' => ['Guests', 'users'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'], 'vendor/scan-tickets.php' => ['Scan a ticket', 'shield']];
         $after = ['Get more guests' => ['vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users']]];
         unset($services['mine']['accommodation']);
+    }
+    // An organiser: the events, who is coming, who helps at the gate.
+    if ($kind === 'event') {
+        $links = ['vendor/portal.php' => ['Your events', 'calendar'], 'vendor/events.php?go=people' => ['Ticket buyers', 'users'], 'vendor/scan-tickets.php' => ['Scan at the gate', 'shield'], 'vendor/events.php?go=team' => ['Helpers at the gate', 'user'],
+            'vendor/promo-codes.php' => ['Promo codes', 'ticket'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star']];
+        $after = ['Sell more tickets' => ['vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users']]];
+        unset($services['mine']['event']);
     }
     // A bus company: today's trips, when they run, who is on them. A taxi driver needs only the trips and the passengers.
     if ($kind === 'transport') {

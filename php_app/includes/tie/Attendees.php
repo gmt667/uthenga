@@ -104,34 +104,6 @@ class UthengaAttendeesService
         return $org !== '' ? $org : null;
     }
 
-    private function issueTicketForBooking(array $booking, string $gatewayNote = ''): string
-    {
-        $type = null;
-        if (!empty($booking['ticket_type_id'])) {
-            $st = $this->db->prepare('SELECT * FROM ticket_types WHERE id=? LIMIT 1');
-            $st->execute([(int) $booking['ticket_type_id']]);
-            $type = $st->fetch() ?: null;
-        }
-        $title = (string) ($booking['listing_title'] ?? '');
-        $evtCode = strtoupper(substr(preg_replace('/[^A-Za-z]/', '', $title) ?: 'EVT', 0, 3));
-        $digest = strtoupper(substr(hash('crc32b', $booking['listing_id']), 0, 4));
-        $typeCode = $type ? strtoupper(substr(preg_replace('/[^A-Za-z0-9]/', '', $type['name']) ?: 'TKT', 0, 3)) : 'TKT';
-        $ticketId = 'UTH-' . $evtCode . '-' . $typeCode . '-' . $digest . '-' . strtoupper(bin2hex(random_bytes(4)));
-        $token = bin2hex(random_bytes(24));
-        $signature = hash_hmac('sha256', $ticketId . '.' . $token, 'uthenga-tie-ticket-v1');
-        $details = json_decode((string) ($booking['details'] ?? '[]'), true) ?: [];
-
-        $this->db->prepare(
-            'INSERT INTO event_tickets (id, listing_id, ticket_type_id, booking_id, holder_name, holder_email, holder_phone, qr_token, verification_signature, status)
-             VALUES (?,?,?,?,?,?,?,?,?,\'ISSUED\')'
-        )->execute([
-            $ticketId, $booking['listing_id'], $booking['ticket_type_id'] ?? 0, $booking['id'],
-            $booking['customer_name'] ?? 'Ticket Holder', $booking['customer_email'] ?? null,
-            $details['phone'] ?? null, $token, $signature,
-        ]);
-        $this->audit($booking['listing_id'], '', 'ticket.issued', ['ticket_id' => $ticketId, 'booking_id' => $booking['id'], 'source' => $gatewayNote ?: 'booking'], (int) ($booking['ticket_type_id'] ?? 0), $ticketId, $booking['id']);
-        return $ticketId;
-    }
 
     // ------------------------------------------------------------------
     // Workspace snapshot
@@ -513,79 +485,14 @@ class UthengaAttendeesService
     public function addAttendee(string $listingId, string $vendorId, array $user, array $input): array
     {
         $listing = $this->listingRow($listingId, $vendorId);
-        $name = trim((string) ($input['name'] ?? ''));
-        if ($name === '') throw UthengaTieErrors::validation(['name' => 'Attendee name is required.']);
-        $email = strtolower(trim((string) ($input['email'] ?? '')));
-        if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) throw UthengaTieErrors::validation(['email' => 'A valid email is required.']);
-        $phone = trim((string) ($input['phone'] ?? ''));
-        if ($email === '' && $phone === '') throw UthengaTieErrors::validation(['email' => 'Provide an email or phone number.']);
-
-        $typeId = (int) ($input['ticket_type_id'] ?? 0);
-        $typeStmt = $this->db->prepare('SELECT * FROM ticket_types WHERE id=? AND listing_id=? LIMIT 1');
-        $typeStmt->execute([$typeId, $listingId]);
-        $type = $typeStmt->fetch();
-        if (!is_array($type)) throw UthengaTieErrors::validation(['ticket_type_id' => 'Ticket type not found for this event.']);
-
+        // The same rules as the organiser's own pages: places run out, and cash stays the organiser's.
+        require_once __DIR__ . '/../event_desk.php';
         $payment = ucfirst(strtolower(trim((string) ($input['payment_status'] ?? 'Complimentary'))));
-        if (!in_array($payment, ['Paid', 'Pending', 'Complimentary'], true)) throw UthengaTieErrors::validation(['payment_status' => 'Use Paid, Pending or Complimentary.']);
-        $isComp = $payment === 'Complimentary';
-
-        $amount = $isComp ? 0.0 : $this->money($input['amount'] ?? $type['price'], 'amount');
-        $reason = trim((string) ($input['reason'] ?? ''));
-        if ($isComp && $reason === '') throw UthengaTieErrors::validation(['reason' => 'A complimentary reason is required (Sponsor, Media, Staff, Guest, Partner, Other).']);
-
-        $organization = trim((string) ($input['organization'] ?? ''));
-
-        // Resolve customer (bookings.customer_id is required)
-        $customerId = null;
-        if ($email !== '') {
-            $custStmt = $this->db->prepare("SELECT id FROM users WHERE LOWER(email)=? LIMIT 1");
-            $custStmt->execute([$email]);
-            $customerId = (string) ($custStmt->fetchColumn() ?: '');
-        }
-        if ($customerId === '') {
-            $exists = $this->countVal('SELECT COUNT(*) FROM users WHERE email=?', [$email !== '' ? $email : ($phone . '@manual.attendee')]);
-            if ($exists > 0) {
-                $custStmt = $this->db->prepare('SELECT id FROM users WHERE email=? LIMIT 1');
-                $custStmt->execute([$email !== '' ? $email : ($phone . '@manual.attendee')]);
-                $customerId = (string) $custStmt->fetchColumn();
-            } else {
-                $customerId = 'c-' . strtolower(bin2hex(random_bytes(6)));
-                $this->db->prepare("INSERT INTO users (id, name, email, role, password_hash, created_at) VALUES (?,?,?,'Customer',?,NOW())")
-                    ->execute([$customerId, $name, $email !== '' ? $email : ($phone . '@manual.attendee'), password_hash(bin2hex(random_bytes(8)), PASSWORD_BCRYPT)]);
-            }
-        }
-
-        $bookingId = 'BKG-' . strtoupper(bin2hex(random_bytes(4)));
-        $details = ['quantity' => 1, 'ticket_type_id' => $typeId, 'phone' => $phone ?: null, 'organization' => $organization ?: null];
-        if ($isComp) $details['comp_reason'] = $reason;
-        $this->db->prepare(
-            "INSERT INTO bookings (id, listing_id, ticket_type_id, quantity, listing_title, listing_image, listing_type, customer_id, customer_name, customer_email, booking_date, booked_at, details, currency, total_price, commission_paid, discount_amount, tax_amount, commission_amount, payment_status, payment_gateway, booking_status, reference_name, transaction_id, qr_code, confirmed_at)
-             VALUES (?,?,?,1,?,?,'event',?,?,?,NOW(),NOW(),?,?,?,0,0,0,0,?,?,?,?,?,?,?)"
-        )->execute([
-            $bookingId, $listingId, $typeId, $listing['title'], (string) ($listing['image'] ?? ''),
-            $customerId, $name, $email !== '' ? $email : null,
-            json_encode($details, JSON_UNESCAPED_SLASHES), 'MWK', $amount,
-            $isComp ? 'Paid' : ($payment === 'Paid' ? 'Paid' : 'Pending'),
-            $isComp ? 'Complimentary' : 'Manual (Organizer)',
-            $isComp ? 'confirmed' : ($payment === 'Paid' ? 'confirmed' : 'pending'),
-            $isComp ? 'Complimentary: ' . $reason : 'Manual registration',
-            null,
-            $isComp ? 'COMP-' . strtoupper(bin2hex(random_bytes(3))) : null,
-            $payment === 'Pending' ? null : date('Y-m-d H:i:s'),
-        ]);
-
-        $ticketId = $this->issueTicketForBooking([
-            'id' => $bookingId, 'listing_id' => $listingId, 'listing_title' => $listing['title'],
-            'ticket_type_id' => $typeId, 'customer_name' => $name, 'customer_email' => $email !== '' ? $email : null,
-            'details' => json_encode($details, JSON_UNESCAPED_SLASHES),
-        ], $isComp ? 'complimentary_' . strtolower(str_replace(' ', '_', $reason)) : 'manual');
-
-        $this->audit($listingId, $user['id'], 'attendee.created', array_merge(
-            ['attendee' => $name, 'email' => $email, 'ticket_id' => $ticketId, 'booking_id' => $bookingId, 'reason' => $isComp ? $reason : null],
-            $isComp ? ['complimentary_by' => $user['id']] : []
-        ), $typeId, $ticketId, $bookingId);
-
+        $name = trim((string) ($input['name'] ?? ''));
+        try { $bookingId = event_sell($vendorId, $listingId, ['type' => (int) ($input['ticket_type_id'] ?? 0), 'many' => 1, 'names' => [$name], 'phone' => (string) ($input['phone'] ?? ''), 'free' => $payment === 'Complimentary', 'owes' => $payment === 'Pending']); }
+        catch (PDOException $error) { throw $error; } catch (UthengaTieException $error) { throw $error; } catch (RuntimeException $problem) { throw UthengaTieErrors::validation(['name' => $problem->getMessage()]); }
+        $ticketId = (string) dbQueryOne('SELECT id FROM event_tickets WHERE booking_id = ?', [$bookingId])['id'];
+        $this->audit($listingId, $user['id'], 'attendee.created', ['attendee' => $name, 'ticket_id' => $ticketId, 'booking_id' => $bookingId], null, $ticketId, $bookingId);
         return ['booking_id' => $bookingId, 'ticket_id' => $ticketId, 'attendee' => $name];
     }
 

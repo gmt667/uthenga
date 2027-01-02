@@ -100,9 +100,10 @@ function vendor_attention(string $vendorId): array
     if (uthenga_column_exists('vendor_profiles', 'id_number_enc') && dbCount('SELECT COUNT(*) FROM vendor_profiles WHERE vendor_id = ? AND id_number_enc IS NULL', [$vendorId]) > 0) {
         $todo[] = ['Your ID details are missing, so we cannot pay you out yet.', 'Add them', 'vendor/identity.php'];
     }
-    foreach (dbQuery('SELECT t.name, t.remaining_quantity AS left_over, l.title FROM ticket_types t INNER JOIN listings l ON l.id = t.listing_id WHERE l.vendor_id = ? AND l.is_active = 1 AND t.is_active = 1 AND t.total_quantity > 0 AND t.remaining_quantity <= t.total_quantity * 0.1 LIMIT 3', [$vendorId]) as $t) {
-        $todo[] = [(int) $t['left_over'] === 0 ? "{$t['name']} tickets for {$t['title']} are sold out." : "Only {$t['left_over']} {$t['name']} tickets left for {$t['title']}.", 'Review tickets', 'vendor/tickets.php'];
+    foreach (dbQuery('SELECT t.name, t.listing_id, t.remaining_quantity AS left_over, l.title FROM ticket_types t INNER JOIN listings l ON l.id = t.listing_id WHERE l.vendor_id = ? AND l.is_active = 1 AND t.is_active = 1 AND t.total_quantity > 0 AND t.remaining_quantity <= t.total_quantity * 0.1 AND NOT EXISTS (SELECT 1 FROM tie_events_events e WHERE e.listing_id = l.id AND COALESCE(e.end_date, e.start_date) < CURDATE()) LIMIT 3', [$vendorId]) as $t) {
+        $todo[] = [(int) $t['left_over'] === 0 ? "{$t['name']} tickets for {$t['title']} are sold out." : "Only {$t['left_over']} {$t['name']} tickets left for {$t['title']}.", 'Change tickets', 'vendor/events.php?go=edit&id=' . rawurlencode($t['listing_id']) . '#tickets'];
     }
+    if (uthenga_table_exists('tie_events_events')) foreach (dbQuery("SELECT e.id, e.title FROM tie_events_events e WHERE e.vendor_id = ? AND e.status = 'DRAFT' ORDER BY e.updated_at DESC LIMIT 2", [$vendorId]) as $d) $todo[] = [$d['title'] . ' is not on sale yet.', 'Finish it', 'vendor/events.php?go=edit&id=' . rawurlencode($d['id'])];
     foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 1", [$vendorId]) as $tour) {
         if (!uthenga_tour_open_dates($tour)) $todo[] = ["{$tour['title']} has no future dates, so nobody can book it.", 'Add dates', 'vendor/tours-control-center.php?tour=' . rawurlencode($tour['id'])];
     }
