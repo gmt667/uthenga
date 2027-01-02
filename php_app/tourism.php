@@ -40,6 +40,7 @@ foreach ($places as $name => $p) {
         }
     }
 }
+require_once __DIR__ . '/includes/public_components.php';
 require_once __DIR__ . '/includes/whats_on.php';
 $elsewhere = array_filter(uthenga_whats_on([]), static fn(array $w): bool => $w['starts_on'] !== null);
 foreach ($places as $name => $p) foreach ($p[4] as $word) foreach ($elsewhere as $w) if (stripos($w['city'] . ' ' . $w['venue'] . ' ' . uthenga_whats_on_title($w), $word) !== false) $by[$name]['event'][$word] = ($by[$name]['event'][$word] ?? 0) + 1;
