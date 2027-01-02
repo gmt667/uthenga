@@ -29,7 +29,8 @@ if ((string) $_SESSION['user_id'] !== (string) $bk['customer_id'] && !hasRole(AD
 if (in_array(substr((string) $bk['id'], 0, 3), ['AP-', 'CR-'], true)) redirect(BASE_URL . 'ride.php?id=' . rawurlencode($bookingId));
 
 // Nobody gets in on a ticket that is not paid for, and no code is shown for one.
-if (!in_array(strtolower((string) $bk['payment_status']), ['paid', 'refunded'], true)) {
+// A seat sold at the company's own counter is the company's to hand out.
+if ($bk['payment_gateway'] !== 'desk' && !in_array(strtolower((string) $bk['payment_status']), ['paid', 'refunded'], true)) {
     $payable = strtolower((string) $bk['payment_status']) === 'pending' && strtolower((string) $bk['booking_status']) !== 'cancelled';
     redirect(BASE_URL . ($payable && $bk['listing_type'] !== 'transport' ? 'pay.php?type=' . rawurlencode((string) $bk['listing_type']) . '&id=' . rawurlencode($bookingId) : 'dashboard.php?tab=bookings'));
 }
@@ -146,7 +147,7 @@ $nights = $kind === 'accommodation' && $fromDay && $toDay ? max(1, (int) round((
 renderDashboardChromeStart(['title' => (string) $bk['listing_title'], 'active' => 'dashboard.php', 'scripts' => ['assets/js/qrcode-generator.js']]);
 ?>
 <div class="tk-page"><div class="tk-column">
-  <p class="tk-bar"><a href="<?= BASE_URL ?>dashboard.php">All my tickets</a><button type="button" class="ut-link" onclick="print()">Print or save as PDF</button></p>
+  <p class="tk-bar"><?php if ($bk['payment_gateway'] === 'desk' && $kind === 'transport'): ?><a href="<?= BASE_URL ?>vendor/trips.php?go=trip&amp;id=<?= rawurlencode((string) ($details['departure_id'] ?? '')) ?>">Back to the trip</a><?php else: ?><a href="<?= BASE_URL ?>dashboard.php">All my tickets</a><?php endif; ?><button type="button" class="ut-link" onclick="print()">Print or save as PDF</button></p>
   <?php if (!$passes): ?><div class="alert alert-info">Your payment is confirmed. The ticket is still being prepared; refresh in a moment, or <a href="<?= BASE_URL ?>support.php">ask for help</a>.</div><?php endif; ?>
   <?php foreach ($passes as $n => $pass): $off = $isOver ? 'Cancelled' : $pass['off']; $facts = array_filter($pass['facts'], static fn($v): bool => trim((string) $v) !== ''); ?>
     <article class="tk tk--<?= e($kind) ?><?= $tier ?><?= $off !== '' ? ' is-off' : '' ?>">

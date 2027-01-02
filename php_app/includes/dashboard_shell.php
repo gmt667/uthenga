@@ -34,7 +34,7 @@ function dashboard_vendor_services(string $vendorId, string $role): array
         'event' => ['Events and tickets', 'calendar', 'vendor/events-control-center.php'],
         'accommodation' => ['Rooms and stays', 'bed', 'vendor/stays.php'],
         'tour' => ['Tours', 'map', 'vendor/tours-control-center.php'],
-        'bus' => ['Buses', 'vehicle', 'vendor/bus-control-center.php'],
+        'bus' => ['Buses', 'vehicle', 'vendor/trips.php?go=fleet'],
         'transport' => ['Taxi trips', 'vehicle', 'vendor/taxi.php'],
     ];
     $active = match ($role) {
@@ -54,6 +54,8 @@ function dashboard_vendor_services(string $vendorId, string $role): array
     if (uthenga_table_exists('tie_vendor_service_profiles')) {
         foreach (dbQuery('SELECT DISTINCT profile_type FROM tie_vendor_service_profiles WHERE vendor_id = ?', [$vendorId]) as $row) $active[] = $row['profile_type'];
     }
+    if (uthenga_table_exists('tie_bus_fleet_vehicles') && dbQueryOne('SELECT id FROM tie_bus_fleet_vehicles WHERE vendor_id = ? LIMIT 1', [$vendorId])) $active[] = 'bus';
+    if (dbQueryOne('SELECT id FROM ride_sharing_trips WHERE driver_id = ? LIMIT 1', [$vendorId])) $active[] = 'transport';
     $mine = array_intersect_key($all, array_flip($active));
     return ['mine' => $mine, 'other' => array_diff_key($all, $mine)];
 }
@@ -72,7 +74,7 @@ function dashboard_vendor_words(string $kind): array
 {
     return [
         'event' => ['Your events', 'calendar', 'Tickets', 'Scan at the gate', 'Orders', 'Ticket buyers'],
-        'transport' => ['Departures', 'vehicle', 'Routes and fares', 'Board passengers', 'Bookings', 'Passengers'],
+        'transport' => ['Today', 'vehicle', 'Routes and fares', 'Scan a ticket', 'Bookings', 'Passengers'],
         'accommodation' => ['Today', 'bed', 'Rooms and prices', 'Scan a ticket', 'Bookings', 'Guests'],
         'tour' => ['Your tours', 'map', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
     ][$kind] ?? ['Home', 'grid', 'What you sell', 'Check people in', 'Bookings', 'Customers'];
@@ -123,6 +125,15 @@ function renderDashboardChromeStart(array $options = []): void
             'vendor/stays.php?go=guests' => ['Guests', 'users'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'], 'vendor/scan-tickets.php' => ['Scan a ticket', 'shield']];
         $after = ['Get more guests' => ['vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users']]];
         unset($services['mine']['accommodation']);
+    }
+    // A bus company: today's trips, when they run, who is on them. A taxi driver needs only the trips and the passengers.
+    if ($kind === 'transport') {
+        $taxi = isset($services['mine']['transport']) ? ['vendor/taxi.php' => ['Taxi trips', 'vehicle']] : [];
+        $links = isset($services['mine']['bus']) ? ['vendor/portal.php' => ['Today', 'vehicle'], 'vendor/trips.php?go=timetable' => ['Timetable', 'calendar'], 'vendor/trips.php?go=passengers' => ['Passengers', 'users'], 'vendor/trips.php?go=routes' => ['Routes and fares', 'map'], 'vendor/trips.php?go=fleet' => ['Buses and drivers', 'vehicle'],
+            'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'], 'vendor/scan-tickets.php' => ['Scan a ticket', 'shield']] + $taxi
+            : ['vendor/portal.php' => ['Today', 'vehicle']] + $taxi + ['vendor/scan-tickets.php' => ['Scan a ticket', 'shield'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star']];
+        $after = ['Get more passengers' => ['vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users']]];
+        unset($services['mine']['bus'], $services['mine']['transport']);
     }
     // A business still being checked sees only what works for it now.
     $waiting = vendorStanding($vendorId) === 'waiting';

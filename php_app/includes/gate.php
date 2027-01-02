@@ -195,12 +195,13 @@ final class UthengaGate
     private static function scanBus(PDO $db, string $vendorId, string $departureId, string $code, bool $practice, callable $answer): array
     {
         [$id, $token] = array_pad(explode('.', $code, 2), 2, null);
-        $find = $db->prepare('SELECT t.*, d.departure_at, l.vendor_id, l.title FROM tie_bus_tickets t INNER JOIN tie_bus_departures d ON d.id = t.departure_id INNER JOIN listings l ON l.id = d.listing_id WHERE t.id = ?');
+        $find = $db->prepare('SELECT t.*, d.departure_at, l.vendor_id, l.title, s.price, b.payment_gateway, b.details FROM tie_bus_tickets t INNER JOIN tie_bus_departures d ON d.id = t.departure_id INNER JOIN listings l ON l.id = d.listing_id INNER JOIN tie_bus_departure_seats s ON s.id = t.departure_seat_id LEFT JOIN bookings b ON b.id = t.booking_id WHERE t.id = ?');
         $find->execute([strtoupper(trim($id))]);
         $t = $find->fetch(PDO::FETCH_ASSOC);
         if (!$t || $t['vendor_id'] !== $vendorId || ($token !== null && !hash_equals(strtolower((string) $t['qr_token']), strtolower($token)))) return $answer(false, 'Not a valid ticket', 'We have no ticket with this code on your buses.');
         if ($t['departure_id'] !== $departureId) return $answer(false, 'Wrong bus', 'This ticket is for ' . $t['title'] . ', ' . uthenga_local_time($t['departure_at'], 'l j F H:i') . '.', $t['passenger_name']);
         $seat = $t['seat_label'] ? 'Seat ' . $t['seat_label'] : 'Any seat';
+        if ($t['payment_gateway'] === 'desk' && empty((json_decode((string) $t['details'], true) ?: [])['desk']['paid'])) $seat .= '. They still have to pay MK ' . number_format((float) $t['price']);
         if ($t['status'] === 'boarded') return $answer(false, 'Already used', 'Boarded at ' . uthenga_local_time((string) $t['boarded_at'], 'H:i') . '.', $t['passenger_name']);
         if ($t['status'] !== 'issued') return $answer(false, $t['status'] === 'cancelled' ? 'Cancelled ticket' : 'Marked as not travelling', '', $t['passenger_name']);
         if ($practice) return $answer(true, 'Valid ticket', $seat . '. Not used up: this was practice.', $t['passenger_name']);

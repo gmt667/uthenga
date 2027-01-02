@@ -68,27 +68,30 @@ else:
     $next = array_reverse(array_values(array_filter($trips, static fn(array $t): bool => in_array($t['status'], ['open', 'full'], true))));
     $past = array_values(array_filter($trips, static fn(array $t): bool => !in_array($t['status'], ['open', 'full'], true)));
     $car = $trips[0] ?? [];
+    // The same trip on another day: everything is filled in except the day.
+    $again = null; foreach ($trips as $t) if ($t['id'] === ($_GET['again'] ?? '')) $again = $t;
+    if ($again) $car = $again;
     $old = static fn(string $k, string $d = ''): string => e((string) ($_POST[$k] ?? $d));
     renderDashboardChromeStart(['title' => 'Taxi trips', 'active' => 'vendor/taxi.php', 'actions' => '<a class="btn btn-primary btn-sm" href="#new">Post a trip</a>']);
     $say();
     $row = static function (array $t) use ($here): void { $at = strtotime($t['departure_datetime']); ?>
-      <li><a href="<?= $here ?>?trip=<?= rawurlencode($t['id']) ?>"><span class="cx-date"><b><?= date('j', $at) ?></b><?= date('M', $at) ?></span><span><strong><?= e(UthengaTaxi::name($t)) ?></strong><small><?= date('H:i', $at) ?>, <?= formatMWK((float) $t['price_per_seat']) ?> a seat</small></span><span class="tx-seats"><b><?= (int) $t['booked_seats'] ?></b> of <?= (int) $t['available_seats'] ?> booked</span></a></li>
+      <li><a href="<?= $here ?>?trip=<?= rawurlencode($t['id']) ?>"><span class="cx-date"><b><?= date('j', $at) ?></b><?= date('M', $at) ?></span><span><strong><?= e(UthengaTaxi::name($t)) ?></strong><small><?= date('H:i', $at) ?>, <?= formatMWK((float) $t['price_per_seat']) ?> a seat</small></span><span class="tx-seats"><b><?= (int) $t['booked_seats'] ?></b> of <?= (int) $t['available_seats'] ?> booked</span></a><?php if (!in_array($t['status'], ['open', 'full'], true)): ?><a class="ut-link" href="<?= $here ?>?again=<?= rawurlencode($t['id']) ?>#new">Post it again</a><?php endif; ?></li>
     <?php };
     if ($next): ?><ul class="tx-trips"><?php foreach ($next as $t) $row($t); ?></ul><?php else: ?><p class="cx-none">You have no trips coming up. Post one below and people looking for that route will see it.</p><?php endif; ?>
   <h2 id="new">Post a trip</h2>
   <form method="post" enctype="multipart/form-data" class="ws-form"><?= $csrf ?><input type="hidden" name="do" value="post">
-    <div class="ws-three"><div><label class="form-label" for="t-from">From</label><input class="form-control" id="t-from" name="from" maxlength="120" required list="t-places" placeholder="Lilongwe, Area 18 roundabout" value="<?= $old('from') ?>"></div>
-      <div><label class="form-label" for="t-to">To</label><input class="form-control" id="t-to" name="to" maxlength="120" required list="t-places" placeholder="Salima" value="<?= $old('to') ?>"></div></div>
+    <div class="ws-three"><div><label class="form-label" for="t-from">From</label><input class="form-control" id="t-from" name="from" maxlength="120" required list="t-places" placeholder="Lilongwe, Area 18 roundabout" value="<?= $old('from', (string) ($again['pickup_location'] ?? '')) ?>"></div>
+      <div><label class="form-label" for="t-to">To</label><input class="form-control" id="t-to" name="to" maxlength="120" required list="t-places" placeholder="Salima" value="<?= $old('to', (string) ($again['destination'] ?? '')) ?>"></div></div>
     <datalist id="t-places"><?php foreach (['Karonga', 'Mzuzu', 'Nkhata Bay', 'Kasungu', 'Lilongwe', 'Salima', 'Dedza', 'Mangochi', 'Zomba', 'Blantyre', 'Mulanje'] as $place): ?><option><?= $place ?></option><?php endforeach; ?></datalist>
     <div class="ws-three"><div><label class="form-label" for="t-date">Day</label><input class="form-control" type="date" id="t-date" name="date" min="<?= uthenga_malawi('Y-m-d') ?>" max="<?= uthenga_malawi('Y-m-d', '+60 days') ?>" required value="<?= $old('date', uthenga_malawi('Y-m-d', '+1 day')) ?>"></div>
-      <div><label class="form-label" for="t-time">Leaves at</label><input class="form-control" type="time" id="t-time" name="time" required value="<?= $old('time') ?>"></div></div>
+      <div><label class="form-label" for="t-time">Leaves at</label><input class="form-control" type="time" id="t-time" name="time" required value="<?= $old('time', $again ? date('H:i', strtotime($again['departure_datetime'])) : '') ?>"></div></div>
     <div class="ws-three"><div><label class="form-label" for="t-seats">Seats to sell</label><input class="form-control" type="number" min="1" max="30" id="t-seats" name="seats" required value="<?= $old('seats', (string) ($car['available_seats'] ?? 4)) ?>"></div>
-      <div><label class="form-label" for="t-fare">Fare for one seat, in kwacha</label><input class="form-control" id="t-fare" name="fare" inputmode="numeric" required value="<?= $old('fare') ?>"></div></div>
+      <div><label class="form-label" for="t-fare">Fare for one seat, in kwacha</label><input class="form-control" id="t-fare" name="fare" inputmode="numeric" required value="<?= $old('fare', $again ? (string) (float) $again['price_per_seat'] : '') ?>"></div></div>
     <div class="ws-three"><div><label class="form-label" for="t-car">Car</label><input class="form-control" id="t-car" name="car" maxlength="80" required placeholder="Toyota Sienta" value="<?= $old('car', trim(($car['vehicle_make'] ?? '') . ' ' . ($car['vehicle_model'] ?? ''))) ?>"></div>
       <div><label class="form-label" for="t-colour">Colour</label><input class="form-control" id="t-colour" name="colour" maxlength="50" placeholder="White" value="<?= $old('colour', (string) ($car['vehicle_color'] ?? '')) ?>"></div>
       <div><label class="form-label" for="t-plate">Number plate</label><input class="form-control" id="t-plate" name="plate" maxlength="30" required placeholder="BU 1234" value="<?= $old('plate', (string) ($car['vehicle_reg'] ?? '')) ?>"></div></div>
     <label class="form-label" for="t-photo">Photo of the car<?= !empty($car['image_url']) ? ', if you want a new one' : '' ?></label><input class="form-control" type="file" id="t-photo" name="photo" accept="image/jpeg,image/png,image/webp">
-    <label class="form-label" for="t-note">Anything passengers should know</label><input class="form-control" id="t-note" name="note" maxlength="500" placeholder="One bag each. I stop at Mponela." value="<?= $old('note') ?>">
+    <label class="form-label" for="t-note">Anything passengers should know</label><input class="form-control" id="t-note" name="note" maxlength="500" placeholder="One bag each. I stop at Mponela." value="<?= $old('note', (string) ($again['description'] ?? '')) ?>">
     <button class="btn btn-primary">Post this trip</button></form>
   <?php if ($past): ?><details class="cx-closed"><summary>Finished and cancelled (<?= count($past) ?>)</summary><ul class="tx-trips"><?php foreach ($past as $t) $row($t); ?></ul></details><?php endif;
 endif;

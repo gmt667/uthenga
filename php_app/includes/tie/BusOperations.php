@@ -212,32 +212,15 @@ final class UthengaTieBusOperationsService
         return ['created_departure_id' => $departureId] + $this->listDepartures($vendorId, ['listing_id' => $listingId]);
     }
 
+    /** Cancels the trip, tells everyone with a seat, and starts their refunds. */
     public function cancelDeparture(string $vendorId, string $departureId, ?string $reason = null): array
     {
+        require_once __DIR__ . '/../trips.php';
         $departure = $this->ownedDeparture($vendorId, $departureId);
-        if (!in_array($departure['status'], ['scheduled', 'boarding'], true)) throw UthengaTieErrors::validation(['status' => 'Only a scheduled or boarding departure can be cancelled.']);
-        $reason = trim((string) $reason);
-
-        $db = $this->db(); $db->beginTransaction();
-        try {
-            // A boarded ticket's passenger already travelled — only unboarded
-            // (issued) tickets are real casualties of cancelling the departure.
-            $ticketStmt = $db->prepare("SELECT id, departure_seat_id FROM tie_bus_tickets WHERE departure_id=? AND status='issued'");
-            $ticketStmt->execute([$departureId]);
-            $tickets = $ticketStmt->fetchAll();
-            foreach ($tickets as $ticket) {
-                $db->prepare("UPDATE tie_bus_tickets SET status='cancelled' WHERE id=?")->execute([$ticket['id']]);
-                $db->prepare('UPDATE tie_bus_departure_seats SET remaining_seats=LEAST(remaining_seats+1, total_seats) WHERE id=?')->execute([$ticket['departure_seat_id']]);
-            }
-            $notesUpdate = $reason !== '' ? ", notes=TRIM(CONCAT(COALESCE(notes,''), '\n[Cancelled] ', ?))" : '';
-            $params = $reason !== '' ? [$reason, $departureId] : [$departureId];
-            $db->prepare("UPDATE tie_bus_departures SET status='cancelled'{$notesUpdate} WHERE id=?")->execute($params);
-            $db->commit();
-        } catch (Throwable $error) { if ($db->inTransaction()) $db->rollBack(); throw $error; }
-
-        $result = $this->listDepartures($vendorId, ['listing_id' => $departure['listing_id']]);
-        $result['cancelled_ticket_count'] = count($tickets);
-        return $result;
+        $tickets = count(array_filter(trip_people($departureId), static fn(array $p): bool => $p['status'] === 'issued'));
+        try { trip_cancel($vendorId, $departureId, (string) $reason); }
+        catch (PDOException $error) { throw $error; } catch (RuntimeException $problem) { throw UthengaTieErrors::validation(['status' => $problem->getMessage()]); }
+        return $this->listDepartures($vendorId, ['listing_id' => $departure['listing_id']]) + ['cancelled_ticket_count' => $tickets];
     }
 
     // ─────────────────────────────── Vendor: dashboard ─────────────────────────
@@ -393,11 +376,14 @@ final class UthengaTieBusOperationsService
         $origin = trim((string) ($filters['origin'] ?? ''));
         $destination = trim((string) ($filters['destination'] ?? ''));
         $date = trim((string) ($filters['date'] ?? ''));
-        $where = ["d.status='scheduled'", 'd.departure_at > UTC_TIMESTAMP()'];
+        require_once __DIR__ . '/../trips.php';
+        trip_daily();
+        // Without a bus nobody knows how many seats there are, so the trip is not for sale yet.
+        $where = ["d.status='scheduled'", 'd.departure_at > UTC_TIMESTAMP()', 'd.vehicle_id IS NOT NULL'];
         $params = [];
         if ($origin !== '') { $where[] = "JSON_UNQUOTE(JSON_EXTRACT(l.meta, '$.routeFrom')) LIKE ?"; $params[] = "%{$origin}%"; }
         if ($destination !== '') { $where[] = "JSON_UNQUOTE(JSON_EXTRACT(l.meta, '$.routeTo')) LIKE ?"; $params[] = "%{$destination}%"; }
-        if ($date !== '') { $where[] = 'DATE(d.departure_at)=?'; $params[] = $date; }
+        if ($date !== '') { $where[] = 'DATE(DATE_ADD(d.departure_at, INTERVAL 2 HOUR))=?'; $params[] = $date; } // a Malawi day
         $stmt = $this->db()->prepare("SELECT d.*, l.title AS route_title, l.location, l.image AS route_image, l.vendor_name, l.meta FROM tie_bus_departures d INNER JOIN listings l ON l.id=d.listing_id AND l.is_active=1 WHERE " . implode(' AND ', $where) . ' ORDER BY d.departure_at ASC LIMIT 40');
         $stmt->execute($params);
         $departures = [];
@@ -510,7 +496,7 @@ final class UthengaTieBusOperationsService
                 if (!$verifiedOk) { $db->commit(); return $this->publicTicketBundle($bookingId); }
                 $db->prepare("UPDATE bookings SET payment_status='Paid', booking_status='confirmed', confirmed_at=NOW() WHERE id=?")->execute([$bookingId]);
                 $db->prepare("UPDATE transactions SET status='success' WHERE id=?")->execute([$transaction['id']]);
-                $this->issueBusTickets($this->reloadBooking($bookingId));
+                $this->settle($bookingId);
                 $feeMeta = json_decode((string) ($transaction['metadata'] ?? '{}'), true) ?: [];
                 UthengaPaymentEngine::postExternalLedgers([
                     'payment_intent_id' => $transaction['id'],
@@ -538,7 +524,7 @@ final class UthengaTieBusOperationsService
             if ($verifiedOk) {
                 $db->prepare("UPDATE bookings SET payment_status='Paid', booking_status='confirmed', confirmed_at=NOW() WHERE id=?")->execute([$bookingId]);
                 $db->prepare("UPDATE transactions SET status='success' WHERE id=?")->execute([$transaction['id']]);
-                $this->issueBusTickets($this->reloadBooking($bookingId));
+                $this->settle($bookingId);
                 if ($channel === 'mobile_money' && !empty($transaction['payment_method_id'])) $this->paymentMethods->markVerified((string) $transaction['payment_method_id']);
                 $feeMeta = json_decode((string) ($transaction['metadata'] ?? '{}'), true) ?: [];
                 UthengaPaymentEngine::postExternalLedgers([
@@ -753,21 +739,12 @@ final class UthengaTieBusOperationsService
         ];
     }
 
+    /** Cancels one seat, tells the passenger, and starts the refund. */
     public function cancelTicket(string $vendorId, string $ticketId, ?string $reason = null): array
     {
-        $db = $this->db(); $db->beginTransaction();
-        try {
-            $stmt = $db->prepare('SELECT t.*, l.vendor_id FROM tie_bus_tickets t INNER JOIN tie_bus_departures d ON d.id=t.departure_id INNER JOIN listings l ON l.id=d.listing_id WHERE t.id=? LIMIT 1 FOR UPDATE');
-            $stmt->execute([strtoupper($ticketId)]);
-            $ticket = $stmt->fetch();
-            if (!is_array($ticket) || (string) $ticket['vendor_id'] !== $vendorId) throw UthengaTieErrors::authorization();
-            if ($ticket['status'] === 'cancelled') throw UthengaTieErrors::validation(['ticket_id' => 'This ticket is already cancelled.']);
-            if ($ticket['status'] === 'boarded') throw UthengaTieErrors::validation(['ticket_id' => 'A boarded ticket cannot be cancelled.']);
-
-            $db->prepare("UPDATE tie_bus_tickets SET status='cancelled' WHERE id=?")->execute([$ticket['id']]);
-            $db->prepare('UPDATE tie_bus_departure_seats SET remaining_seats=LEAST(remaining_seats+1, total_seats) WHERE id=?')->execute([$ticket['departure_seat_id']]);
-            $db->commit();
-        } catch (Throwable $error) { if ($db->inTransaction()) $db->rollBack(); throw $error; }
+        require_once __DIR__ . '/../trips.php';
+        try { trip_drop($vendorId, $ticketId); }
+        catch (PDOException $error) { throw $error; } catch (RuntimeException $problem) { throw UthengaTieErrors::validation(['ticket_id' => $problem->getMessage()]); }
 
         $detail = $this->db()->prepare("SELECT t.*, d.departure_at, d.status AS departure_status, l.title, l.location, l.image, l.vendor_name, l.meta
             FROM tie_bus_tickets t INNER JOIN tie_bus_departures d ON d.id=t.departure_id INNER JOIN listings l ON l.id=d.listing_id WHERE t.id=? LIMIT 1");
@@ -853,6 +830,22 @@ final class UthengaTieBusOperationsService
             $tickets = array_map(fn(array $row) => $this->publicTicket($row, true), $ticketsStmt->fetchAll());
         }
         return ['booking_id' => $bookingId, 'payment_status' => (string) $booking['payment_status'], 'booking_status' => (string) $booking['booking_status'], 'tickets' => $tickets];
+    }
+
+    /** A payment has arrived. Gives the tickets, unless the trip was cancelled or the seats were sold while it was on its way; then the money goes back. */
+    private function settle(string $bookingId): void
+    {
+        $booking = $this->reloadBooking($bookingId); $details = json_decode((string) ($booking['details'] ?? '{}'), true) ?: [];
+        $seat = $this->db()->prepare('SELECT d.status, d.departure_at FROM tie_bus_departures d WHERE d.id=?'); $seat->execute([(string) ($details['departure_id'] ?? '')]); $trip = $seat->fetch() ?: [];
+        $late = ($trip['status'] ?? '') === 'cancelled';
+        if (!$late && !empty($details['seats_released'])) {
+            $take = $this->db()->prepare('UPDATE tie_bus_departure_seats SET remaining_seats=remaining_seats-? WHERE id=? AND remaining_seats>=?'); $take->execute([(int) $booking['quantity'], (int) ($details['departure_seat_id'] ?? 0), (int) $booking['quantity']]);
+            $late = $take->rowCount() !== 1;
+        }
+        if (!$late) { $this->issueBusTickets($booking); return; }
+        $this->db()->prepare("UPDATE bookings SET booking_status='cancelled', cancelled_at=NOW() WHERE id=?")->execute([$bookingId]);
+        uthenga_create_refund_ticket($booking, 'The payment arrived after the trip was cancelled or its seats were sold. Everything is due back.');
+        uthenga_notify_user((string) $booking['customer_id'], 'transport', 'Your bus payment came too late', (string) $booking['listing_title'] . ' has no seat for you any more. You will get all your money back.', 'dashboard.php');
     }
 
     private function issueBusTickets(array $booking): int

@@ -77,7 +77,7 @@ function vendor_day_sheet(string $vendorId, int $days = 14): array
             "SELECT d.id, d.departure_at, l.title, (SELECT COUNT(*) FROM tie_bus_tickets t WHERE t.departure_id = d.id AND t.status IN ('issued','boarded')) AS sold,
                     (SELECT COALESCE(SUM(s.total_seats), 0) FROM tie_bus_departure_seats s WHERE s.departure_id = d.id) AS seats
              FROM tie_bus_departures d INNER JOIN listings l ON l.id = d.listing_id WHERE l.vendor_id = ? AND d.status IN ('scheduled','boarding') AND d.departure_at >= UTC_TIMESTAMP() AND d.departure_at < DATE_ADD(UTC_TIMESTAMP(), INTERVAL ? DAY) ORDER BY d.departure_at LIMIT 60", [$vendorId, $days]
-        ) as $d) $sheet[uthenga_local_time($d['departure_at'], 'Y-m-d')][$d['id']] = ['title' => $d['title'], 'time' => uthenga_local_time($d['departure_at'], 'H:i'), 'people' => (int) $d['sold'], 'note' => $d['seats'] > 0 ? 'of ' . (int) $d['seats'] . ' seats' : '', 'kind' => 'transport', 'who' => [], 'href' => 'vendor/bus-control-center.php'];
+        ) as $d) $sheet[uthenga_local_time($d['departure_at'], 'Y-m-d')][$d['id']] = ['title' => $d['title'], 'time' => uthenga_local_time($d['departure_at'], 'H:i'), 'people' => (int) $d['sold'], 'note' => $d['seats'] > 0 ? 'of ' . (int) $d['seats'] . ' seats' : '', 'kind' => 'transport', 'who' => [], 'href' => 'vendor/trips.php?go=trip&id=' . rawurlencode($d['id'])];
     }
     ksort($sheet);
     return $sheet;
@@ -105,6 +105,14 @@ function vendor_attention(string $vendorId): array
     }
     foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 1", [$vendorId]) as $tour) {
         if (!uthenga_tour_open_dates($tour)) $todo[] = ["{$tour['title']} has no future dates, so nobody can book it.", 'Add dates', 'vendor/tours-control-center.php?tour=' . rawurlencode($tour['id'])];
+    }
+    if (uthenga_table_exists('tie_bus_timetable')) {
+        require_once __DIR__ . '/trips.php';
+        $late = dbQuery("SELECT d.id, d.departure_at, l.title FROM tie_bus_departures d INNER JOIN listings l ON l.id = d.listing_id WHERE l.vendor_id = ? AND d.status IN ('scheduled', 'boarding') AND d.departure_at BETWEEN DATE_SUB(UTC_TIMESTAMP(), INTERVAL 12 HOUR) AND DATE_SUB(UTC_TIMESTAMP(), INTERVAL 20 MINUTE) ORDER BY d.departure_at LIMIT 2", [$vendorId]);
+        foreach ($late as $d) $todo[] = ['Has the ' . uthenga_local_time($d['departure_at'], 'H:i') . ' to ' . preg_replace('/^.* to /', '', $d['title']) . ' left?', 'Open it', 'vendor/trips.php?go=trip&id=' . rawurlencode($d['id'])];
+        $bare = dbQuery("SELECT d.id, d.departure_at, l.title FROM tie_bus_departures d INNER JOIN listings l ON l.id = d.listing_id WHERE l.vendor_id = ? AND d.status = 'scheduled' AND d.vehicle_id IS NULL AND d.departure_at > UTC_TIMESTAMP() ORDER BY d.departure_at LIMIT 2", [$vendorId]);
+        foreach ($bare as $d) $todo[] = [$d['title'] . ', ' . uthenga_local_time($d['departure_at'], 'j M, H:i') . ', has no bus, so it is not on sale.', 'Choose a bus', 'vendor/trips.php?go=trip&id=' . rawurlencode($d['id'])];
+        foreach (array_slice(trip_papers_due($vendorId), 0, 3) as [$what, $day, $over]) $todo[] = [$what . ($over ? ' ended on ' : ' ends on ') . date('j M Y', strtotime($day)) . '.', 'Change the date', 'vendor/trips.php?go=fleet'];
     }
     if (uthenga_table_exists('tie_msg_conversations')) {
         $unread = dbCount("SELECT COALESCE(SUM(unread_count), 0) FROM tie_msg_conversations WHERE vendor_id = ? AND status IN ('OPEN','PENDING')", [$vendorId]);

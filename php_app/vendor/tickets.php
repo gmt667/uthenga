@@ -31,6 +31,8 @@ $picture = static function (string $kind, array $row): string {
 
 $listing = $ownListing(trim((string) ($_GET['for'] ?? '')));
 if (!$listing && $_SERVER['REQUEST_METHOD'] === 'GET' && dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']) === 'accommodation') redirect(BASE_URL . 'vendor/stays.php?go=rooms');
+if (!$listing && $_SERVER['REQUEST_METHOD'] === 'GET' && dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']) === 'transport') redirect(BASE_URL . (isset(dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['mine']['bus']) ? 'vendor/trips.php?go=routes' : 'vendor/taxi.php'));
+if ($listing && $listing['listing_type'] === 'transport' && $_SERVER['REQUEST_METHOD'] === 'GET') redirect(BASE_URL . 'vendor/trips.php?go=route&id=' . rawurlencode($listing['id']));
 if ($listing && $listing['listing_type'] === 'accommodation' && $_SERVER['REQUEST_METHOD'] === 'GET' && ($home = dbQueryOne('SELECT id FROM tie_accommodation_properties WHERE listing_id = ?', [$listing['id']]))) redirect(BASE_URL . 'vendor/stays.php?go=rooms&at=' . rawurlencode($home['id']));
 $shape = $listing ? ($shapes[$listing['listing_type']] ?? null) : null;
 $editing = $shape && (int) ($_GET['edit'] ?? 0) > 0 ? (dbQueryOne("SELECT * FROM {$shape['table']} WHERE id = ? AND listing_id = ?", [(int) $_GET['edit'], $listing['id']]) ?: null) : null;

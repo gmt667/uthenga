@@ -35,14 +35,14 @@ function vendor_start_here(string $vendorId, string $kind): bool
         'event' => ['Create your first event', 'Add its name, poster, date and place, then its tickets and prices. You can keep it as a draft until it is ready.', 'Create an event', 'vendor/events-control-center.php#new'],
         'accommodation' => ['Add your lodge or hotel', 'Add its name, photos and place, then each kind of room with its price. It takes about ten minutes.', 'Add your place', 'vendor/stays.php?go=place'],
         'tour' => ['Add your first tour', 'Say what people will see, the price, the group size and the dates it runs.', 'Add a tour', 'vendor/tours-control-center.php?tour=new'],
-        'transport' => ['Add a bus, then a route', 'Add the bus and its seats, the route and its fare, then schedule the first departure.', 'Add a bus', 'vendor/bus-control-center.php#buses'],
+        'transport' => ['Add your first bus', 'Its number plate and how many seats. Then the route and fare, then the times it runs. It takes about five minutes.', 'Add a bus', 'vendor/trips.php?go=fleet#bus'],
     ][$kind] ?? null;
     // Pick up where they left off.
     $draft = dbQueryOne('SELECT id, title, listing_type FROM listings WHERE vendor_id = ? AND is_active = 0 ORDER BY created_at DESC LIMIT 1', [$vendorId]) ?: null;
     if (!$draft && uthenga_table_exists('tie_accommodation_properties') && ($place = dbQueryOne('SELECT name FROM tie_accommodation_properties WHERE vendor_id = ? ORDER BY created_at DESC LIMIT 1', [$vendorId]))) $draft = ['id' => '', 'title' => $place['name'], 'listing_type' => 'accommodation'];
     if ($draft && $draft['listing_type'] !== 'transport') $first = ['Finish ' . ($draft['title'] !== '' ? $draft['title'] : 'your draft'), 'It is saved as a draft. Nobody can see or book it until you publish it.', 'Carry on', [
         'event' => 'vendor/events-control-center.php#events', 'accommodation' => 'vendor/stays.php?go=rooms', 'tour' => 'vendor/tours-control-center.php?tour=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
-    elseif ($kind === 'transport' && !$taxi && uthenga_table_exists('tie_bus_fleet_vehicles') && dbCount('SELECT COUNT(*) FROM tie_bus_fleet_vehicles WHERE vendor_id = ?', [$vendorId]) > 0) $first = ['Add your first route', 'Your bus is saved. Now add where it goes and the fare, then schedule a departure.', 'Add a route', 'vendor/bus-control-center.php#routes'];
+    elseif ($kind === 'transport' && !$taxi && uthenga_table_exists('tie_bus_fleet_vehicles') && dbCount('SELECT COUNT(*) FROM tie_bus_fleet_vehicles WHERE vendor_id = ?', [$vendorId]) > 0) $first = ['Add your first route', 'Your bus is saved. Now add where it goes and the fare, then the times it runs.', 'Add a route', 'vendor/trips.php?go=route'];
     $pay = !uthenga_table_exists('uthenga_vendor_payment_profiles') || dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) > 0;
     $soon = ['event' => 'Your first event', 'accommodation' => 'Your lodge or hotel', 'transport' => $taxi ? 'Your first trip' : 'Your buses and routes'][$kind] ?? 'What you sell';
     require_once __DIR__ . '/papers.php';
@@ -117,39 +117,54 @@ function vendor_home_event(string $vendorId): void
 /* ── Transport: a departure board ────────────────────────────────────────── */
 function vendor_home_transport(string $vendorId): void
 {
+    if (!isset(dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['mine']['bus'])) { vendor_home_taxi($vendorId); return; }
+    require_once __DIR__ . '/trips.php';
+    trip_daily();
+    $self = BASE_URL . 'vendor/trips.php'; $today = uthenga_malawi('Y-m-d');
     $day = (string) ($_GET['day'] ?? '');
-    $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime($day) ? $day : uthenga_malawi('Y-m-d');
-    // Departures are kept in UTC; the board shows a Malawi day.
-    $zone = new DateTimeZone('Africa/Blantyre');
-    $from = (new DateTimeImmutable($day . ' 00:00', $zone))->setTimezone(new DateTimeZone('UTC'));
-    $rows = dbQuery(
-        "SELECT d.*, l.title, l.meta, v.reg_number, dr.name AS driver_name,
-                (SELECT COALESCE(SUM(s.total_seats), 0) FROM tie_bus_departure_seats s WHERE s.departure_id = d.id) AS seats,
-                (SELECT COUNT(*) FROM tie_bus_tickets t WHERE t.departure_id = d.id AND t.status <> 'cancelled') AS sold,
-                (SELECT COUNT(*) FROM tie_bus_tickets t WHERE t.departure_id = d.id AND t.status = 'boarded') AS boarded
-         FROM tie_bus_departures d INNER JOIN listings l ON l.id = d.listing_id LEFT JOIN tie_bus_fleet_vehicles v ON v.id = d.vehicle_id LEFT JOIN tie_bus_drivers dr ON dr.id = d.driver_id
-         WHERE l.vendor_id = ? AND d.departure_at >= ? AND d.departure_at < ? ORDER BY d.departure_at", [$vendorId, $from->format('Y-m-d H:i:s'), $from->modify('+1 day')->format('Y-m-d H:i:s')]
-    );
-    $seats = array_sum(array_column($rows, 'seats')); $sold = array_sum(array_column($rows, 'sold'));
-    $noBus = count(array_filter($rows, static fn(array $r): bool => !$r['vehicle_id'] && $r['status'] === 'scheduled'));
+    $day = preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && strtotime($day) ? $day : $today;
+    $rows = trip_list($vendorId, trip_utc($day, '00:00'), trip_utc(date('Y-m-d', strtotime($day . ' +1 day')), '00:00'));
+    $run = array_filter($rows, static fn(array $r): bool => $r['status'] !== 'cancelled');
+    $seats = array_sum(array_column($run, 'seats')); $sold = $seats - array_sum(array_column($run, 'left_over'));
+    $ids = array_column($run, 'id'); $cash = 0.0;
+    if ($ids) foreach (dbQuery("SELECT s.price, b.details FROM tie_bus_tickets t INNER JOIN tie_bus_departure_seats s ON s.id = t.departure_seat_id INNER JOIN bookings b ON b.id = t.booking_id WHERE b.payment_gateway = 'desk' AND t.status <> 'cancelled' AND t.departure_id IN (" . implode(',', array_fill(0, count($ids), '?')) . ')', $ids) as $c) if (!empty((json_decode((string) $c['details'], true) ?: [])['desk']['paid'])) $cash += (float) $c['price'];
     $payable = uthenga_vendor_payable_summary($vendorId);
+    $start = $day < date('Y-m-d', strtotime($today . ' -1 day')) || $day > date('Y-m-d', strtotime($today . ' +5 days')) ? date('Y-m-d', strtotime($day . ' -3 days')) : date('Y-m-d', strtotime($today . ' -1 day'));
+    $now = ['departed' => 'On the road', 'completed' => 'Finished', 'cancelled' => 'Cancelled', 'boarding' => 'Boarding'];
     ?>
-    <nav class="bd-days" aria-label="Day"><?php for ($i = -1; $i < 6; $i++): $d = date('Y-m-d', strtotime(sprintf('%+d days', $i))); ?><a href="?day=<?= $d ?>"<?= $d === $day ? ' aria-current="date"' : '' ?>><?= $i === 0 ? 'Today' : date('D', strtotime($d)) ?><b><?= date('j', strtotime($d)) ?></b></a><?php endfor; ?></nav>
-    <section class="bd">
-      <table><caption class="sr-only">Departures on <?= e(date('l j F', strtotime($day))) ?></caption>
-        <thead><tr><th>Leaves</th><th>To</th><th>From</th><th>Bus</th><th>Seats sold</th><th>On board</th><th>Status</th><th><span class="sr-only">Actions</span></th></tr></thead><tbody>
-        <?php foreach ($rows as $r): $m = json_decode((string) $r['meta'], true) ?: []; $full = $r['seats'] > 0 && $r['sold'] >= $r['seats']; ?>
-          <tr class="is-<?= e($r['status']) ?>"><td><?= uthenga_local_time($r['departure_at'], 'H:i') ?></td><td><?= e($m['routeTo'] ?? $r['title']) ?></td><td><?= e($m['routeFrom'] ?? '') ?></td>
-            <td><?= $r['reg_number'] ? e($r['reg_number']) . ($r['driver_name'] ? '<small>' . e($r['driver_name']) . '</small>' : '') : 'No bus yet' ?></td><td><?= $r['sold'] ?> / <?= $r['seats'] ?></td><td><?= $r['boarded'] ?></td>
-            <td><?= $r['status'] === 'scheduled' ? ($full ? 'Full' : 'On time') : e(ucfirst($r['status'])) ?></td>
-            <td><?php if (in_array($r['status'], ['scheduled', 'boarding'], true) && $day === uthenga_malawi('Y-m-d')): ?><a href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode('bus:' . $r['id']) ?>">Board</a><?php endif; ?></td></tr>
+    <p class="st-start"><a class="btn btn-primary" href="<?= $self ?>?go=sell">Sell a seat</a> <a class="btn btn-secondary" href="<?= $self ?>?go=timetable#new">Add a trip</a></p>
+    <div class="tp-when"><nav class="bd-days" aria-label="Day"><?php for ($i = 0; $i < 7; $i++): $d = date('Y-m-d', strtotime($start . " +$i days")); ?><a href="?day=<?= $d ?>"<?= $d === $day ? ' aria-current="date"' : '' ?>><?= $d === $today ? 'Today' : date('D', strtotime($d)) ?><b><?= date('j', strtotime($d)) ?></b></a><?php endfor; ?></nav>
+      <form method="get"><label class="sr-only" for="day">Another day</label><input class="form-control" type="date" id="day" name="day" value="<?= $day ?>" data-go><noscript><button class="btn btn-secondary">Show</button></noscript></form></div>
+    <section class="bd tp-board">
+      <table><caption class="sr-only">Trips on <?= e(date('l j F', strtotime($day))) ?></caption>
+        <thead><tr><th>Leaves</th><th>Trip</th><th>Bus</th><th>Seats sold</th><th>On board</th><th>Status</th></tr></thead><tbody>
+        <?php foreach ($rows as $r): $open = in_array($r['status'], ['scheduled', 'boarding'], true); $gone = $open && strtotime($r['departure_at'] . ' UTC') < time(); ?>
+          <tr class="is-<?= e($r['status']) ?>"><td><?= uthenga_local_time($r['departure_at'], 'H:i') ?></td><td><a href="<?= $self ?>?go=trip&amp;id=<?= rawurlencode($r['id']) ?>"><?= e(trip_name($r)) ?></a></td>
+            <td><?= $r['reg_number'] ? e($r['reg_number']) . ($r['driver_name'] ? '<small>' . e($r['driver_name']) . '</small>' : '') : 'No bus yet' ?></td><td><?= $r['seats'] - $r['left_over'] ?> of <?= (int) $r['seats'] ?></td><td><?= (int) $r['boarded'] ?></td>
+            <td><?= $now[$r['status']] ?? (!$r['vehicle_id'] ? 'Not on sale' : ($gone ? 'Has it left?' : ($r['left_over'] < 1 ? 'Full' : 'On sale'))) ?></td></tr>
         <?php endforeach; ?>
-        <?php if (!$rows): ?><tr><td colspan="8">No departures on this day.</td></tr><?php endif; ?></tbody></table>
+        <?php if (!$rows): ?><tr><td colspan="6" class="tp-empty">No trips on this day.</td></tr><?php endif; ?></tbody></table>
     </section>
-    <?php vendor_figures([['Seats sold on this day', $sold . ' of ' . $seats, $seats ? round($sold / $seats * 100) . '% full' : 'Nothing scheduled'], ['Trips without a bus', $noBus, $noBus ? 'Tickets cannot be sold until one is assigned. <a href="' . BASE_URL . 'vendor/bus-control-center.php">Assign buses</a>' : 'All set'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
-    $routes = dbQuery("SELECT l.title, COALESCE(SUM(b.quantity), 0) AS seats, COALESCE(SUM(b.total_price), 0) AS money FROM listings l LEFT JOIN bookings b ON b.listing_id = l.id AND LOWER(b.payment_status) = 'paid' AND b.created_at > DATE_SUB(NOW(), INTERVAL 30 DAY) WHERE l.vendor_id = ? AND l.listing_type = 'transport' AND l.is_active = 1 GROUP BY l.id, l.title ORDER BY money DESC", [$vendorId]); ?>
-    <div class="vw-split"><section><div class="cx-head"><h2>Routes, last 30 days</h2><a href="<?= BASE_URL ?>vendor/bus-control-center.php">Schedule a trip</a></div><table class="ws-table"><thead><tr><th>Route</th><th class="num">Seats</th><th class="num">Fares</th></tr></thead><tbody><?php foreach ($routes as $r): ?><tr><td><?= e($r['title']) ?></td><td class="num"><?= number_format((int) $r['seats']) ?></td><td class="num"><?= formatMWK((float) $r['money']) ?></td></tr><?php endforeach; ?></tbody></table></section><div><?php vendor_todo_list($vendorId); ?></div></div>
+    <?php vendor_figures([['Seats sold for this day', $sold . ' of ' . $seats, $seats ? round($sold / $seats * 100) . '% full' : 'No trips'], ['Fares you took yourself', formatMWK($cash), 'Seats you sold for this day'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]); ?>
+    <div class="vw-split fd-more"><section><h2>Sales on Uthenga, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section><div><?php vendor_todo_list($vendorId); ?></div></div>
     <?php
+}
+
+/** A taxi driver: the next trip first, then the others. */
+function vendor_home_taxi(string $vendorId): void
+{
+    require_once __DIR__ . '/shared_taxi.php';
+    require_once __DIR__ . '/trips.php';
+    trip_daily();
+    $trips = dbQuery("SELECT * FROM ride_sharing_trips WHERE driver_id = ? AND status IN ('open', 'full') ORDER BY departure_datetime LIMIT 30", [$vendorId]);
+    $last = dbQueryOne('SELECT id, pickup_location, destination FROM ride_sharing_trips WHERE driver_id = ? ORDER BY created_at DESC LIMIT 1', [$vendorId]);
+    $self = BASE_URL . 'vendor/taxi.php'; $today = uthenga_malawi('Y-m-d'); ?>
+    <p class="st-start"><a class="btn btn-primary" href="<?= $self ?>#new">Post a trip</a><?php if ($last): ?> <a class="btn btn-secondary" href="<?= $self ?>?again=<?= rawurlencode($last['id']) ?>#new">Post <?= e(UthengaTaxi::name($last)) ?> again</a><?php endif; ?></p>
+    <?php if ($next = array_shift($trips)): $at = strtotime($next['departure_datetime']); $people = UthengaTaxi::passengers($next['id']); ?>
+    <div class="st-now"><div><p class="st-days"><?= e(UthengaTaxi::name($next)) ?></p><p><?= date('Y-m-d', $at) === $today ? 'Today' : date('l j F', $at) ?> at <?= date('H:i', $at) ?>. <?= (int) $next['booked_seats'] ?> of <?= (int) $next['available_seats'] ?> seats booked.</p><p>You collect <strong><?= formatMWK(array_sum(array_column($people, 'total_price'))) ?></strong>.</p></div><div class="st-do"><a class="btn btn-primary" href="<?= $self ?>?trip=<?= rawurlencode($next['id']) ?>">See passengers</a><?php if (date('Y-m-d', $at) === $today): ?><a class="btn btn-secondary" href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode('taxi:' . $next['id']) ?>">Scan tickets</a><?php endif; ?></div></div>
+    <?php else: ?><p class="cx-none">You have no trips coming up. Post one, and people looking for that route will see it.</p><?php endif;
+    if ($trips): ?><h2>After that</h2><ul class="tx-trips"><?php foreach ($trips as $t): $at = strtotime($t['departure_datetime']); ?><li><a href="<?= $self ?>?trip=<?= rawurlencode($t['id']) ?>"><span class="cx-date"><b><?= date('j', $at) ?></b><?= date('M', $at) ?></span><span><strong><?= e(UthengaTaxi::name($t)) ?></strong><small><?= date('H:i', $at) ?>, <?= formatMWK((float) $t['price_per_seat']) ?> a seat</small></span><span class="tx-seats"><b><?= (int) $t['booked_seats'] ?></b> of <?= (int) $t['available_seats'] ?> booked</span></a></li><?php endforeach; ?></ul><?php endif;
+    vendor_todo_list($vendorId);
 }
 
 /* ── Accommodation: who is coming, who is going, what is free ────────────── */
