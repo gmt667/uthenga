@@ -6987,6 +6987,7 @@ save().then(function(res) {
 <script src="<?= BASE_URL ?>assets/js/analytics-console.js?v=<?= uthenga_asset_version('assets/js/analytics-console.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/messages-console.js?v=<?= uthenga_asset_version('assets/js/messages-console.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/reviews-console.js?v=<?= uthenga_asset_version('assets/js/reviews-console.js') ?>"></script>
+<script src="<?= BASE_URL ?>assets/js/paper.js?v=<?= uthenga_asset_version('assets/js/paper.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/documents-console.js?v=<?= uthenga_asset_version('assets/js/documents-console.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/staff-console.js?v=<?= uthenga_asset_version('assets/js/staff-console.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/settings-console.js?v=<?= uthenga_asset_version('assets/js/settings-console.js') ?>"></script>

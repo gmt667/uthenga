@@ -39,60 +39,16 @@ if ($selectedEventId) {
 
 if (isset($_GET['download']) && $_GET['download'] === 'pdf' && $selectedEvent) {
     $safeTitle = preg_replace('/[^A-Z0-9\-]+/i', '-', (string) ($selectedEvent['title'] ?? 'gate-session')) ?: 'gate-session';
+    while (ob_get_level() > 0) ob_end_clean(); // not the page around it
     header('Content-Type: application/pdf');
     header('Content-Disposition: attachment; filename="uthenga-gate-session-' . $safeTitle . '.pdf"');
 
-    $sessionLabel = $activeSession ? ('Session ID: ' . $activeSession['id']) : 'No active session';
-    $statsLines = [
-        'UTHENGA GATE SESSION',
-        'Event: ' . (string) ($selectedEvent['title'] ?? ''),
-        'Location: ' . (string) ($selectedEvent['location'] ?? ''),
-        $sessionLabel,
-        'Status: ' . (string) ($activeSession['status'] ?? 'inactive'),
-        'Tickets Sold: ' . (string) (count($events) ? 'Available in dashboard' : 'N/A'),
-        'Gate Note: Use the live gate dashboard for scan operations.',
-    ];
-
-    $text = implode("\n", $statsLines);
-    if (function_exists('iconv')) {
-        $converted = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text);
-        if (is_string($converted) && $converted !== '') {
-            $text = $converted;
-        }
-    }
-    $text = preg_replace('/[^\x09\x0A\x0D\x20-\x7E]/', '', $text) ?: '';
-    $contentLines = [];
-    $y = 780;
-    foreach (explode("\n", $text) as $line) {
-        $escaped = str_replace(['\\', '(', ')', "\r"], ['\\\\', '\\(', '\\)', ''], $line);
-        $contentLines[] = 'BT /F1 12 Tf 48 ' . $y . ' Td (' . $escaped . ') Tj ET';
-        $y -= 20;
-        if ($y < 60) {
-            break;
-        }
-    }
-    $contentStream = implode("\n", $contentLines);
-    $objects = [
-        1 => '<< /Type /Catalog /Pages 2 0 R >>',
-        2 => '<< /Type /Pages /Kids [4 0 R] /Count 1 >>',
-        3 => '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-        4 => '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>',
-        5 => "<< /Length " . strlen($contentStream) . " >>\nstream\n" . $contentStream . "\nendstream",
-    ];
-    $pdf = "%PDF-1.4\n";
-    $offsets = [0];
-    foreach ($objects as $id => $body) {
-        $offsets[$id] = strlen($pdf);
-        $pdf .= $id . " 0 obj\n" . $body . "\nendobj\n";
-    }
-    $xrefPos = strlen($pdf);
-    $pdf .= "xref\n0 6\n";
-    $pdf .= sprintf("%010d %05d f \n", 0, 65535);
-    for ($i = 1; $i <= 5; $i++) {
-        $pdf .= sprintf("%010d %05d n \n", $offsets[$i] ?? 0, 0);
-    }
-    $pdf .= "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" . $xrefPos . "\n%%EOF";
-    echo $pdf;
+    echo uthenga_report_pdf((string) $selectedEvent['title'], 'Gate report, made ' . uthenga_local_time(gmdate('Y-m-d H:i:s'), 'j F Y, H:i'), [
+        'Place' => (string) ($selectedEvent['location'] ?? ''),
+        'Gate' => $activeSession ? 'Open' . ($activeSession['status'] === 'paused' ? ', paused' : '') : 'Not open',
+        'Tickets sold' => number_format((int) (dbQueryOne("SELECT COUNT(*) AS n FROM event_tickets WHERE listing_id = ? AND UPPER(status) NOT IN ('CANCELLED', 'REFUNDED')", [$selectedEventId])['n'] ?? 0)),
+        'People let in' => number_format((int) (dbQueryOne('SELECT COUNT(*) AS n FROM event_tickets WHERE listing_id = ? AND checked_in_at IS NOT NULL', [$selectedEventId])['n'] ?? 0)),
+    ]);
     exit;
 }
 ?>

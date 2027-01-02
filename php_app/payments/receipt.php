@@ -32,7 +32,8 @@ $pageStyles = ['assets/css/workspace.css'];
 require __DIR__ . '/../includes/header.php';
 ?>
 <section class="py-page"><div class="py-slip rc">
-  <h1>Receipt from Uthenga</h1>
+  <img class="rc-logo" src="<?= BASE_URL ?>assets/images/logo-light.png" alt="Uthenga" width="356" height="285">
+  <h1>Receipt</h1>
   <p class="py-total"><?= formatMWK((float) $paid['amount']) ?></p>
   <dl>
     <?php foreach (['Paid for' => $paid['what'], 'Paid by' => $name, 'Date' => uthenga_local_time((string) $paid['when'], 'j F Y, H:i'), 'How' => ucfirst(strtolower(str_replace('_', ' ', (string) $paid['how']))), 'Receipt number' => $paid['number'], 'Reference' => $paid['ref']] as $label => $value): if ((string) $value === '') continue; ?>

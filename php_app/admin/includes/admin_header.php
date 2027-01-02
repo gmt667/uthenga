@@ -48,4 +48,5 @@ $officeIsOwner = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
       <div class="vw-top__end"><?= ut_bell() ?><a href="<?= BASE_URL ?>admin/profile.php"><?= e($adminName) ?></a><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
     </header>
     <?php if (count($officeTabs) > 1): ?><nav class="office-tabs" aria-label="<?= e($officeGroup) ?>"><?php foreach ($officeTabs as $officeTab): ?><a href="<?= BASE_URL . $officeTab['href'] ?>"<?= $activeNav === $officeTab['key'] ? ' aria-current="page"' : '' ?>><?= e($officeTab['label']) ?><?php if ($officeWaits = office_count($officeTab['key'])): ?> <b class="office-count"><?= $officeWaits ?></b><?php endif; ?></a><?php endforeach; ?></nav><?php endif; ?>
+    <?= uthenga_print_head($officeTitle, 'Uthenga office') ?>
     <main id="office-main" class="admin-content">

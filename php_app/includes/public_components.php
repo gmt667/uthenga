@@ -179,3 +179,30 @@ function ut_directory(array $page): void
     </div>
     <?php
 }
+
+/**
+ * National Geographic's Best of the World 2027: 25 places, two of them in Africa. Checked on nationalgeographic.com, published 20 October 2026.
+ * The sun has one ray for each place. It goes when 2027 is over.
+ */
+function ut_best_2027(string $places = ''): void
+{
+    if (uthenga_malawi('Y') > '2027') return;
+    $rays = '';
+    for ($i = 0; $i < 25; $i++) {
+        $turn = -84 + 7 * $i;
+        $ours = $i === 17 ? ' class="is-malawi"' : ($i === 7 ? ' class="is-egypt"' : '');
+        $rays .= '<path' . $ours . ' transform="rotate(' . $turn . ' 300 330)" d="M' . ($ours ? '294.5 176L298 52h4l3.5 124z' : '296 176L298.6 98h2.8L304 176z') . '"/>';
+    }
+    ?>
+<section class="ut-best" aria-labelledby="best-title"><div class="ut-wrap">
+  <div>
+    <h2 id="best-title">Malawi is one of 25 places to see in 2027</h2>
+    <p>National Geographic chose 25 places for its Best of the World 2027 list. Only two are in Africa: Malawi, and Luxor in Egypt. It calls Malawi “Africa’s best-kept secret”.</p>
+    <p>You may know us as the Warm Heart of Africa. Until independence in 1964 the country was called Nyasaland.</p>
+    <p class="ut-best__go">See the places it names: <?php foreach (['liwonde' => 'Liwonde', 'majete' => 'Majete', 'salima' => 'Lake Malawi', 'mount-mulanje' => 'Mount Mulanje'] as $id => $name): ?><a href="<?= $places ?>#<?= $id ?>"><?= $name ?></a> <?php endforeach; ?></p>
+    <p class="ut-best__from"><a href="https://www.nationalgeographic.com/travel/article/best-of-the-world-2027" target="_blank" rel="noopener">Read the list on National Geographic</a></p>
+  </div>
+  <svg viewBox="62 36 476 294" role="img" aria-label="A rising sun with 25 rays, one for each place. Two are lit: Malawi, and Luxor in Egypt."><g><?= $rays ?></g><path class="ut-best__sun" d="M165 330a135 135 0 0 1 270 0z"/><text class="is-egypt" x="118" y="64" text-anchor="middle">Luxor, Egypt</text><text x="470" y="64" text-anchor="middle">Malawi</text></svg>
+</div></section>
+    <?php
+}

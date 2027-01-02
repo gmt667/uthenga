@@ -90,6 +90,8 @@ require_once __DIR__ . '/includes/header.php';
   <div class="ut-wrap ut-hero__finder"><?php ut_finder('bus', $places); ?></div>
 </section>
 
+<?php ut_best_2027(BASE_URL . 'tourism.php'); ?>
+
 <section class="ut-section" id="events">
   <div class="ut-wrap">
     <header class="ut-head">

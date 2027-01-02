@@ -198,6 +198,7 @@ function renderDashboardChromeStart(array $options = []): void
       <h1><?= e($title) ?></h1>
       <div class="vw-top__end"><?= $options['actions'] ?? '' ?><?= ut_bell() ?><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
     </header>
+    <?= uthenga_print_head($title, uthenga_vendor_business_name($vendorId)) ?>
     <main id="vw-main">
     <?php
 }

@@ -52,6 +52,7 @@ if ($downloadMode !== '') {
         exit;
     }
 
+    $when = static fn($at, string $none = 'Not yet'): string => $at ? uthenga_local_time((string) $at, 'j F Y, H:i') : $none;
     header('Content-Type: text/html; charset=UTF-8');
     header('Content-Disposition: attachment; filename="' . $downloadFile . '"');
     ?>
@@ -92,15 +93,6 @@ if ($downloadMode !== '') {
       margin-bottom: 18px;
     }
     .header { display:flex; justify-content:space-between; gap:16px; align-items:flex-start; flex-wrap:wrap; }
-    .eyebrow {
-      display:inline-block;
-      color:var(--accent);
-      font-size:12px;
-      font-weight:700;
-      letter-spacing:.08em;
-      text-transform:uppercase;
-      margin-bottom:8px;
-    }
     h1, h2, h3, p { margin:0; }
     h1 { font-size:28px; line-height:1.15; margin-bottom:6px; }
     h2 { font-size:20px; margin-bottom:12px; }
@@ -160,13 +152,13 @@ if ($downloadMode !== '') {
     <div class="card">
       <div class="header">
         <div>
-          <div class="eyebrow">Receipt</div>
-          <h1>Uthenga Shop</h1>
-          <p class="muted">Order receipt for <?= e($order['customer_name']) ?></p>
+          <img src="<?= uthenga_logo_inside() ?>" alt="Uthenga" style="display:block;height:84px;margin-bottom:14px">
+          <h1>Receipt from Uthenga Shop</h1>
+          <p class="muted">For <?= e($order['customer_name']) ?></p>
         </div>
         <div class="receipt-id">
           <strong>Receipt No:</strong> <?= e($order['order_number']) ?><br>
-          <strong>Order Date:</strong> <?= e($order['placed_at']) ?>
+          <strong>Ordered:</strong> <?= e($when($order['placed_at'])) ?>
         </div>
       </div>
       <div class="badges">
@@ -178,7 +170,7 @@ if ($downloadMode !== '') {
 
     <div class="grid">
       <section class="card">
-        <h2>Order Summary</h2>
+        <h2>What was ordered</h2>
         <p class="muted" style="margin-bottom:14px;">Customer: <?= e($order['customer_name']) ?></p>
         <div class="lines">
           <?php foreach ($items as $item): ?>
@@ -190,19 +182,16 @@ if ($downloadMode !== '') {
           <div class="line"><span>Total</span><strong><?= uthenga_shop_money((float) $order['total_amount']) ?></strong></div>
           <?php if (($order['charge_currency'] ?? '') === 'USD'): ?><div class="line"><span>To pay in dollars</span><strong><?= uthenga_usd((float) $order['charge_amount']) ?></strong></div><?php endif; ?>
         </div>
-        <div style="margin-top:16px;" class="footer-note">
-          Generated from the live Uthenga shop order data.
-        </div>
       </section>
 
       <aside class="card">
-        <h2>Delivery & Tracking</h2>
+        <h2>Delivery</h2>
         <div class="timeline">
-          <div class="step"><strong>Placed</strong><span class="muted"><?= e($order['placed_at']) ?></span></div>
-          <div class="step"><strong>Confirmed</strong><span class="muted"><?= e($order['confirmed_at'] ?: 'Pending') ?></span></div>
-          <div class="step"><strong>Prepared</strong><span class="muted"><?= e($order['prepared_at'] ?: 'Pending') ?></span></div>
-          <div class="step"><strong>Dispatched</strong><span class="muted"><?= e($order['dispatched_at'] ?: 'Pending') ?></span></div>
-          <div class="step"><strong>Delivered</strong><span class="muted"><?= e($order['delivered_at'] ?: 'Pending') ?></span></div>
+          <div class="step"><strong>Ordered</strong><span class="muted"><?= e($when($order['placed_at'])) ?></span></div>
+          <div class="step"><strong>Confirmed</strong><span class="muted"><?= e($when($order['confirmed_at'])) ?></span></div>
+          <div class="step"><strong>Packed</strong><span class="muted"><?= e($when($order['prepared_at'])) ?></span></div>
+          <div class="step"><strong>Sent out</strong><span class="muted"><?= e($when($order['dispatched_at'])) ?></span></div>
+          <div class="step"><strong>Delivered</strong><span class="muted"><?= e($when($order['delivered_at'])) ?></span></div>
         </div>
         <div style="margin-top:16px;">
           <h3 style="margin-bottom:8px;">Delivery Address</h3>

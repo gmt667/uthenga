@@ -74,11 +74,11 @@ function uthenga_reports_render_pdf(array $data): void
     <head>
       <meta charset="UTF-8">
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <title>Platform Reports & Analytics</title>
+      <title>Uthenga report</title>
       <style>
         body { font-family: Arial, sans-serif; padding: 30px; color: #111827; }
         h1 { margin: 0 0 4px; }
-        h2 { margin: 24px 0 8px; border-bottom: 2px solid #e5e7eb; padding-bottom: 4px; font-size: 16px; }
+        h2 { clear: both; margin: 24px 0 8px; border-bottom: 2px solid #e5e7eb; padding-bottom: 4px; font-size: 16px; }
         p { margin: 0 0 18px; color: #4b5563; font-size: 14px; }
         table { width: 100%; border-collapse: collapse; margin-bottom: 20px; }
         th, td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: left; font-size: 12px; }
@@ -88,8 +88,9 @@ function uthenga_reports_render_pdf(array $data): void
       </style>
     </head>
     <body>
-      <h1>Platform Reports & Analytics</h1>
-      <p>Generated on <?= htmlspecialchars(date('Y-m-d H:i')) ?></p>
+      <img src="<?= BASE_URL ?>assets/images/logo-light.png" alt="Uthenga" style="float:right;height:84px">
+      <h1>Uthenga report</h1>
+      <p>Made <?= uthenga_local_time(gmdate('Y-m-d H:i:s'), 'j F Y, H:i') ?></p>
 
       <h2>Category Revenue Performance</h2>
       <table>
@@ -153,7 +154,7 @@ function uthenga_reports_render_pdf(array $data): void
         </tbody>
       </table>
 
-      <script>window.print();</script>
+      <script>addEventListener('load', function () { print(); });</script>
     </body>
     </html>
     <?php

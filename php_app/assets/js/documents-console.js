@@ -520,6 +520,11 @@ window.DocumentsControlCenter = (function() {
     download: function() {
       var d = active();
       get('file', { id: d.id, kind: 'download' }).then(function(r) {
+        // A report is a page, so printing it is how it becomes a real PDF.
+        if (r.mime === 'text/html' && /\.pdf$/i.test(r.name)) {
+          UthengaPaper.file(new TextDecoder().decode(Uint8Array.from(atob(r.contents), function(c) { return c.charCodeAt(0); })));
+          return;
+        }
         var a = document.createElement('a');
         a.href = 'data:' + (r.mime || 'application/octet-stream') + ';base64,' + r.contents;
         a.download = r.name;

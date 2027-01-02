@@ -80,6 +80,8 @@ require __DIR__ . '/includes/header.php';
   <aside class="tm-season"><h2><?= e(date('F')) ?>: <?= e(lcfirst($season[0])) ?></h2><p><?= e($season[1]) ?></p></aside>
 </div></section>
 
+<?php ut_best_2027(); ?>
+
 <div class="ut-wrap tm">
   <div class="tm-map"><svg viewBox="0 0 400 800" role="img" aria-label="Map of Malawi with its cities and best-known places marked">
     <path class="tm-land" d="<?= $line($country) ?>"/><path class="tm-lake" d="<?= $line($lake) ?>"/>

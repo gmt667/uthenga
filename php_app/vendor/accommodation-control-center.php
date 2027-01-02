@@ -7213,7 +7213,7 @@ $payStatusBadge = [
       <div class="acc-intel-modal-ft"><button data-close style="background:var(--acc-bg);border:1px solid var(--acc-border);color:var(--acc-text-soft);border-radius:9px;padding:.6rem 1rem;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer">Close</button>
       <button id="rpt-print" style="display:inline-flex;align-items:center;gap:.4rem;background:var(--acc-bg);border:1px solid var(--acc-border);color:var(--acc-text);border-radius:9px;padding:.6rem 1rem;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer">${ic(I.printer, 14)} Print</button>
       <button id="rpt-csv" style="display:inline-flex;align-items:center;gap:.4rem;background:var(--acc-primary);color:#fff;border:none;border-radius:9px;padding:.6rem 1.2rem;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer">${ic(I.download, 14)} Download CSV</button></div>`, true);
-    document.getElementById('rpt-print').addEventListener('click', () => { const t = document.body.innerHTML; document.body.innerHTML = `<div style="padding:2rem">${buildReportData(fields)}</div>`; window.print(); document.body.innerHTML = t; location.reload(); });
+    document.getElementById('rpt-print').addEventListener('click', () => UthengaPaper.report(name, `${D.property_name || ''}, ${fmtFull(D.from)} to ${fmtFull(D.to)}`, buildReportData(fields)));
     document.getElementById('rpt-csv').addEventListener('click', () => {
       const text = document.querySelector('.acc-intel-modal-bd').innerText;
       const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
@@ -11051,6 +11051,7 @@ $payStatusBadge = [
     }));
   });
   </script>
+<script src="<?= BASE_URL ?>assets/js/paper.js?v=<?= uthenga_asset_version('assets/js/paper.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
 </body>
 </html>

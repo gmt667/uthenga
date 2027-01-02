@@ -176,11 +176,11 @@ else renderDashboardChromeStart(['title' => (string) $bk['listing_title'], 'acti
         <dl class="tk-facts"><div><dt>Name</dt><dd><?= e($pass['holder']) ?></dd></div><?php foreach ($facts as $label => $value): ?><div><dt><?= e($label) ?></dt><dd><?= e($value) ?></dd></div><?php endforeach; ?></dl>
       </div>
       <div class="tk-stub">
+        <img class="tk-logo" src="<?= BASE_URL ?>assets/images/logo-light.png" alt="Uthenga" width="356" height="285">
         <?php if ($off !== ''): ?><p class="tk-off"><?= e($off) ?></p>
         <?php elseif ($pass['code'] !== ''): ?><div class="qr-code" data-qr="<?= e($pass['code']) ?>" role="img" aria-label="Entry code"></div><p><?= $hint ?>. It works once.</p>
         <?php else: ?><p><?= $hint ?>.</p><?php endif; ?>
         <p class="tk-no"><?= e($pass['id']) ?><?= count($passes) > 1 ? '<br>' . ($n + 1) . ' of ' . count($passes) : '' ?></p>
-        <img src="<?= BASE_URL ?>assets/images/favicon.png" alt="Uthenga" width="34" height="34">
       </div>
     </article>
   <?php endforeach; ?>

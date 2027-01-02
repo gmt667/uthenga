@@ -3248,7 +3248,7 @@ var BusOps = (function () {
 
   function exportReport(format) {
     if (format === 'pdf') {
-      window.print();
+      UthengaPaper.report(document.getElementById('rpt-title').textContent, <?= json_encode(uthenga_vendor_business_name((string) $_SESSION['user_id']), JSON_HEX_TAG) ?>, '<table>' + document.getElementById('rpt-table-head').parentNode.innerHTML + '</table>');
       return;
     }
     var rows = [];
@@ -3659,6 +3659,7 @@ var BusOps = (function () {
 
 
 
+<script src="<?= BASE_URL ?>assets/js/paper.js?v=<?= uthenga_asset_version('assets/js/paper.js') ?>"></script>
 <script src="<?= BASE_URL ?>assets/js/console-menu.js?v=<?= uthenga_asset_version('assets/js/console-menu.js') ?>"></script>
 </body>
 </html>

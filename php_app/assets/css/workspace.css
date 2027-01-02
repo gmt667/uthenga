@@ -214,3 +214,14 @@ body:has(.sh-bar:not([hidden])) { padding-bottom: 72px; } .ws-form .sh-pay label
 .vv__pic { display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: var(--clr-surface2, #e7eef3); } .vv__pic img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .vv label small { display: block; color: var(--clr-text-soft); } .vv form > div { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .5rem; } .vv .form-control { flex: 1 1 240px; min-width: 0; }
 @media (max-width: 620px) { .vv li { grid-template-columns: 1fr; gap: .8rem; } .vv__pic { max-width: 220px; } }
+
+/* The logo on tickets, receipts and anything printed from a dashboard */
+.tk-stub .tk-logo { width: auto; height: 84px; border-radius: 0; } .rc-logo { display: block; width: auto; height: 96px; margin: 0 0 1rem; }
+.pr-head { display: none; } @page { margin: 12mm; }
+@media print {
+  .pr-head { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 24px; margin: 0 0 18px; padding: 0 0 12px; border-bottom: 2px solid #06283d; color: #06283d; }
+  .pr-head img { width: auto; height: 76px; } .pr-head strong { display: block; font: 700 22px/1.2 var(--font-display); }
+  .vw-page:has(.tk-page, .qr-poster) .pr-head, .no-print, .office-tabs, .inc-pick, .so-help { display: none !important; }
+  .vw-page { margin: 0 !important; } html[data-theme="dark"] body.vw { background: #fff; }
+  .tk-stub .tk-logo, .rc-logo, .pr-head img { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
