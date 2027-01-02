@@ -4,6 +4,7 @@
  * Only lasting facts. Prices, opening times and road conditions change, so they are never kept here.
  * name => [district, region, themes, other names, about, to do]
  */
+require_once __DIR__ . '/tourism_places.php';
 const UTHENGA_GUIDE = [
     'Lake Malawi' => ['', '', 'beach water', ['the lake', 'lakeshore'], 'Runs down most of the country and holds more kinds of fish than any other lake, most of them bright little cichlids. The beaches with the most places to stay are Mangochi, Cape Maclear, Salima and Nkhata Bay.', 'Swim, snorkel, dive, kayak or take a dhow.'],
     'Cape Maclear' => ['Mangochi', 'South', 'beach water romance family', ['chembe'], 'A long sandy bay beside a fishing village, inside Lake Malawi National Park, a World Heritage Site.', 'Snorkel with the fish at Otter Point and Thumbi Island, kayak, and watch the sun go down over the water.'],
@@ -59,6 +60,13 @@ function uthenga_guide_place(string $text): ?array
         foreach (UTHENGA_GUIDE as $name => $row) foreach ([$name, ...$row[3]] as $n) $names[mb_strtolower($n)] = $name;
         uksort($names, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
     }
-    foreach ($names as $n => $name) if (preg_match('/\b' . preg_quote((string) $n, '/') . '\b/u', mb_strtolower($text))) return ['name' => $name, 'district' => UTHENGA_GUIDE[$name][0], 'region' => UTHENGA_GUIDE[$name][1], 'about' => UTHENGA_GUIDE[$name][4], 'do' => UTHENGA_GUIDE[$name][5]];
-    return null;
+    $text = mb_strtolower($text);
+    $in = static fn(string $n): bool => preg_match('/\b' . preg_quote(mb_strtolower($n), '/') . '\b/u', $text) === 1;
+    $found = '';
+    foreach ($names as $n => $name) if ($in((string) $n)) { $found = (string) $n; break; }
+    // Smaller places have a page of their own. The longer name wins: Fort Mangochi is not Mangochi.
+    foreach (UTHENGA_PLACES as $p) if (strlen($p['n']) > strlen($found) && $in($p['n'])) return ['name' => $p['n'], 'district' => $p['d'], 'region' => $p['r'], 'about' => $p['about'][0], 'do' => implode('. ', array_slice($p['do'], 0, 2)) . '.'];
+    if ($found === '') return null;
+    $name = $names[$found];
+    return ['name' => $name, 'district' => UTHENGA_GUIDE[$name][0], 'region' => UTHENGA_GUIDE[$name][1], 'about' => UTHENGA_GUIDE[$name][4], 'do' => UTHENGA_GUIDE[$name][5]];
 }

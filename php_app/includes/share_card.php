@@ -6,8 +6,9 @@
 require_once __DIR__ . '/public_components.php';
 require_once __DIR__ . '/whats_on.php';
 require_once __DIR__ . '/shared_taxi.php';
+require_once __DIR__ . '/tourism_places.php';
 
-/** Everything a card needs, or null when there is nothing public with that number. $kind is listing, on or taxi. */
+/** Everything a card needs, or null when there is nothing public with that number. $kind is listing, on, taxi or place. */
 function uthenga_share_facts(string $kind, string $id): ?array
 {
     $day = static fn(?string $date, ?string $time = ''): string => $date && ($at = strtotime($date)) ? date('l j F Y', $at) . ($time ? ', ' . substr($time, 0, 5) : '') : '';
@@ -16,6 +17,8 @@ function uthenga_share_facts(string $kind, string $id): ?array
         $w = uthenga_table_exists('uthenga_whats_on') ? dbQueryOne('SELECT * FROM uthenga_whats_on WHERE id = ? AND is_active = 1', [$id]) : null;
         if ($w) $card = ['title' => uthenga_whats_on_title($w), 'when' => $w['kind'] === 'bus' ? '' : (!empty($w['ends_on']) ? uthenga_days_say($w['starts_on'], $w['ends_on'], true) : $day($w['starts_on'], $w['starts_at'])), 'where' => $w['kind'] === 'bus' ? '' : implode(', ', array_filter([$w['venue'], stripos((string) $w['venue'], (string) $w['city']) === false ? $w['city'] : ''])),
             'price' => $w['price_from'] !== null ? 'From ' . formatMWK((float) $w['price_from']) : '', 'picture' => (string) $w['image_url'], 'look' => (string) $w['kind'], 'about' => (string) $w['about'], 'url' => 'whats-on.php?id=' . rawurlencode($id)];
+    } elseif ($kind === 'place') {
+        if ($p = uthenga_place($id)) $card = ['title' => $p['n'], 'when' => $p['line'], 'where' => $p['d'] . ' district, Malawi', 'price' => '', 'picture' => uthenga_place_photo($id), 'look' => 'music', 'about' => $p['line'], 'url' => uthenga_place_url($id)];
     } elseif ($kind === 'taxi') {
         $t = UthengaTaxi::trip($id);
         if ($t) $card = ['title' => $t['pickup_location'] . ' to ' . $t['destination'], 'when' => $day($t['departure_datetime'], date('H:i', strtotime($t['departure_datetime']))), 'where' => 'Shared taxi', 'price' => formatMWK((float) $t['price_per_seat']) . ' a seat', 'picture' => (string) ($t['image_url'] ?? ''), 'look' => 'bus', 'about' => '', 'url' => 'mbanda/trip_detail.php?id=' . rawurlencode($id)];

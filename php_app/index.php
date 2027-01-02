@@ -92,7 +92,7 @@ require_once __DIR__ . '/includes/header.php';
   <?php if ($photos): ?><div class="ut-wrap ut-hero__credit"><?php if (count($photos) > 1 && count($posters) < 2): ?><button type="button" class="ut-bill__pause" aria-label="Stop the slideshow" title="Stop the slideshow" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path class="ut-bill__stop" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="ut-bill__go" d="M8 5l11 7-11 7z"/></svg></button><?php endif; ?><?php foreach ($photos as $i => $photo): ?><p<?= $i ? ' hidden' : '' ?>><?= ut_hero_credit($photo) ?></p><?php endforeach; ?></div><?php endif; ?>
 </section>
 
-<?php ut_best_2027(BASE_URL . 'tourism.php'); ?>
+<?php ut_best_2027(); ?>
 
 <section class="ut-section" id="events">
   <div class="ut-wrap">

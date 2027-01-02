@@ -11,6 +11,8 @@ foreach (dbQuery("SELECT l.id, l.vendor_id, l.listing_type, l.meta FROM listings
     if (marketplace_resolve_entity($l['listing_type'] === 'accommodation' ? 'property' : $l['listing_type'], (string) $l['id'])) $pages['event-details.php?' . http_build_query(['type' => $l['listing_type'] === 'accommodation' ? 'property' : $l['listing_type'], 'id' => $l['id']])] = '';
 }
 foreach (uthenga_whats_on([], 1000) as $w) $pages['whats-on.php?id=' . rawurlencode((string) $w['id'])] = '';
+require_once __DIR__ . '/includes/tourism_places.php';
+foreach (array_keys(UTHENGA_PLACES) as $slug) $pages[uthenga_place_url($slug)] = '';
 header('Content-Type: application/xml; charset=UTF-8'); header('Cache-Control: public, max-age=3600');
 echo '<?xml version="1.0" encoding="UTF-8"?>', "\n", '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', "\n";
 foreach (array_keys($pages) as $page) echo '  <url><loc>', htmlspecialchars(PUBLIC_BASE_URL . $page, ENT_XML1), "</loc></url>\n";

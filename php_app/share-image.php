@@ -4,7 +4,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/includes/share_card.php';
 session_write_close();
 $kind = (string) ($_GET['of'] ?? ''); $id = trim((string) ($_GET['id'] ?? ''));
-$card = in_array($kind, ['listing', 'on', 'taxi'], true) && $id !== '' && strlen($id) <= 100 ? uthenga_share_facts($kind, $id) : null;
+$card = in_array($kind, ['listing', 'on', 'taxi', 'place'], true) && $id !== '' && strlen($id) <= 100 ? uthenga_share_facts($kind, $id) : null;
 $jpg = '';
 if ($card && function_exists('imagettftext')) {
     $folder = __DIR__ . '/cache/share'; $name = $folder . '/' . substr(sha1($kind . '|' . $id), 0, 20); $file = $name . '-' . $card['mark'] . '.jpg';

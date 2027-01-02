@@ -37,6 +37,12 @@ final class UthengaAmai
     public static function answer(string $message, array &$memory): array
     {
         $text = mb_strtolower(trim(preg_replace('/\s+/', ' ', $message)));
+        // Only the name of a place, with or without "tell me about": its page says it best.
+        $only = trim((string) preg_replace('/^(?:please |can you )?(?:tell me (?:more )?about|what is(?: it like)?(?: at| in)?|what\'s|where is|about|show me|visit(?:ing)?|i want to (?:visit|see)) (?:the )?|[ ?.!]+$/', '', $text));
+        foreach (UTHENGA_PLACES as $slug => $p) if (mb_strtolower($p['n']) === $only && !isset(UTHENGA_GUIDE[$p['n']])) {
+            $memory = ['kind' => '', 'place' => $p['n']] + array_intersect_key($memory, ['town' => 1, 'at' => 1]);
+            return ['reply' => $p['about'][0] . ' It is in ' . $p['d'] . ' district. Best time to go: ' . $p['when'], 'items' => [['title' => $p['n'], 'about' => $p['line'], 'left' => '', 'price' => '', 'image' => BASE_URL . uthenga_place_photo($slug, true), 'url' => uthenga_place_url($slug)]], 'links' => [['See it on the map', 'tourism.php#' . $slug], ['Plan a trip to ' . $p['n'], 'trip-planner.php?to=' . urlencode($p['n'])]], 'ask' => ['How far is ' . $p['n'] . ' from Lilongwe?', 'Where can I stay in ' . $p['d'] . '?']];
+        }
         [$text, $chichewa] = amai_english($text);
         [$text, $guess] = amai_spell($text, self::places());
         // "How much is it?" is about the thing we were just talking about.
@@ -127,7 +133,7 @@ final class UthengaAmai
             // An animal asked for by name puts the places known for it first.
             if (preg_match('/\b(elephant|hippo|lion|rhino|zebra|bird|waterfall|snorkel|dive|kayak|museum)/', $text, $m)) uasort($rows, static fn(array $a, array $b): int => (int) (stripos($b[4] . $b[5], $m[1]) !== false) <=> (int) (stripos($a[4] . $a[5], $m[1]) !== false));
             $items = [];
-            foreach (array_slice($rows, 0, 6, true) as $name => $g) $items[] = ['title' => $name, 'about' => implode(', ', array_filter([$g[0] !== $name ? $g[0] : '', $g[1]])) . '. ' . $g[5], 'left' => '', 'price' => '', 'image' => '', 'url' => 'ai/chat.php?q=' . rawurlencode('Tell me about ' . $name)];
+            foreach (array_slice($rows, 0, 6, true) as $name => $g) $items[] = ['title' => $name, 'about' => implode(', ', array_filter([$g[0] !== $name ? $g[0] : '', $g[1]])) . '. ' . $g[5], 'left' => '', 'price' => '', 'image' => ($page = uthenga_place_named($name)) ? BASE_URL . uthenga_place_photo($page, true) : '', 'url' => $page ? uthenga_place_url($page) : 'ai/chat.php?q=' . rawurlencode('Tell me about ' . $name)];
             return ['reply' => ($theme !== '' ? UTHENGA_GUIDE_THEMES[$theme][1] : 'For a first look at Malawi') . ', I would start with these.', 'items' => $items, 'links' => [['See the map', 'tourism.php'], ['Plan a trip', 'trip-planner.php']], 'ask' => ['Best beaches in Malawi', 'Where can I see elephants?', 'Mountains to hike']];
         }
         // Things our own data cannot know. The web can, if searching it is switched on; otherwise say so.
@@ -208,6 +214,7 @@ final class UthengaAmai
         $all = ['Cape Maclear' => 'Cape Maclear', 'Lake Malawi' => 'Lake Malawi', 'the lake' => 'Lake Malawi', 'Mzuzu' => 'Mzuzu', 'Nyika' => 'Nyika', 'Likoma' => 'Likoma'];
         foreach (uthenga_malawi_districts() as $d) foreach ([$d['district'], $d['city'], ...($d['aliases'] ?? [])] as $name) if (strlen((string) $name) > 3) $all[$name] = $d['district'];
         foreach (UTHENGA_GUIDE as $name => $g) foreach ([$name, ...$g[3]] as $n) $all[$n] ??= $name;
+        foreach (UTHENGA_PLACES as $p) $all[$p['n']] ??= $p['n'];
         uksort($all, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
         return $all;
     }
@@ -301,7 +308,7 @@ final class UthengaAmai
             $items = array_slice(array_merge(array_slice(self::listings('event', $w), 0, 2), array_slice(self::listings('accommodation', $w), 0, 2), array_slice(self::listings('tour', $w), 0, 2)), 0, 5);
             $spot = uthenga_guide_place($w['place']);
             $about = $spot ? $spot['about'] . ' ' . $spot['do'] : (current(array_filter(uthenga_malawi_districts(), static fn(array $d): bool => $d['district'] === $w['place']))['summary'] ?? '');
-            return ['reply' => trim($about . ($items ? ' Here is what I found there.' : ' Nothing there is on sale on Uthenga yet.')), 'items' => $items, 'links' => [['Plan a trip to ' . $w['place'], $plan]], 'ask' => ['Where can I stay in ' . $w['place'] . '?', 'Buses to ' . ($spot['district'] ?? '' ?: $w['place'])]];
+            return ['reply' => trim($about . ($items ? ' Here is what I found there.' : ' Nothing there is on sale on Uthenga yet.')), 'items' => $items, 'links' => [...(($page = uthenga_place_named($w['place'])) ? [['Photo and more about ' . UTHENGA_PLACES[$page]['n'], uthenga_place_url($page)]] : []), ['Plan a trip to ' . $w['place'], $plan]], 'ask' => ['Where can I stay in ' . $w['place'] . '?', 'Buses to ' . ($spot['district'] ?? '' ?: $w['place'])]];
         }
         // Only a day or a budget: show what fits it.
         if ($w['start'] !== '' || $w['budget']) {
