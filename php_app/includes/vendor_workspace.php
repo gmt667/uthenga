@@ -105,7 +105,7 @@ function vendor_attention(string $vendorId): array
     }
     if (uthenga_table_exists('tie_events_events')) foreach (dbQuery("SELECT e.id, e.title FROM tie_events_events e WHERE e.vendor_id = ? AND e.status = 'DRAFT' ORDER BY e.updated_at DESC LIMIT 2", [$vendorId]) as $d) $todo[] = [$d['title'] . ' is not on sale yet.', 'Finish it', 'vendor/events.php?go=edit&id=' . rawurlencode($d['id'])];
     foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 1", [$vendorId]) as $tour) {
-        if (!uthenga_tour_open_dates($tour)) $todo[] = ["{$tour['title']} has no future dates, so nobody can book it.", 'Add dates', 'vendor/tours-control-center.php?tour=' . rawurlencode($tour['id'])];
+        if (!uthenga_tour_open_dates($tour)) $todo[] = ["{$tour['title']} has no days to come, so nobody can book it.", 'Add days', 'vendor/tours.php?go=edit&id=' . rawurlencode($tour['id']) . '#when'];
     }
     if (uthenga_table_exists('tie_bus_timetable')) {
         require_once __DIR__ . '/trips.php';

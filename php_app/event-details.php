@@ -73,7 +73,7 @@ if ($kind === 'event') {
 } elseif ($kind === 'accommodation') {
     $rooms = dbQuery('SELECT id, room_name, description, price_per_night, max_occupancy, amenities, room_images, total_rooms, sold_by, dorms, beds_each, sleeps_who FROM room_types WHERE listing_id = ? AND is_active = 1 ORDER BY sort_order, id', [$id]);
 } else {
-    foreach (uthenga_tour_open_dates($listing) as $day) $dates[$day] = uthenga_tour_places_left($listing, $day);
+    $dates = uthenga_tour_places($listing, uthenga_tour_open_dates($listing));
 }
 $live = uthenga_places_left($listing);
 $openTickets = array_filter($tickets, static fn(array $t): bool => $t['open']);
@@ -101,7 +101,7 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
     <?php if (!empty($meta['teams'])) { require_once __DIR__ . '/includes/teams.php'; if ($sides = uthenga_match_teams($meta['teams'], (string) ($meta['category'] ?? ''))) echo ut_match($sides); } ?>
     <p class="ld-line">
       <?php if ($when): ?><strong><?= $kind === 'event' && !empty($lastDay) && $lastDay > $when ? date('j F', $when) . ' to ' . date('j F Y', $lastDay) : date('l j F Y', $when) ?><?= !empty($meta['time']) ? ', ' . e((string) $meta['time']) : '' ?></strong><?php endif; ?>
-      <?php if ($kind === 'tour'): $days = max(1, (int) ($meta['durationDays'] ?? 1)); ?><strong><?= $days === 1 ? 'One day' : $days . ' days' ?></strong><?php endif; ?>
+      <?php if ($kind === 'tour'): ?><strong><?= e(implode(', ', array_filter([(string) ($meta['tourKind'] ?? ''), (string) (empty($meta['tourKind']) ? uthenga_tour_length($meta) : strtolower(uthenga_tour_length($meta)))]))) ?></strong><?php endif; ?>
       <span><?= e($listing['location']) ?></span>
       <?php if ($live && !$over && $live['items']): ?><?= ut_left($live['total'], $live['unit'], $id . ':total', $live['when']) ?><?php endif; ?>
       <?php if ($reviews): ?><a href="#reviews"><?= number_format($score, 1) ?> out of 5 from <?= count($reviews) ?> <?= count($reviews) === 1 ? 'review' : 'reviews' ?></a><?php endif; ?>
@@ -138,10 +138,10 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
       <?php else: ?>
       <form data-book="create_booking" data-price="<?= $from ?>">
         <fieldset><legend class="sr-only">Which date?</legend>
-          <?php $first = true; foreach ($dates as $day => $left): ?>
+          <?php $first = true; $shown = 0; foreach ($dates as $day => $left): if ($shown++ === 6): ?><details class="ld-later"><summary>More days</summary><?php endif; ?>
             <label class="ld-pick<?= $left > 0 ? '' : ' is-shut' ?>"><input type="radio" name="tour_date" value="<?= e($day) ?>" data-price="<?= $from ?>" data-min="1" data-max="<?= max(1, $left) ?>" <?= $left > 0 ? ($first ? 'checked' : '') : 'disabled' ?>>
               <span><strong><?= date('l j F', strtotime($day)) ?></strong><?= ut_left($left, 'place', $id . ':' . $day) ?></span></label>
-          <?php if ($left > 0) $first = false; endforeach; ?>
+          <?php if ($left > 0) $first = false; endforeach; if ($shown > 6) echo '</details>'; ?>
         </fieldset>
         <?php $openTickets = array_filter($dates, static fn(int $l): bool => $l > 0); if ($openTickets): ?>
         <div class="ld-row"><label for="ld-qty">How many people?</label><input id="ld-qty" name="quantity" type="number" value="1" min="1" max="20" inputmode="numeric" required></div>
@@ -201,12 +201,16 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
 
     <?php if ($programme): ?><section><h2>Programme</h2><ol class="ld-days"><?php foreach ($programme as $item): ?><li><b><?= e((string) ($item['time'] ?? '')) ?></b><div><h3><?= e((string) ($item['title'] ?? $item['name'] ?? '')) ?></h3><p><?= e((string) ($item['description'] ?? '')) ?></p></div></li><?php endforeach; ?></ol></section><?php endif; ?>
 
+    <?php if ($kind === 'tour' && !empty($meta['included'])): ?><section><h2>What the price includes</h2><p><?= nl2br(e((string) $meta['included'])) ?></p></section><?php endif; ?>
+    <?php if ($kind === 'tour'): $facts = array_filter([!empty($meta['leaves']) ? 'It leaves at ' . $meta['leaves'] . '.' . (!empty($meta['meetingPoint']) ? ' Be there fifteen minutes early.' : '') : '', !empty($meta['maxGroupSize']) ? 'The group is ' . (int) $meta['maxGroupSize'] . ' people at most.' : '', !empty($meta['bring']) ? 'Bring: ' . $meta['bring'] : '',
+        ['refund_before_event' => 'You can ask for your money back until the day before.', 'no_refunds' => 'Places are not refunded, unless the tour is cancelled.'][$meta['rules']['refund_policy'] ?? ''] ?? '']); ?>
+      <section><h2>Good to know</h2><ul class="ld-know"><?php foreach ($facts as $f): ?><li><?= e($f) ?></li><?php endforeach; ?></ul></section><?php endif; ?>
     <?php if ($kind === 'event'): $r = (array) ($meta['rules'] ?? []); $facts = array_filter([
         !empty($meta['doorsOpen']) ? 'The gates open at ' . substr((string) $meta['doorsOpen'], 0, 5) . '.' : '', !empty($meta['endTime']) ? 'It ends at about ' . $meta['endTime'] . '.' : '',
         in_array($r['age_restriction'] ?? '', ['18+', '21+'], true) ? 'Only for people aged ' . rtrim($r['age_restriction'], '+') . ' and over.' : '', !empty($r['id_verification_required']) ? 'Bring your ID. It is checked at the gate.' : '',
         ['refund_before_event' => 'You can ask for your money back until the day before.', 'no_refunds' => 'Tickets are not refunded, unless the event is cancelled.', 'custom' => (string) ($r['refund_custom_text'] ?? '')][$r['refund_policy'] ?? ''] ?? '']);
       if ($facts): ?><section><h2>Good to know</h2><ul class="ld-know"><?php foreach ($facts as $f): ?><li><?= e($f) ?></li><?php endforeach; ?></ul></section><?php endif; endif; ?>
-    <section><h2>Where it is</h2><p><?= e($listing['location']) ?><?= $kind === 'event' && !empty($meta['venueAddress']) && stripos((string) $listing['location'], $meta['venueAddress']) === false ? '. ' . e($meta['venueAddress']) : '' ?></p>
+    <section><h2>Where it is</h2><p><?= $kind === 'tour' && !empty($meta['meetingPoint']) ? 'You meet at ' . e((string) $meta['meetingPoint']) . '. ' : '' ?><?= e($listing['location']) ?><?= $kind === 'event' && !empty($meta['venueAddress']) && stripos((string) $listing['location'], $meta['venueAddress']) === false ? '. ' . e($meta['venueAddress']) : '' ?></p>
       <p class="ld-links"><a href="https://www.google.com/maps/search/?api=1&amp;query=<?= isset($meta['coordinates']['lat'], $meta['coordinates']['lng']) ? rawurlencode($meta['coordinates']['lat'] . ',' . $meta['coordinates']['lng']) : rawurlencode($listing['location'] . ', Malawi') ?>" target="_blank" rel="noopener">Open in Google Maps</a> <a href="<?= BASE_URL ?>bus-tickets.php">Find a bus</a> <a href="<?= BASE_URL ?>mbanda/index.php">Share a taxi</a><?php if ($kind === 'event'): ?> <a href="<?= BASE_URL ?>hotels.php">Find somewhere to stay</a><?php endif; ?></p></section>
 
     <section><h2><?= $kind === 'event' ? 'Who is running it' : 'Who runs it' ?></h2><p><?= e((string) $listing['vendor_name']) ?></p>

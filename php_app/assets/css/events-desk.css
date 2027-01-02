@@ -14,3 +14,5 @@
 }
 @media print { .ed-head { grid-template-columns: 1fr; margin-bottom: 1rem; } .ed-head > img, .ed-types, .ed-tally { display: none !important; } }
 .vw main .ed-form > h2:first-of-type { margin-top: 2.4rem; } .ed-ticket .form-label { margin-bottom: .4rem; } .ed-form > .ed-save { width: 100%; }
+.ed-pics { display: flex; flex-wrap: wrap; gap: .9rem; margin: 0 0 1rem; padding: 0; list-style: none; } .ed-pics img { display: block; width: 130px; height: 92px; object-fit: cover; border-radius: 8px; } .ed-long { display: grid; grid-template-columns: 1fr 1.2fr; gap: .5rem; } .ed-dates { width: 100%; margin: 1.2rem 0 0; padding: 0; border: 0; } .ed-dates legend { padding: 0; } .ed-form .ed-three { width: 100%; } .ed-form > .ed-three { grid-template-columns: repeat(3, 1fr); } .st-rooms h2 a { color: inherit; } .st-rooms h2 a:hover { text-decoration: underline; }
+@media (max-width: 700px) { .ed-form > .ed-three { grid-template-columns: 1fr 1fr; } .ed-form > .ed-three > div:first-child { grid-column: auto; } .ed-form > .ed-three > div:last-child { grid-column: 1 / -1; } }

@@ -18,24 +18,53 @@ function uthenga_is_unsellable_sample(string $vendorId): bool {
 }
 
 /** Dates a tour can still be booked on, oldest first. */
-function uthenga_tour_open_dates(array $listing): array {
+const TOUR_AHEAD = 90; // how many days of a weekly tour are on sale
+
+/** The days a tour runs between two dates: single days and days of the week, without the cancelled ones. */
+function uthenga_tour_dates(array $listing, string $from, string $to): array {
     $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
-    $dates = array_filter((array) ($meta['datesAvailable'] ?? []), static fn($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && $d > date('Y-m-d'));
+    $dates = array_filter((array) ($meta['datesAvailable'] ?? []), static fn($d) => is_string($d) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $d) && $d >= $from && $d <= $to);
+    $days = array_map('intval', (array) ($meta['weekly']['days'] ?? [])); $until = (string) ($meta['weekly']['until'] ?? '');
+    $last = min($to, date('Y-m-d', strtotime(uthenga_malawi('Y-m-d') . ' +' . TOUR_AHEAD . ' days')), $until !== '' ? $until : '9999-12-31');
+    if ($days) for ($d = $from; $d <= $last; $d = date('Y-m-d', strtotime($d . ' +1 day'))) if (in_array((int) date('N', strtotime($d)), $days, true)) $dates[] = $d;
+    $dates = array_values(array_unique(array_diff($dates, (array) ($meta['closedDates'] ?? []))));
     sort($dates);
-    return array_values(array_unique($dates));
+    return $dates;
 }
 
-/** Places left on one tour date. Unpaid bookings hold a place for 15 minutes. */
-function uthenga_tour_places_left(array $listing, string $date): int {
+/** The days people can still book. Most tours close the evening before; some take people until an hour before they leave. */
+function uthenga_tour_open_dates(array $listing): array {
     $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
-    $row = dbQueryOne(
-        "SELECT COALESCE(SUM(quantity), 0) AS taken FROM bookings
-         WHERE listing_id = ? AND LOWER(booking_status) <> 'cancelled'
-           AND COALESCE(JSON_UNQUOTE(JSON_EXTRACT(details, '$.tour_date')), JSON_UNQUOTE(JSON_EXTRACT(details, '$.tourDate'))) = ?
-           AND (LOWER(payment_status) = 'paid' OR (LOWER(payment_status) = 'pending' AND created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)))",
-        [$listing['id'], $date]
-    );
-    return max(0, (int) ($meta['maxGroupSize'] ?? 0) - (int) ($row['taken'] ?? 0));
+    $today = uthenga_malawi('Y-m-d');
+    $late = !empty($meta['sameDay']) && uthenga_malawi('H:i', '+1 hour') < (string) ($meta['leaves'] ?? '') && uthenga_malawi('Y-m-d', '+1 hour') === $today;
+    return uthenga_tour_dates($listing, $late ? $today : date('Y-m-d', strtotime($today . ' +1 day')), '9999-12-31');
+}
+
+/** "3 hours", "One day" or "4 days". */
+function uthenga_tour_length(array $meta): string {
+    if (($h = (int) ($meta['hours'] ?? 0)) > 0) return $h === 1 ? 'One hour' : $h . ' hours';
+    $days = max(1, (int) ($meta['durationDays'] ?? 1));
+    return $days === 1 ? 'One day' : $days . ' days';
+}
+
+/** Places left on each of these tour dates. Unpaid bookings hold a place for 15 minutes; people the owner booked keep theirs. */
+function uthenga_tour_places(array $listing, array $dates): array {
+    $meta = is_array($listing['meta'] ?? null) ? $listing['meta'] : (json_decode((string) ($listing['meta'] ?? '{}'), true) ?: []);
+    $size = (int) ($meta['maxGroupSize'] ?? 0); $taken = [];
+    if ($dates) foreach (dbQuery(
+        "SELECT COALESCE(JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.tour_date')), JSON_UNQUOTE(JSON_EXTRACT(b.details, '$.tourDate'))) AS d,
+                GREATEST(0, b.quantity - (SELECT COUNT(*) FROM event_tickets t WHERE t.booking_id = b.id AND t.status IN ('CANCELLED', 'REFUNDED'))) AS n FROM bookings b
+         WHERE b.listing_id = ? AND LOWER(b.booking_status) <> 'cancelled'
+           AND (LOWER(b.payment_status) = 'paid' OR b.payment_gateway = 'desk' OR (LOWER(b.payment_status) = 'pending' AND b.created_at > DATE_SUB(NOW(), INTERVAL 15 MINUTE)))",
+        [$listing['id']]
+    ) as $row) $taken[(string) $row['d']] = ($taken[(string) $row['d']] ?? 0) + (int) $row['n'];
+    $left = [];
+    foreach ($dates as $d) $left[$d] = max(0, $size - ($taken[$d] ?? 0));
+    return $left;
+}
+
+function uthenga_tour_places_left(array $listing, string $date): int {
+    return uthenga_tour_places($listing, [$date])[$date];
 }
 
 function uthenga_event_groups(): array {

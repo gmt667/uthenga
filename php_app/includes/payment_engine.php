@@ -221,7 +221,7 @@ class UthengaPaymentEngine {
             $listing = dbQueryOne('SELECT * FROM listings WHERE id = ?', [$booking['listing_id']]) ?: [];
             $date = (string) (json_decode((string) $booking['details'], true)['tour_date'] ?? '');
             $held = strtotime((string) dbQueryOne('SELECT NOW() AS n')['n']) - strtotime((string) $booking['created_at']) < 900;
-            if ($date <= date('Y-m-d') || (!$held && uthenga_tour_places_left($listing, $date) < (int) $booking['quantity'])) {
+            if (!in_array($date, uthenga_tour_open_dates($listing), true) || (!$held && uthenga_tour_places_left($listing, $date) < (int) $booking['quantity'])) {
                 throw new UthengaPaymentRejected('There is no longer room on that date. Please book another one.');
             }
         }
@@ -921,7 +921,7 @@ class UthengaPaymentEngine {
         if ($bookingId !== '' && uthenga_table_exists('bookings')) {
             // Tickets that are gone by the time the money arrives: the money goes back instead.
             $late = false;
-            if ($intent['service_type'] === 'event' && ($was = dbQueryOne('SELECT * FROM bookings WHERE id = ? OR booking_code = ?', [$bookingId, $bookingId]))) { require_once __DIR__ . '/event_desk.php'; $late = event_late_money($was); }
+            if (in_array($intent['service_type'], ['event', 'tour'], true) && ($was = dbQueryOne('SELECT * FROM bookings WHERE id = ? OR booking_code = ?', [$bookingId, $bookingId]))) { require_once __DIR__ . '/event_desk.php'; $late = event_late_money($was); }
             if (!$late) dbExecute("
                 UPDATE bookings
                 SET booking_status = 'confirmed', payment_status = 'Paid', updated_at = NOW()

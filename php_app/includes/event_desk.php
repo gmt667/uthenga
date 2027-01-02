@@ -273,7 +273,7 @@ function event_sell(string $vendorId, string $id, array $in): string
 
 function event_ticket(string $vendorId, string $ticket): array
 {
-    return dbQueryOne('SELECT t.*, l.vendor_id, l.title, b.customer_id, b.customer_name, b.payment_gateway, b.payment_status, b.booking_status, b.quantity, b.total_price, b.details, b.listing_title, b.customer_email FROM event_tickets t INNER JOIN listings l ON l.id = t.listing_id INNER JOIN bookings b ON b.id = t.booking_id WHERE t.id = ? AND l.vendor_id = ? AND l.listing_type = \'event\' FOR UPDATE', [strtoupper($ticket), $vendorId]) ?: throw new RuntimeException('That ticket is not for your events.');
+    return dbQueryOne('SELECT t.*, l.vendor_id, l.title, b.customer_id, b.customer_name, b.payment_gateway, b.payment_status, b.booking_status, b.quantity, b.total_price, b.details, b.listing_title, b.customer_email FROM event_tickets t INNER JOIN listings l ON l.id = t.listing_id INNER JOIN bookings b ON b.id = t.booking_id WHERE t.id = ? AND l.vendor_id = ? AND l.listing_type IN (\'event\', \'tour\') FOR UPDATE', [strtoupper($ticket), $vendorId]) ?: throw new RuntimeException('That ticket is not one of yours.');
 }
 
 /** Lets someone in by name, for when the phone cannot scan, or undoes it. */
@@ -281,8 +281,8 @@ function event_let_in(string $vendorId, string $ticket, bool $in): string
 {
     return stay_once(static function () use ($vendorId, $ticket, $in): string {
         global $pdo; $t = event_ticket($vendorId, $ticket);
-        $door = array_values(array_filter(UthengaGate::doors($vendorId), static fn(array $d): bool => $d['id'] === $t['listing_id']))[0] ?? null;
-        if (!$door || !$door['open']) throw new RuntimeException('The gate opens on the day of the event.');
+        $door = array_values(array_filter(UthengaGate::doors($vendorId), static fn(array $d): bool => $d['id'] === $t['listing_id'] . (($on = (string) ((json_decode((string) $t['details'], true) ?: [])['tour_date'] ?? '')) !== '' ? '@' . $on : '')))[0] ?? null;
+        if (!$door || !$door['open']) throw new RuntimeException('You can let people in on the day itself.');
         if ($in) {
             $no = UthengaGate::admit($pdo, $t['id'], $vendorId, 'By name');
             if ($no !== '') throw new RuntimeException($no === 'ALREADY_CHECKED_IN' ? $t['holder_name'] . ' is already in.' : 'That ticket cannot be used. It was cancelled or never paid for.');
@@ -399,6 +399,17 @@ function event_cancel(string $vendorId, string $id, string $why): string
 /** A payment arrived after the event was cancelled, or after its tickets went to someone else. True when the money must go back. */
 function event_late_money(array $b): bool
 {
+    if ($b['listing_type'] === 'tour') {
+        // A tour holds an unpaid place for 15 minutes. After that it may be sold, or the day cancelled.
+        $listing = dbQueryOne('SELECT * FROM listings WHERE id = ?', [$b['listing_id']]) ?: []; $x = json_decode((string) $b['details'], true) ?: []; $day = (string) ($x['tour_date'] ?? '');
+        $shut = in_array($day, (array) ((json_decode((string) ($listing['meta'] ?? ''), true) ?: [])['closedDates'] ?? []), true);
+        $held = strtotime((string) dbQueryOne('SELECT NOW() AS n')['n']) - strtotime((string) $b['created_at']) < 900 && strtolower((string) $b['booking_status']) !== 'cancelled';
+        if (!$listing || $day === '' || (!$shut && ($held || uthenga_tour_places_left($listing, $day) >= (int) $b['quantity']))) return false;
+        dbExecute("UPDATE bookings SET booking_status = 'cancelled', payment_status = 'Paid', cancelled_at = NOW() WHERE id = ?", [$b['id']]);
+        uthenga_create_refund_ticket($b, $shut ? 'The payment arrived after that day of the tour was cancelled. Everything is due back.' : 'The payment arrived after the places went to someone else. Everything is due back.');
+        uthenga_notify_user((string) $b['customer_id'], 'tour', 'Your payment came too late', $b['listing_title'] . ($shut ? ' does not run on that day any more.' : ' had no places left.') . ' You will get all your money back.', 'dashboard.php');
+        return true;
+    }
     if ($b['listing_type'] !== 'event') return false;
     $off = (string) (dbQueryOne('SELECT status FROM tie_events_events WHERE listing_id = ? LIMIT 1', [$b['listing_id']])['status'] ?? '') === 'CANCELLED';
     $held = strtolower((string) $b['payment_status']) === 'pending' && strtolower((string) $b['booking_status']) !== 'cancelled';

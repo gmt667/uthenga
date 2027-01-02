@@ -43,7 +43,7 @@ function uthenga_places_left(array $listing): array
         return ['total' => array_sum($items), 'unit' => count($sorts) > 1 ? 'place' : (reset($sorts) ?: 'room'), 'when' => 'free tonight', 'items' => $items, 'units' => $units];
     }
     if ($kind === 'tour') {
-        foreach (uthenga_tour_open_dates($listing) as $day) $items[$day] = uthenga_tour_places_left($listing, $day);
+        $items = uthenga_tour_places($listing, uthenga_tour_open_dates($listing));
         foreach ($items as $day => $left) if ($left > 0) return ['total' => $left, 'unit' => 'place', 'when' => 'left on ' . date('j F', strtotime($day)), 'items' => $items];
         return ['total' => 0, 'unit' => 'place', 'when' => 'left', 'items' => $items];
     }

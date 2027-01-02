@@ -388,7 +388,7 @@ final class UthengaTieListingsRepository
     private function schedule(string $type, array $meta): array
     {
         if ($type === 'event') return ['date' => $meta['date'] ?? null, 'time' => $meta['time'] ?? null];
-        if ($type === 'tour') return ['dates_available' => is_array($meta['datesAvailable'] ?? null) ? array_values($meta['datesAvailable']) : [], 'duration_days' => $meta['durationDays'] ?? null];
+        if ($type === 'tour') return ['dates_available' => function_exists('uthenga_tour_open_dates') ? uthenga_tour_open_dates(['id' => '', 'meta' => $meta]) : array_values((array) ($meta['datesAvailable'] ?? [])), 'duration_days' => $meta['durationDays'] ?? null];
         if ($type === 'transport') return ['origin' => $meta['routeFrom'] ?? null, 'destination' => $meta['routeTo'] ?? null, 'departure_time' => $meta['departureTime'] ?? null, 'arrival_time' => $meta['arrivalTime'] ?? null, 'days' => is_array($meta['scheduleDays'] ?? null) ? array_values($meta['scheduleDays']) : []];
         return ['dates_available' => null, 'note' => 'Accommodation dates require Phase 4 inventory validation.'];
     }

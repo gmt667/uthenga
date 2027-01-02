@@ -33,7 +33,7 @@ function dashboard_vendor_services(string $vendorId, string $role): array
     $all = [
         'event' => ['Events and tickets', 'calendar', 'vendor/events.php?go=new'],
         'accommodation' => ['Rooms and stays', 'bed', 'vendor/stays.php'],
-        'tour' => ['Tours', 'map', 'vendor/tours-control-center.php'],
+        'tour' => ['Tours', 'map', 'vendor/tours.php?go=new'],
         'bus' => ['Buses', 'vehicle', 'vendor/trips.php?go=fleet'],
         'transport' => ['Taxi trips', 'vehicle', 'vendor/taxi.php'],
     ];
@@ -76,7 +76,7 @@ function dashboard_vendor_words(string $kind): array
         'event' => ['Your events', 'calendar', 'Tickets', 'Scan at the gate', 'Orders', 'Ticket buyers'],
         'transport' => ['Today', 'vehicle', 'Routes and fares', 'Scan a ticket', 'Bookings', 'Passengers'],
         'accommodation' => ['Today', 'bed', 'Rooms and prices', 'Scan a ticket', 'Bookings', 'Guests'],
-        'tour' => ['Your tours', 'map', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
+        'tour' => ['Your days', 'calendar', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
     ][$kind] ?? ['Home', 'grid', 'What you sell', 'Check people in', 'Bookings', 'Customers'];
 }
 
@@ -133,6 +133,13 @@ function renderDashboardChromeStart(array $options = []): void
         $after = ['Sell more tickets' => ['vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users']]];
         unset($services['mine']['event']);
     }
+    // A tour business: who comes on which day, and the tours themselves.
+    if ($kind === 'tour') {
+        $links = ['vendor/portal.php' => ['Your days', 'calendar'], 'vendor/tours.php?go=people' => ['Bookings', 'users'], 'vendor/tours.php?go=tours' => ['Tours and prices', 'map'], 'vendor/scan-tickets.php' => ['Check people in', 'shield'],
+            'vendor/promo-codes.php' => ['Promo codes', 'ticket'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star']];
+        $after = ['Get more bookings' => ['vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users']]];
+        unset($services['mine']['tour']);
+    }
     // A bus company: today's trips, when they run, who is on them. A taxi driver needs only the trips and the passengers.
     if ($kind === 'transport') {
         $taxi = isset($services['mine']['transport']) ? ['vendor/taxi.php' => ['Taxi trips', 'vehicle']] : [];
@@ -144,7 +151,7 @@ function renderDashboardChromeStart(array $options = []): void
     }
     // A business still being checked sees only what works for it now.
     $waiting = vendorStanding($vendorId) === 'waiting';
-    if ($waiting) { $links = ['vendor/portal.php' => ['Get ready', $words[1]]] + ($kind === 'tour' ? ['vendor/tours-control-center.php' => ['Tours', 'map']] : []) + ['vendor/poster.php' => ['Make a poster', 'image']]; $services = ['mine' => [], 'other' => []]; $after = []; }
+    if ($waiting) { $links = ['vendor/portal.php' => ['Get ready', $words[1]]] + ($kind === 'tour' ? ['vendor/tours.php?go=tours' => ['Tours and prices', 'map']] : []) + ['vendor/poster.php' => ['Make a poster', 'image']]; $services = ['mine' => [], 'other' => []]; $after = []; }
     $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys(dashboard_vendor_services($vendorId, $role)['mine']))), [$kind]);
     if ($waiting) $others = [];
     $link = static function (string $href, string $label, string $icon) use ($active): string {

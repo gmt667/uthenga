@@ -88,7 +88,7 @@ final class UthengaGate
                 $doors[] = ['id' => $l['id'], 'title' => $l['title'], 'kind' => 'event', 'when' => $from, 'open' => $from !== '' && $from <= $today && ($today <= $to || ($to === uthenga_malawi('Y-m-d', '-1 day') && (int) uthenga_malawi('G') < 6))]; // a show that runs past midnight keeps its gate
             } elseif ($l['listing_type'] === 'tour') {
                 $days = (int) ($meta['durationDays'] ?? 1);
-                foreach ((array) ($meta['datesAvailable'] ?? []) as $date) {
+                foreach (uthenga_tour_dates($l, $today, uthenga_malawi('Y-m-d', '+30 days')) as $date) {
                     if ($date < $today || $date > uthenga_malawi('Y-m-d', '+30 days')) continue;
                     $doors[] = ['id' => $l['id'] . '@' . $date, 'title' => $l['title'], 'kind' => 'tour', 'when' => $date, 'open' => $date === $today];
                 }
@@ -180,7 +180,7 @@ final class UthengaGate
             if ($in > uthenga_malawi('Y-m-d') || $out <= uthenga_malawi('Y-m-d')) { $log('DENY', 'WRONG_DATE'); return $answer(false, 'Wrong date', 'This stay is from ' . date('j F', strtotime($in)) . ' to ' . date('j F', strtotime($out)) . '.', $holder); }
         }
         $what = trim((string) ($t['type_name'] ?? '')) ?: ['tour' => 'Tour place', 'accommodation' => 'Room'][$door['kind']] ?? 'Ticket';
-        if ($t['payment_gateway'] === 'desk' && $door['kind'] === 'event' && empty($details['desk']['paid'])) $what .= '. They still have to pay MK ' . number_format((float) $t['total_price'] / max(1, (int) $t['quantity']));
+        if ($t['payment_gateway'] === 'desk' && in_array($door['kind'], ['event', 'tour'], true) && empty($details['desk']['paid'])) $what .= '. They still have to pay MK ' . number_format((float) $t['total_price'] / max(1, (int) $t['quantity']));
         $used = static fn(array $row): string => 'Used at ' . uthenga_local_time((string) $row['checked_in_at'], 'H:i, j M') . ($row['checked_in_gate'] ? ', ' . $row['checked_in_gate'] : '') . '.';
         if ($practice) {
             if (in_array(strtoupper((string) $t['status']), ['CANCELLED', 'REFUNDED'], true) || strtolower((string) $t['booking_status']) === 'cancelled') return $answer(false, 'Cancelled ticket', '', $holder);

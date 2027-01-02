@@ -98,7 +98,7 @@ function amai_listing_facts(array $l): array
         if ($f['address'] === '') $f['address'] = (string) ($p['address'] ?? '');
         if (!empty($p['id']) && uthenga_table_exists('tie_accommodation_facilities')) try { foreach (dbQuery('SELECT * FROM tie_accommodation_facilities WHERE property_id = ?', [$p['id']]) as $x) if (is_string($x['name'] ?? null)) $f['list'][] = $x['name']; } catch (Throwable) { /* another shape of table */ }
     } else {
-        $f['days'] = max(1, (int) ($m['durationDays'] ?? 1)); $f['group'] = (int) ($m['maxGroupSize'] ?? 0);
+        $f['tour'] = $m; $f['days'] = max(1, (int) ($m['durationDays'] ?? 1)); $f['group'] = (int) ($m['maxGroupSize'] ?? 0);
         $f['dates'] = array_filter($live['items'], static fn(int $n): bool => $n > 0);
         $f['includes'] = trim((string) ($m['included'] ?? '')); $f['meet'] = trim((string) ($m['meetingPoint'] ?? ''));
         $f['programme'] = array_slice(array_values(array_filter((array) ($m['itinerary'] ?? []), 'is_array')), 0, 6);
@@ -275,7 +275,7 @@ function amai_listing_answer(string $message, string $t, array $want, array &$me
         elseif ($kind === 'tour') $out[] = ($f['dates'] ? 'The next dates for ' . $name . ' are ' . amai_and(array_map(static fn(string $d): string => date('l j F', strtotime($d)), array_slice(array_keys($f['dates']), 0, 4))) . '.' : $name . ' has no open dates just now.') . ($f['meet'] !== '' ? ' You meet at: ' . $f['meet'] . '.' : '');
         elseif ($kind === 'accommodation') $out[] = $name . ' takes guests every night it has a room free. Pick your days on its page to see the price.';
     }
-    if (!$out && $asks('how long|duration|how many days|last') && $kind === 'tour') $out[] = $name . ' takes ' . ($f['days'] === 1 ? 'one day' : $f['days'] . ' days') . '.';
+    if (!$out && $asks('how long|duration|how many days|last') && $kind === 'tour') $out[] = $name . ' takes ' . strtolower(uthenga_tour_length($f['tour'])) . '.';
     if (!$out && $kind === 'tour' && $asks('includ\w*|what do (?:i|we|you) get|cover\w*|part of')) $out[] = $f['includes'] !== '' ? $name . ' includes: ' . $f['includes'] . '. Anything not on that list, ask before you book.' : '';
     if (!$out && !empty($f['programme']) && $asks('programme|program|itinerary|schedule|line.?up|what happens|what will|plan|who is (?:performing|playing|singing)|perform\w*|artists?|acts')) $out[] = 'This is the plan for ' . $name . ': ' . implode('; ', array_map(static fn(array $d): string => trim((isset($d['day']) && count($f['programme']) > 1 ? 'day ' . $d['day'] . ', ' : (isset($d['time']) ? $d['time'] . ', ' : '')) . ($d['title'] ?? $d['name'] ?? '')), $f['programme'])) . '.';
     if (!$out && $asks('where|location|located|address|venue|meeting point|meet')) { $out[] = $kind === 'tour' && $f['meet'] !== '' ? $name . ' is at ' . $place . '. You meet at: ' . $f['meet'] . '.' : $name . ' is at ' . $place . '.'; $links[] = ['Open in Google Maps', uthenga_google_place((isset($l['gps_lat']) && $l['gps_lat'] !== null ? $l['gps_lat'] . ',' . $l['gps_lng'] : $name . ', ' . $f['where'] . ', Malawi'))]; }

@@ -32,6 +32,8 @@ $picture = static function (string $kind, array $row): string {
 $listing = $ownListing(trim((string) ($_GET['for'] ?? '')));
 if (!$listing && $_SERVER['REQUEST_METHOD'] === 'GET' && dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']) === 'accommodation') redirect(BASE_URL . 'vendor/stays.php?go=rooms');
 if (!$listing && $_SERVER['REQUEST_METHOD'] === 'GET' && dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']) === 'transport') redirect(BASE_URL . (isset(dashboard_vendor_services($vendorId, (string) $_SESSION['user_role'])['mine']['bus']) ? 'vendor/trips.php?go=routes' : 'vendor/taxi.php'));
+if (!$listing && $_SERVER['REQUEST_METHOD'] === 'GET' && dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']) === 'tour') redirect(BASE_URL . 'vendor/tours.php?go=tours');
+if ($listing && $listing['listing_type'] === 'tour' && $_SERVER['REQUEST_METHOD'] === 'GET') redirect(BASE_URL . 'vendor/tours.php?go=tour&id=' . rawurlencode($listing['id']));
 if (!$listing && $_SERVER['REQUEST_METHOD'] === 'GET' && dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']) === 'event') redirect(BASE_URL . 'vendor/portal.php');
 if ($listing && $listing['listing_type'] === 'event' && $_SERVER['REQUEST_METHOD'] === 'GET') redirect(BASE_URL . 'vendor/events.php?go=event&id=' . rawurlencode($listing['id']));
 if ($listing && $listing['listing_type'] === 'transport' && $_SERVER['REQUEST_METHOD'] === 'GET') redirect(BASE_URL . 'vendor/trips.php?go=route&id=' . rawurlencode($listing['id']));
@@ -108,7 +110,7 @@ if ($listing):
 ?>
 <div class="vw-split">
   <div>
-    <?php if (!$shape): ?><p>A tour has one price for everyone and a number of places on each date.</p><p><a class="btn btn-primary" href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=<?= rawurlencode($listing['id']) ?>">Set price, dates and group size</a></p>
+    <?php if (!$shape): ?><p>A tour has one price for everyone and a number of places on each date.</p><p><a class="btn btn-primary" href="<?= BASE_URL ?>vendor/tours.php?go=edit&amp;id=<?= rawurlencode($listing['id']) ?>">Set price, dates and group size</a></p>
     <?php elseif (!$items): ?><p class="cx-none">Nothing is on sale here yet. Add the first <?= e($shape['one']) ?>.</p>
     <?php else: ?><ul class="tt-list"><?php foreach ($items as $row): $sold = (int) $row[$shape['total']] - (int) $row[$shape['left']]; $image = $picture($listing['listing_type'], $row) ?: $listing['image']; ?>
       <li class="<?= $row['is_active'] ? '' : 'is-off' ?>">

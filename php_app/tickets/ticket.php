@@ -133,7 +133,7 @@ if ($bk['listing_type'] === 'transport') {
 } else {
     $facts = match ($bk['listing_type']) {
         'event' => ['Ticket' => (string) ($ticketRow['name'] ?? $ticketType), 'Time' => (string) ($listingMeta['time'] ?? ''), 'Gates open' => substr((string) ($listingMeta['doorsOpen'] ?? ''), 0, 5), 'Place' => (string) ($listingMeta['venueName'] ?? ''), 'Ends' => !empty($listingMeta['endDate']) && $listingMeta['endDate'] !== ($listingMeta['date'] ?? '') ? date('j M Y', strtotime((string) $listingMeta['endDate'])) : '', 'Includes' => implode(', ', $perks)],
-        'tour' => ['Meet at' => (string) ($listingMeta['meetingPoint'] ?? ''), 'Run by' => (string) ($listing['vendor_name'] ?? '')],
+        'tour' => ['Leaves' => (string) ($listingMeta['leaves'] ?? ''), 'Meet at' => (string) ($listingMeta['meetingPoint'] ?? ''), 'Run by' => (string) ($listing['vendor_name'] ?? '')],
         default => ['Check in' => $fromDay ? date('j M Y', strtotime($fromDay)) : '', 'Check out' => $toDay ? date('j M Y', strtotime($toDay)) : '', 'Host' => (string) ($listing['vendor_name'] ?? '')],
     };
     foreach ($eventTickets ? $tickets : [] as $tk) $passes[] = ['id' => $tk['id'], 'code' => $tk['token'] !== '' ? UthengaGate::code($tk['id'], $tk['token']) : '', 'holder' => $tk['holder'], 'facts' => $facts,

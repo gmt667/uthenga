@@ -34,14 +34,14 @@ function vendor_start_here(string $vendorId, string $kind): bool
     $first = $taxi ? ['Post your first trip', 'Say where you are going, when you leave and the fare for a seat.', 'Post a trip', 'vendor/taxi.php#new'] : [
         'event' => ['Create your first event', 'Add its name, poster, date and place, then its tickets and prices. You can keep it as a draft until it is ready.', 'Create an event', 'vendor/events.php?go=new'],
         'accommodation' => ['Add your lodge or hotel', 'Add its name, photos and place, then each kind of room with its price. It takes about ten minutes.', 'Add your place', 'vendor/stays.php?go=place'],
-        'tour' => ['Add your first tour', 'Say what people will see, the price, the group size and the dates it runs.', 'Add a tour', 'vendor/tours-control-center.php?tour=new'],
+        'tour' => ['Add your first tour', 'Say what people will see, the price, how many you take and the days it runs. It takes about five minutes.', 'Add a tour', 'vendor/tours.php?go=new'],
         'transport' => ['Add your first bus', 'Its number plate and how many seats. Then the route and fare, then the times it runs. It takes about five minutes.', 'Add a bus', 'vendor/trips.php?go=fleet#bus'],
     ][$kind] ?? null;
     // Pick up where they left off.
     $draft = dbQueryOne('SELECT id, title, listing_type FROM listings WHERE vendor_id = ? AND is_active = 0 ORDER BY created_at DESC LIMIT 1', [$vendorId]) ?: null;
     if (!$draft && uthenga_table_exists('tie_accommodation_properties') && ($place = dbQueryOne('SELECT name FROM tie_accommodation_properties WHERE vendor_id = ? ORDER BY created_at DESC LIMIT 1', [$vendorId]))) $draft = ['id' => '', 'title' => $place['name'], 'listing_type' => 'accommodation'];
     if ($draft && $draft['listing_type'] !== 'transport') $first = ['Finish ' . ($draft['title'] !== '' ? $draft['title'] : 'your draft'), 'It is saved as a draft. Nobody can see or book it until you publish it.', 'Carry on', [
-        'event' => 'vendor/events.php?go=edit&id=' . rawurlencode($draft['id']), 'accommodation' => 'vendor/stays.php?go=rooms', 'tour' => 'vendor/tours-control-center.php?tour=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
+        'event' => 'vendor/events.php?go=edit&id=' . rawurlencode($draft['id']), 'accommodation' => 'vendor/stays.php?go=rooms', 'tour' => 'vendor/tours.php?go=edit&id=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
     elseif ($kind === 'transport' && !$taxi && uthenga_table_exists('tie_bus_fleet_vehicles') && dbCount('SELECT COUNT(*) FROM tie_bus_fleet_vehicles WHERE vendor_id = ?', [$vendorId]) > 0) $first = ['Add your first route', 'Your bus is saved. Now add where it goes and the fare, then the times it runs.', 'Add a route', 'vendor/trips.php?go=route'];
     $pay = !uthenga_table_exists('uthenga_vendor_payment_profiles') || dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) > 0;
     $soon = ['event' => 'Your first event', 'accommodation' => 'Your lodge or hotel', 'transport' => $taxi ? 'Your first trip' : 'Your buses and routes'][$kind] ?? 'What you sell';
@@ -49,7 +49,7 @@ function vendor_start_here(string $vendorId, string $kind): bool
     $still = uthenga_business_missing($vendorId);
     echo '<section class="vs"><h2>' . ($waiting ? ($still ? 'Finish opening your business' : 'We are looking at your papers') : 'Start here') . '</h2><p>' . ($waiting ? ($still ? 'Your business opens by itself as soon as everything is in.' : 'We have everything. Our office wants to look at it first, and we will email you. You can do these now.') : 'Your business is open. Do these and you can sell and be paid.') . '</p><ol>';
     if ($waiting && $kind !== 'tour') echo '<li><div><strong>' . $soon . '</strong><p>This opens as soon as your business is open. Have your photos, prices and dates ready and it takes a few minutes.</p></div></li>';
-    elseif ($waiting && $draft) echo '<li class="is-done"><div><strong>Your tour is written</strong><p>' . e($draft['title']) . ' goes on the website by itself when your business opens, if it has a date that has not passed.</p></div><a class="btn btn-secondary" href="' . BASE_URL . 'vendor/tours-control-center.php">See your tours</a></li>';
+    elseif ($waiting && $draft) echo '<li class="is-done"><div><strong>Your tour is written</strong><p>' . e($draft['title']) . ' goes on the website by itself when your business opens, if it has a date that has not passed.</p></div><a class="btn btn-secondary" href="' . BASE_URL . 'vendor/tours.php?go=tours">See your tours</a></li>';
     elseif ($first) echo '<li><div><strong>' . $first[0] . '</strong><p>' . $first[1] . '</p></div><a class="btn btn-primary" href="' . BASE_URL . $first[3] . '">' . $first[2] . '</a></li>';
     else {
         echo '<li><div><strong>Choose what you will sell first</strong><p>You can add the others later.</p><p class="vs-pick">';
@@ -210,17 +210,19 @@ function vendor_home_accommodation(string $vendorId): void
 /* ── Tours: places left on each date ─────────────────────────────────────── */
 function vendor_home_tour(string $vendorId): void
 {
-    $dates = [];
-    foreach (dbQuery("SELECT * FROM listings WHERE vendor_id = ? AND listing_type = 'tour' AND is_active = 1", [$vendorId]) as $t) {
-        $m = json_decode((string) $t['meta'], true) ?: [];
-        foreach ((array) ($m['datesAvailable'] ?? []) as $d) if ($d >= uthenga_malawi('Y-m-d')) $dates[] = [$d, $t, (int) ($m['maxGroupSize'] ?? 0), uthenga_tour_places_left($t, $d)];
+    require_once __DIR__ . '/tour_desk.php';
+    $self = BASE_URL . 'vendor/tours.php'; $today = uthenga_malawi('Y-m-d'); $tours = tour_list($vendorId); $rows = []; $come = 0;
+    foreach ($tours as $t) {
+        $people = tour_people((string) $t['id']);
+        foreach (array_unique([...array_slice($t['is_active'] ? $t['next'] : [], 0, 14), ...array_filter(array_keys($people), static fn($d): bool => $d >= $today)]) as $d) { $n = count($people[$d] ?? []); $rows[] = [$d, $t, $n, count(array_filter($people[$d] ?? [], static fn(array $p): bool => (bool) $p['checked_in_at']))]; if ($d <= date('Y-m-d', strtotime($today . ' +6 days'))) $come += $n; }
     }
-    usort($dates, static fn(array $a, array $b): int => strcmp($a[0], $b[0]));
-    $payable = uthenga_vendor_payable_summary($vendorId);
-    $week = vendor_sales_between($vendorId, date('Y-m-d', strtotime('-6 days')), date('Y-m-d', strtotime('+1 day')));
-    vendor_figures([['Sales, last 7 days', formatMWK($week['sales']), $week['bookings'] . ' bookings'], ['Departures planned', count($dates), $dates ? 'Next on ' . date('j F', strtotime($dates[0][0])) : 'Add dates to sell places'], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]);
-    ?>
-    <div class="vw-split"><section><div class="cx-head"><h2>Departures</h2><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=new">Add a tour</a></div><?php if (!$dates): ?><p class="cx-none">No dates are open.</p><?php else: ?><ul class="ev-list"><?php foreach (array_slice($dates, 0, 20) as [$d, $t, $size, $left]): ?><li><span class="cx-date"><b><?= date('j', strtotime($d)) ?></b><?= date('M', strtotime($d)) ?></span><div><a href="<?= BASE_URL ?>vendor/tours-control-center.php?tour=<?= rawurlencode($t['id']) ?>"><?= e($t['title']) ?></a><p><?= e($t['location']) ?></p><?php if ($d === uthenga_malawi('Y-m-d')): ?><p><a href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode($t['id'] . '@' . $d) ?>">Check people in</a></p><?php endif; ?></div><div class="ev-sold"><i><b style="width:<?= $size ? round(($size - $left) / $size * 100) : 0 ?>%"></b></i><span><?= $size - $left ?> of <?= $size ?></span></div></li><?php endforeach; ?></ul><?php endif; ?></section>
-      <div><?php vendor_todo_list($vendorId); ?><section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section></div></div>
+    usort($rows, static fn(array $a, array $b): int => [$a[0], $a[1]['leaves'], $a[1]['title']] <=> [$b[0], $b[1]['leaves'], $b[1]['title']]);
+    $now = array_values(array_filter($rows, static fn(array $r): bool => $r[0] === $today)); $soon = array_values(array_filter($rows, static fn(array $r): bool => $r[0] > $today));
+    $payable = uthenga_vendor_payable_summary($vendorId); $week = vendor_sales_between($vendorId, date('Y-m-d', strtotime('-6 days')), date('Y-m-d', strtotime('+1 day'))); ?>
+    <p class="st-start"><a class="btn btn-primary" href="<?= $self ?>?go=book">Book someone in</a> <a class="btn btn-secondary" href="<?= $self ?>?go=new">Add a tour</a></p>
+    <?php foreach ($now as [$d, $t, $n, $in]): ?><div class="st-now"><div><p class="st-days"><?= e($t['title']) ?></p><p>Today<?= $t['leaves'] !== '' ? ' at ' . $t['leaves'] : '' ?><?= $t['meet'] !== '' ? ', from ' . e($t['meet']) : '' ?>. <?= $n ? $n . ($n === 1 ? ' person is' : ' people are') . ' coming, ' . $in . ' here.' : 'Nobody is booked.' ?></p></div><div class="st-do"><?php if ($n): ?><a class="btn btn-primary" href="<?= BASE_URL ?>vendor/scan-tickets.php?door=<?= rawurlencode($t['id'] . '@' . $d) ?>">Check people in</a><?php endif; ?><a class="btn btn-secondary" href="<?= $self ?>?go=day&amp;id=<?= rawurlencode($t['id']) ?>&amp;day=<?= $d ?>">See the list</a></div></div><?php endforeach; ?>
+    <?php vendor_figures([['People coming, next 7 days', number_format($come), $soon ? 'Next on ' . date('l j F', strtotime($soon[0][0])) : 'No days are open'], ['Sold on Uthenga, last 7 days', formatMWK($week['sales']), $week['bookings'] . ($week['bookings'] === 1 ? ' booking' : ' bookings')], [...uthenga_balance_words((float) $payable['unpaid']), '<a href="' . BASE_URL . 'vendor/portal.php?tab=money">See how it is worked out</a>']]); ?>
+    <div class="vw-split"><section><h2>Coming up</h2><?php if (!$soon): ?><p class="cx-none">No days are open. Open a tour and say when it runs.</p><?php else: ?><ul class="ev-list"><?php foreach (array_slice($soon, 0, 12) as [$d, $t, $n]): ?><li><span class="cx-date"><b><?= date('j', strtotime($d)) ?></b><?= date('M', strtotime($d)) ?></span><div><a href="<?= $self ?>?go=day&amp;id=<?= rawurlencode($t['id']) ?>&amp;day=<?= $d ?>"><?= e($t['title']) ?></a><p><?= date('l', strtotime($d)) ?><?= $t['leaves'] !== '' ? ', ' . $t['leaves'] : '' ?></p></div><div class="ev-sold"><i><b style="width:<?= $t['size'] ? min(100, round($n / $t['size'] * 100, 1)) : 0 ?>%"></b></i><span><?= $n ?> of <?= $t['size'] ?></span></div></li><?php endforeach; ?></ul><?php endif; ?></section>
+      <div><?php vendor_todo_list($vendorId); ?><section><h2>Sales on Uthenga, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section></div></div>
     <?php
 }

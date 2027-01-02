@@ -77,7 +77,7 @@ $facts = static function (array $l) use ($waiting, $photosOf): array {
         foreach (dbQuery('SELECT room_name, price_per_night FROM room_types WHERE listing_id = ? AND is_active = 1 ORDER BY price_per_night LIMIT 3', [$l['id']]) as $r) $prices[] = [$r['room_name'], $money($r['price_per_night'])];
         $when = 'Prices for one night';
     } elseif ($kind === 'tour') {
-        $dates = array_slice(array_values(array_filter((array) ($meta['datesAvailable'] ?? []), static fn($d): bool => is_string($d) && $d >= date('Y-m-d'))), 0, 3);
+        $dates = array_slice(uthenga_tour_open_dates($l), 0, 3);
         if ($dates) $when = implode(', ', array_map(static fn(string $d): string => date('j F', strtotime($d)), $dates));
         if (!empty($meta['pricePerPerson'])) $prices[] = ['Each person', $money($meta['pricePerPerson'])];
         $who = (string) ($meta['included'] ?? '');
