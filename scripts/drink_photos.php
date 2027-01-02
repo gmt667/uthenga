@@ -2,7 +2,8 @@
 /**
  * Brings in the picture of each drink listed in php_app/database/drink_photos.php, cuts it out of its
  * background and keeps a copy on this site, so the shop never depends on another site being up.
- * A photo the office has uploaded is never replaced. Add --again to fetch pictures already here.
+ * A photo the office has uploaded is never replaced. Add --again to fetch pictures already here, or --again and
+ * the codes of the drinks to fetch only those.
  */
 if (PHP_SAPI !== 'cli') exit;
 ini_set('memory_limit', '1G'); set_time_limit(0);
@@ -19,8 +20,12 @@ function drink_cut_out(GdImage $in): GdImage
     $solid = true;
     foreach ([[0, 0], [$w - 1, 0], [0, $h - 1], [$w - 1, $h - 1]] as [$x, $y]) if ((imagecolorat($im, $x, $y) >> 24) > 20) $solid = false;
     if ($solid) {
-        // How far a pixel is from white, 0 for white.
-        $off = static function (int $x, int $y) use ($im): int { $c = imagecolorat($im, $x, $y); return 255 - min(($c >> 16) & 255, ($c >> 8) & 255, $c & 255); };
+        // How far a pixel is from the background, which is the colour of the top corners.
+        $edge = [255, 255, 255]; $a = imagecolorat($im, 2, 2); $z = imagecolorat($im, $w - 3, 2);
+        foreach ([16, 8, 0] as $i => $s) $edge[$i] = intdiv((($a >> $s) & 255) + (($z >> $s) & 255), 2);
+        if (min($edge) < 215) $edge = [255, 255, 255];
+        $off = static function (int $x, int $y) use ($im, $edge): int { $c = imagecolorat($im, $x, $y); return max(abs((($c >> 16) & 255) - $edge[0]), abs((($c >> 8) & 255) - $edge[1]), abs(($c & 255) - $edge[2])); };
+        $before = imagecreatetruecolor($w, $h); imagealphablending($before, false); imagecopy($before, $im, 0, 0, 0, 0, $w, $h);
         $seen = new SplFixedArray($w * $h); $todo = [];
         for ($x = 0; $x < $w; $x++) { $todo[] = $x; $todo[] = ($h - 1) * $w + $x; }
         for ($y = 0; $y < $h; $y++) { $todo[] = $y * $w; $todo[] = $y * $w + $w - 1; }
@@ -35,6 +40,14 @@ function drink_cut_out(GdImage $in): GdImage
             imagesetpixel($im, $x, $y, $clear);
             if ($x > 0) $todo[] = $at - 1; if ($x < $w - 1) $todo[] = $at + 1; if ($y > 0) $todo[] = $at - $w; if ($y < $h - 1) $todo[] = $at + $w;
         }
+        // Clear glass can let the background in through the side of a bottle. Put back what lies between its two edges.
+        $sides = []; $wide = 0; $rows = 0;
+        for ($y = 0; $y < $h; $y++) {
+            $first = $last = -1;
+            for ($x = 0; $x < $w; $x++) if ((imagecolorat($im, $x, $y) >> 24) < 60) { if ($first < 0) $first = $x; $last = $x; }
+            if ($first >= 0) { $sides[$y] = [$first, $last]; $wide = max($wide, $last - $first); $rows++; }
+        }
+        if ($wide > 0 && $rows / $wide > 2) foreach ($sides as $y => [$first, $last]) for ($x = $first + 1; $x < $last; $x++) if ((imagecolorat($im, $x, $y) >> 24) > 0) imagesetpixel($im, $x, $y, imagecolorat($before, $x, $y) & 0xFFFFFF);
     }
     [$l, $t, $r, $b] = [$w, $h, -1, -1];
     for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) if ((imagecolorat($im, $x, $y) >> 24) < 100) { $l = min($l, $x); $r = max($r, $x); $t = min($t, $y); $b = max($b, $y); }
@@ -48,8 +61,9 @@ function drink_cut_out(GdImage $in): GdImage
 if (($argv[1] ?? '') === '--try') { imagewebp(drink_cut_out(imagecreatefromstring(file_get_contents($argv[2]))), $argv[3], 88); exit; }
 
 $again = in_array('--again', $argv, true); $dir = 'uploads/shop/official'; if (!is_dir($dir)) mkdir($dir, 0755, true);
-$got = $kept = 0; $failed = []; $data = [];
+$only = array_diff(array_slice($argv, 1), ['--again']); $got = $kept = 0; $failed = []; $data = [];
 foreach (require 'database/drink_photos.php' as $sku => $row) {
+    if ($only && !in_array($sku, $only, true)) continue;
     [$url, $owner] = $row; $note = $row[2] ?? null; $file = $dir . '/' . strtolower($sku) . '.webp';
     $p = dbQueryOne('SELECT id, primary_image_url FROM shop_products WHERE sku = ? AND deleted_at IS NULL', [$sku]);
     if (!$p) { $failed[] = "$sku is not in the shop"; continue; }

@@ -72,8 +72,8 @@ return [
     'RUM-BACARDI-750' => ['https://www.bacardi.com/wp-content/themes/bacardi-fse/assets/img/Bacardi_CartaBlanca_IPX_70CL-menu.png', 'Bacardi'],
     'LIQ-AMARULA-750' => [$kwal . 'amarula-cream.webp', 'Heineken Beverages'],
     'LIQ-MALIBU-750' => ['https://assets.malibudrinks.com/wp-content/uploads/2026/06/Malibu-Original-ROW-Packshot.png', 'Malibu'],
-    'TEQUILA-OLGOLD-750' => ['https://olmecatequila.com/wp-content/uploads/2025/07/gold-front_m-1.webp', 'Olmeca'],
-    'TEQUILA-OLSILVER-750' => ['https://olmecatequila.com/wp-content/uploads/2025/07/silver-front_m-1.webp', 'Olmeca'],
+    'TEQUILA-OLGOLD-750' => [$market . '4060/63dd334f-86f7-49d3-8edd-b95b77107e12.jpg', 'Market Forum Malawi'],
+    'TEQUILA-OLSILVER-750' => [$market . '4069/44d23777-75d3-49e1-bc76-4e3d87523d80.jpg', 'Market Forum Malawi'],
     // Wine
     'WINE-4STREET-750' => [$kwal . 'fourth-street-sweet-red.webp', 'Heineken Beverages'],
     'WINE-4COUSINS-750' => [$loveren . '169037044/5929797764.png', 'Van Loveren', 'The picture shows the 1.5L bottle.'],
