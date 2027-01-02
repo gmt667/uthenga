@@ -1,0 +1,75 @@
+<?php
+/**
+ * Brings in the picture of each drink listed in php_app/database/drink_photos.php, cuts it out of its
+ * background and keeps a copy on this site, so the shop never depends on another site being up.
+ * A photo the office has uploaded is never replaced. Add --again to fetch pictures already here.
+ */
+if (PHP_SAPI !== 'cli') exit;
+ini_set('memory_limit', '1G'); set_time_limit(0);
+chdir(dirname(__DIR__) . '/php_app');
+require 'config.php'; require_once 'db.php';
+
+/** The drink on nothing: a white background is cleared from the edges inwards, then the empty space is cut off. */
+function drink_cut_out(GdImage $in): GdImage
+{
+    $w = imagesx($in); $h = imagesy($in); $fit = min(1, 1000 / max($w, $h)); $nw = max(1, (int) round($w * $fit)); $nh = max(1, (int) round($h * $fit));
+    $im = imagecreatetruecolor($nw, $nh); imagealphablending($im, false); imagesavealpha($im, true);
+    imagefill($im, 0, 0, imagecolorallocatealpha($im, 255, 255, 255, 127));
+    imagecopyresampled($im, $in, 0, 0, 0, 0, $nw, $nh, $w, $h); $w = $nw; $h = $nh;
+    $solid = true;
+    foreach ([[0, 0], [$w - 1, 0], [0, $h - 1], [$w - 1, $h - 1]] as [$x, $y]) if ((imagecolorat($im, $x, $y) >> 24) > 20) $solid = false;
+    if ($solid) {
+        // How far a pixel is from white, 0 for white.
+        $off = static function (int $x, int $y) use ($im): int { $c = imagecolorat($im, $x, $y); return 255 - min(($c >> 16) & 255, ($c >> 8) & 255, $c & 255); };
+        $seen = new SplFixedArray($w * $h); $todo = [];
+        for ($x = 0; $x < $w; $x++) { $todo[] = $x; $todo[] = ($h - 1) * $w + $x; }
+        for ($y = 0; $y < $h; $y++) { $todo[] = $y * $w; $todo[] = $y * $w + $w - 1; }
+        $clear = imagecolorallocatealpha($im, 255, 255, 255, 127);
+        while ($todo) {
+            $at = array_pop($todo); if ($seen[$at]) continue; $seen[$at] = 1;
+            $x = $at % $w; $y = intdiv($at, $w); $d = $off($x, $y);
+            if ($d > 14) { // The soft edge: part drink, part white.
+                if ($d < 60) { $c = imagecolorat($im, $x, $y); imagesetpixel($im, $x, $y, imagecolorallocatealpha($im, ($c >> 16) & 255, ($c >> 8) & 255, $c & 255, (int) (127 * (1 - $d / 60)))); }
+                continue;
+            }
+            imagesetpixel($im, $x, $y, $clear);
+            if ($x > 0) $todo[] = $at - 1; if ($x < $w - 1) $todo[] = $at + 1; if ($y > 0) $todo[] = $at - $w; if ($y < $h - 1) $todo[] = $at + $w;
+        }
+    }
+    [$l, $t, $r, $b] = [$w, $h, -1, -1];
+    for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) if ((imagecolorat($im, $x, $y) >> 24) < 100) { $l = min($l, $x); $r = max($r, $x); $t = min($t, $y); $b = max($b, $y); }
+    if ($r < 0) throw new RuntimeException('nothing was left after the background was cleared');
+    $cw = $r - $l + 1; $ch = $b - $t + 1; $fit = min(1, 800 / $ch, 640 / $cw); $ow = max(1, (int) round($cw * $fit)); $oh = max(1, (int) round($ch * $fit));
+    $out = imagecreatetruecolor($ow, $oh); imagealphablending($out, false); imagesavealpha($out, true);
+    imagecopyresampled($out, $im, 0, 0, $l, $t, $ow, $oh, $cw, $ch);
+    return $out;
+}
+
+if (($argv[1] ?? '') === '--try') { imagewebp(drink_cut_out(imagecreatefromstring(file_get_contents($argv[2]))), $argv[3], 88); exit; }
+
+$again = in_array('--again', $argv, true); $dir = 'uploads/shop/official'; if (!is_dir($dir)) mkdir($dir, 0755, true);
+$got = $kept = 0; $failed = []; $data = [];
+foreach (require 'database/drink_photos.php' as $sku => $row) {
+    [$url, $owner] = $row; $note = $row[2] ?? null; $file = $dir . '/' . strtolower($sku) . '.webp';
+    $p = dbQueryOne('SELECT id, primary_image_url FROM shop_products WHERE sku = ? AND deleted_at IS NULL', [$sku]);
+    if (!$p) { $failed[] = "$sku is not in the shop"; continue; }
+    $now = (string) $p['primary_image_url'];
+    if ($now !== '' && str_contains($now, 'uploads/shop/') && !str_contains($now, 'uploads/shop/official/')) { $kept++; continue; }
+    if ($again || !is_file($file)) {
+        try {
+            if (!isset($data[$url])) {
+                $c = curl_init($url); curl_setopt_array($c, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => true, CURLOPT_MAXREDIRS => 4, CURLOPT_TIMEOUT => 60, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS, CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+                    CURLOPT_USERAGENT => 'Mozilla/5.0 (compatible; UthengaShop/1.0; +https://uthenga.co)', CURLOPT_HTTPHEADER => ['Accept: image/webp,image/png,image/jpeg']]);
+                $body = curl_exec($c); $code = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE); $why = curl_error($c); curl_close($c);
+                if (!is_string($body) || $code !== 200) throw new RuntimeException($why !== '' ? $why : "the site answered $code");
+                $data = [$url => $body];
+            }
+            $im = @imagecreatefromstring($data[$url]); if (!$im) throw new RuntimeException('that is not a picture');
+            imagepalettetotruecolor($im);
+            if (!imagewebp(drink_cut_out($im), $file, 88)) throw new RuntimeException('could not save it');
+            unset($im); chmod($file, 0644); $got++;
+        } catch (Throwable $e) { $failed[] = "$sku: " . $e->getMessage(); continue; }
+    }
+    dbExecute('UPDATE shop_products SET primary_image_url = ?, image_credit = ?, image_credit_url = ?, image_note = ? WHERE id = ?', [$file, $owner, mb_substr($url, 0, 300), $note, $p['id']]);
+}
+echo "$got pictures brought in, $kept left because the office uploaded its own.\n"; foreach ($failed as $f) echo "  $f\n";

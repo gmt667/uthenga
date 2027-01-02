@@ -38,7 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($left !== (int) $drink['stock_quantity']) { $set[] = 'stock_quantity = ?'; $args[] = $left; }
         $set[] = 'status = ?';
         $args[] = !$on ? 'draft' : ($left > 0 ? 'active' : 'out_of_stock');
-        if (($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) { $set[] = 'primary_image_url = ?'; $args[] = uthenga_store_image($_FILES['image'], 'shop'); }
+        if (($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE) { $set[] = 'image_note = NULL, primary_image_url = ?'; $args[] = uthenga_store_image($_FILES['image'], 'shop'); }
+        if (round((float) $price, 2) !== (float) $drink['price']) $set[] = 'price_source = NULL';
         if (uthenga_column_exists('shop_products', 'price_checked')) { $set[] = 'price_checked = ?'; $args[] = empty($_POST['checked']) ? 0 : 1; }
         dbExecute('UPDATE shop_products SET ' . implode(', ', $set) . ' WHERE id = ?', [...$args, $id]);
         logAction('Drink changed', $name);

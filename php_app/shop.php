@@ -54,6 +54,7 @@ require __DIR__ . '/includes/header.php';
           <p class="py-total"><?= uthenga_shop_money((float) $product['price']) ?></p>
           <p><?= e((string) ($product['description'] ?: $product['short_description'])) ?></p>
           <p class="cx-none"><?= e((string) $product['unit_label']) ?>. <?= $left <= 0 ? 'Sold out.' : ($left <= (int) $product['low_stock_threshold'] ? "Only $left left." : 'In stock.') ?><?= uthenga_shop_has_alcohol([$product]) ? ' For people aged 18 or over.' : '' ?></p>
+          <?php if (!empty($product['image_note']) && $photo !== ''): ?><p class="cx-none"><?= e((string) $product['image_note']) ?></p><?php endif; ?>
           <?php if ($left > 0): ?><?php ut_cart_control($product); ?><?php endif; ?>
         </div>
       </div>
