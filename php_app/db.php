@@ -27,11 +27,16 @@ if (!isset($pdo)) {
         PDO::ATTR_EMULATE_PREPARES   => false,
     ];
     try {
-        try {
-            $pdo = new PDO($dsn, $dbUser, $dbPass, $dbOptions);
-        } catch (PDOException $first) { // A database that is restarting is often back within a moment.
-            usleep(400000);
-            $pdo = new PDO($dsn, $dbUser, $dbPass, $dbOptions);
+        // The host restarts its database now and then, and it is back within seconds. People wait a little instead of seeing an error.
+        foreach ([400, 700, 1100, 1800, 2500, 0] as $wait) {
+            try {
+                $pdo = new PDO($dsn, $dbUser, $dbPass, $dbOptions);
+                break;
+            } catch (PDOException $first) {
+                $away = in_array((int) ($first->errorInfo[1] ?? $first->getCode()), [2002, 2003, 2006, 2013, 1053, 1040], true);
+                if ($wait === 0 || !$away) throw $first; // a wrong password does not get better by waiting
+                usleep($wait * 1000);
+            }
         }
         $pdo->exec("SET time_zone = '+00:00'");
         // Text built in a query must compare like the tables do, or MySQL refuses the join.

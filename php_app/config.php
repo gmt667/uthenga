@@ -416,8 +416,11 @@ function sendFriendlyError(string $message = 'A system error occurred. Please tr
     };
     $text = $status >= 500 && str_starts_with($message, 'A system error') ? 'We have a record of it. Nothing you booked or paid for is lost. Please try again in a few minutes.' : $message;
     $safe = static fn(string $s): string => htmlspecialchars($s, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    // Only a page that was being read opens again by itself. Something that was being sent is for the person to send again.
+    $again = $status === 503 && in_array($_SERVER['REQUEST_METHOD'] ?? 'GET', ['GET', 'HEAD'], true);
+    if ($again) $text = 'Uthenga is not available for a moment. Your bookings and tickets are safe. This page opens again by itself in a few seconds.';
     $link = $status === 503 ? '' : ($status >= 500 ? (defined('BASE_URL') ? BASE_URL : '/') : 'javascript:history.back()');
-    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>', $safe($title), ' | Uthenga</title></head>',
+    echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">', $again ? '<meta http-equiv="refresh" content="6">' : '', '<title>', $safe($title), ' | Uthenga</title></head>',
         '<body data-error="', $status, '" style="margin:0;min-height:100vh;display:grid;place-items:center;background:#06283d;color:#fff;font:1.1rem/1.6 Figtree,system-ui,sans-serif"><main style="padding:2rem;max-width:34rem">',
         '<h1 style="margin:0 0 .75rem;font-size:2.2rem;line-height:1.1;letter-spacing:-.03em">', $safe($title), '</h1><p style="margin:0 0 1.5rem">', $safe($text), '</p>',
         '<a href="', $safe($link), '" style="display:inline-block;padding:.8rem 1.3rem;border-radius:8px;background:#d5101f;color:#fff;font-weight:650;text-decoration:none">', $home, '</a></main></body></html>';
