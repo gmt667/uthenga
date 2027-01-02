@@ -63,7 +63,7 @@ $places = array_column($stops, 'city');
 
 $posters = uthenga_hero_posters(12);
 require_once __DIR__ . '/includes/hero_photos.php';
-$photos = uthenga_hero_photos();
+$photos = uthenga_hero_photos_mixed();
 require_once __DIR__ . '/includes/videos.php';
 $films = ut_videos(array_column($posters, 'id'));
 require_once __DIR__ . '/includes/header.php';

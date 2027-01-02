@@ -18,14 +18,25 @@
     Array.prototype.forEach.call(box.querySelectorAll('source'), function (s) { s.srcset = s.dataset.laterSrcset; });
     img.src = img.dataset.laterSrc; delete img.dataset.laterSrc;
   };
-  var movePhoto = function (step) {
+  // The page comes with the photos in an order of this visitor's own, those not seen yet first. This notes each one shown, so
+  // the next visit carries on with others.
+  var notePhoto = function () {
+    var box = photos[seen]; if (!box) return;
+    var had = (document.cookie.match(/(?:^|; )ut_photos=([\d.]*)/) || ['', ''])[1].split('.').filter(function (id) { return id && id !== box.dataset.id; });
+    had.push(box.dataset.id);
+    document.cookie = 'ut_photos=' + had.slice(-100).join('.') + '; path=/; max-age=7776000; samesite=lax';
+  };
+  notePhoto();
+  // Always on to a new one, even when someone goes back a poster.
+  var movePhoto = function () {
     if (photos.length < 2) return;
-    var next = (seen + step + photos.length) % photos.length, img = photos[next].querySelector('img');
+    var next = (seen + 1) % photos.length, img = photos[next].querySelector('img');
     fetchPhoto(next);
     if (img.dataset.laterSrc || !img.complete || !img.naturalWidth) return;
     photos.forEach(function (p, i) { p.classList.toggle('is-on', i === next); });
     credits.forEach(function (c, i) { c.hidden = i !== next; });
     seen = next;
+    notePhoto();
     fetchPhoto((seen + 1) % photos.length);
   };
   if (photos.length > 1) {
@@ -39,7 +50,7 @@
     var show = function (next, back) {
       next = (next + count) % count;
       if (next === at) return;
-      movePhoto(back ? -1 : 1);
+      movePhoto();
       if (picks.length > 1) {
         for (var i = 0; i < picks.length; i++) {
           slides[i].className = i === at ? 'is-out' : i === next ? 'is-in' : '';

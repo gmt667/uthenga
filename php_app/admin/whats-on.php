@@ -31,12 +31,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 if (!$photo['is_active'] && dbCount('SELECT COUNT(*) FROM uthenga_hero_photos WHERE is_active = 1') >= UTHENGA_HERO_PHOTOS_MOST) throw new RuntimeException('The home page shows ' . UTHENGA_HERO_PHOTOS_MOST . ' photos at most. Turn one off first.');
                 dbExecute('UPDATE uthenga_hero_photos SET is_active = 1 - is_active, updated_by = ? WHERE id = ?', [$_SESSION['user_id'], $photo['id']]);
                 $_SESSION['admin_notice'] = $photo['place'] . ($photo['is_active'] ? ' is off the home page.' : ' is on the home page.');
-            } elseif ($do === 'earlier') {
-                $ids = array_map('intval', array_column(uthenga_hero_photos(true), 'id'));
-                $at = (int) array_search((int) $photo['id'], $ids, true);
-                if ($at > 0) [$ids[$at - 1], $ids[$at]] = [$ids[$at], $ids[$at - 1]];
-                foreach ($ids as $n => $one) dbExecute('UPDATE uthenga_hero_photos SET sort = ? WHERE id = ?', [$n + 1, $one]);
-                $_SESSION['admin_notice'] = $photo['place'] . ' comes earlier now.';
             } elseif ($do === 'delete') {
                 uthenga_hero_photo_drop($photo);
                 logAction('Home page photo deleted', $photo['place']);
@@ -51,7 +45,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     dbExecute('UPDATE uthenga_hero_photos SET place = ?, credit = ?, credit_url = ?, licence = ?, updated_by = ? WHERE id = ?', [$place, $credit, $link, $licence, $_SESSION['user_id'], $photo['id']]);
                     $_SESSION['admin_notice'] = 'Saved.';
                 } else {
-                    if (dbCount('SELECT COUNT(*) FROM uthenga_hero_photos') >= 40) throw new RuntimeException('There are 40 photos already. Delete one first.');
+                    if (dbCount('SELECT COUNT(*) FROM uthenga_hero_photos') >= 100) throw new RuntimeException('There are 100 photos already. Delete one first.');
                     [$big, $small] = uthenga_hero_photo_store($_FILES['picture'] ?? []);
                     $on = dbCount('SELECT COUNT(*) FROM uthenga_hero_photos WHERE is_active = 1') < UTHENGA_HERO_PHOTOS_MOST;
                     dbExecute('INSERT INTO uthenga_hero_photos (image_url, phone_url, place, credit, credit_url, licence, sort, is_active, updated_by) SELECT ?, ?, ?, ?, ?, ?, COALESCE(MAX(sort), 0) + 1, ?, ? FROM uthenga_hero_photos', [$big, $small, $place, $credit, $link, $licence, (int) $on, $_SESSION['user_id']]);
@@ -178,9 +172,9 @@ $photoFields = static function (array $p) { $k = 'ph' . (int) ($p['id'] ?? 0); ?
       <label class="form-label" for="<?= $k ?>c">Photographer's name</label><input class="form-control" id="<?= $k ?>c" name="credit" maxlength="80" value="<?= e($p['credit'] ?? '') ?>">
       <label class="form-label" for="<?= $k ?>u">The page the photo came from</label><input class="form-control" type="url" id="<?= $k ?>u" name="credit_url" maxlength="300" placeholder="https://" value="<?= e($p['credit_url'] ?? '') ?>">
 <?php }; ?>
-<section id="photos"><h2>Photos behind the headline</h2><p>They change together with the posters, every 10 seconds, in this order. The home page shows <?= UTHENGA_HERO_PHOTOS_MOST ?> at most.</p>
-  <ol class="office-photos"><?php foreach ($shots as $n => $p): ?><li<?= $p['is_active'] ? '' : ' class="is-off"' ?>><img src="<?= e(uthenga_shop_asset_url($p['image_url'])) ?>" alt="" loading="lazy"><div><strong><?= e($p['place']) ?></strong><small><?= $p['is_active'] ? 'Showing' : 'Off' ?><?= $p['credit'] !== '' ? '. Photo by ' . e($p['credit']) : '' ?></small>
-    <?php if ($mayEdit): ?><form method="post" class="office-photos__do"><?= $csrf ?><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>"><?php if ($n): ?><button class="ut-link" name="photo" value="earlier">Show earlier</button><?php endif; ?><button class="ut-link" name="photo" value="flip"><?= $p['is_active'] ? 'Turn off' : 'Turn on' ?></button><button class="ut-link" name="photo" value="delete" onclick="return confirm('Delete this photo for good?')">Delete</button></form>
+<section id="photos"><h2>Photos behind the headline</h2><p>They change together with the posters, every 10 seconds. Everyone gets them in a different order, and nobody sees one again until they have had them all. <?= count(array_filter($shots, static fn(array $p): bool => (bool) $p['is_active'])) ?> are showing.</p>
+  <ol class="office-photos"><?php foreach ($shots as $p): ?><li<?= $p['is_active'] ? '' : ' class="is-off"' ?>><img src="<?= e(uthenga_shop_asset_url($p['image_url'])) ?>" alt="" loading="lazy"><div><strong><?= e($p['place']) ?></strong><small><?= $p['is_active'] ? 'Showing' : 'Off' ?><?= $p['credit'] !== '' ? '. Photo by ' . e($p['credit']) : '' ?></small>
+    <?php if ($mayEdit): ?><form method="post" class="office-photos__do"><?= $csrf ?><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>"><button class="ut-link" name="photo" value="flip"><?= $p['is_active'] ? 'Turn off' : 'Turn on' ?></button><button class="ut-link" name="photo" value="delete" onclick="return confirm('Delete this photo for good?')">Delete</button></form>
     <details<?= $failed && (int) $failed['id'] === (int) $p['id'] ? ' open' : '' ?>><summary>Change the words</summary><form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>"><?php $photoFields($failed && (int) $failed['id'] === (int) $p['id'] ? $failed : $p); ?><button class="btn btn-primary btn-sm" name="photo" value="save">Save</button></form></details><?php endif; ?></div></li><?php endforeach; ?></ol>
   <?php if (!$shots): ?><p>None yet. Without photos the top of the home page takes its colour from the posters.</p><?php endif; ?>
   <?php if ($mayEdit): ?><details class="office-photos__add"<?= $failed && !$failed['id'] ? ' open' : '' ?>><summary class="btn btn-primary btn-sm">Add a photo</summary><form method="post" enctype="multipart/form-data" class="ws-form"><?= $csrf ?>
