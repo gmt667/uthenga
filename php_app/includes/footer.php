@@ -109,7 +109,7 @@
 <?php require_once __DIR__ . '/payment_modal.php'; ?>
 
 <?php if (empty($documentStarted)): ?>
-<script>document.querySelectorAll('.ev-kinds nav, .ev-subs').forEach(function (row) { var on = row.querySelector('[aria-current]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - 16; });</script>
+<script>(function () { function line() { document.querySelectorAll('.ev-kinds nav, .ev-subs').forEach(function (row) { var on = row.querySelector('[aria-current]'); if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = on.offsetLeft - row.offsetLeft - 16; }); } line(); if (document.fonts && document.fonts.ready) document.fonts.ready.then(line); })();</script>
 </body>
 </html>
 <?php endif; ?>

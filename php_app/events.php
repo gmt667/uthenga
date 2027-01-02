@@ -157,7 +157,7 @@ require_once __DIR__ . '/includes/header.php';
   </div>
 </section>
 
-<div class="ev-kinds<?= $group === '' ? ' ev-kinds--phone' : '' ?>"><nav class="ut-wrap" aria-label="Kinds of event">
+<div class="ev-kinds"><nav class="ut-wrap" aria-label="Kinds of event">
   <a href="<?= e($to()) ?>"<?= $group === '' ? ' aria-current="page"' : '' ?>>Everything <small><?= $everything ?></small></a>
   <?php foreach (UTHENGA_EVENT_KINDS as $key => [$label]): ?>
     <a href="<?= e($to(['group' => $key])) ?>"<?= $group === $key ? ' aria-current="page"' : '' ?><?= empty($counts[$key]) ? ' class="is-none"' : '' ?>><?= e($label) ?><?= empty($counts[$key]) ? '' : ' <small>' . $counts[$key] . '</small>' ?></a>
@@ -165,10 +165,9 @@ require_once __DIR__ . '/includes/header.php';
 </nav></div>
 
 <?php if ($group === ''): ?>
-<details class="ev-index" open><summary>All kinds of event</summary><div class="ut-wrap"><?php foreach (UTHENGA_EVENT_KINDS as $key => [$label, $kinds]): ?>
+<details class="ev-index"><summary><span class="ut-wrap">All kinds of event</span></summary><div class="ut-wrap"><?php foreach (UTHENGA_EVENT_KINDS as $key => [$label, $kinds]): ?>
   <div><h2><a href="<?= e($to(['group' => $key])) ?>"><?= e($label) ?></a><?= empty($counts[$key]) ? '' : ' <small>' . $counts[$key] . '</small>' ?></h2><ul><?php foreach ($kinds as $k => [$name]): $n = $inside[$key][$k] ?? 0; if ($k === 'more' && !$n) continue; ?><li><a href="<?= e($to(['group' => $key, 'type' => $k])) ?>"<?= $n ? '' : ' class="is-none"' ?>><?= e($name) ?><?= $n ? ' <small>' . $n . '</small>' : '' ?></a></li><?php endforeach; ?></ul></div><?php endforeach; ?>
 </div></details>
-<script>if (innerWidth <= 900) document.querySelector('.ev-index').open = false;</script>
 <?php endif; ?>
 
 <section class="ut-section ut-section--tight ev-page">
