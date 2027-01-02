@@ -215,6 +215,7 @@ final class UthengaAmai
         foreach (uthenga_malawi_districts() as $d) foreach ([$d['district'], $d['city'], ...($d['aliases'] ?? [])] as $name) if (strlen((string) $name) > 3) $all[$name] = $d['district'];
         foreach (UTHENGA_GUIDE as $name => $g) foreach ([$name, ...$g[3]] as $n) $all[$n] ??= $name;
         foreach (UTHENGA_PLACES as $p) $all[$p['n']] ??= $p['n'];
+        $all['Gosheni City'] = 'Goshen City'; // the districts list has it as another name for Mangochi town
         uksort($all, static fn(string $a, string $b): int => strlen($b) <=> strlen($a));
         return $all;
     }

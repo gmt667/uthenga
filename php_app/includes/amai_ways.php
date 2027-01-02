@@ -43,6 +43,9 @@ function amai_spot(string $said, array $memory, ?array $by = null): array|string
     // A place in our guide that the map does not name: its district town, and the answer says so.
     $g = uthenga_guide_place($said);
     $town = $g && $g['district'] !== '' && str_word_count($said) <= 4 ? uthenga_map_find($g['district']) : null;
+    // Its own spot, when the places list has one, beats the middle of the district.
+    $page = $g && $town ? uthenga_place_named($g['name']) : null;
+    if ($page && UTHENGA_PLACES[$page]['n'] === $g['name'] && empty(UTHENGA_PLACES[$page]['rough']) && empty(UTHENGA_PLACES[$page]['boat'])) return ['name' => $g['name'], 'lat' => UTHENGA_PLACES[$page]['at'][0], 'lng' => UTHENGA_PLACES[$page]['at'][1], 'exact_spot' => true, 'others' => []] + $town;
     return $town ? ['name' => $g['name'], 'rough' => $town['name'], 'exact_spot' => false, 'others' => []] + $town : null;
 }
 
