@@ -66,6 +66,9 @@ function drink_cut_out(GdImage $in): GdImage
         foreach ($sides as $y => [$first, $last]) for ($n = 4; $n <= max(32, $h * .2); $n += 4) if (isset($sides[$y - $n], $sides[$y + $n])) {
             $whole[$y] = [min($whole[$y][0], max($sides[$y - $n][0], $sides[$y + $n][0])), max($whole[$y][1], min($sides[$y - $n][1], $sides[$y + $n][1]))];
         }
+        // A bottle is the same on both sides, so a bite out of one side is filled from the other.
+        $mid = array_map(static fn($s) => $s[0] + $s[1], array_values($whole)); sort($mid); $mid = $mid[intdiv(count($mid), 2)] ?? 0;
+        foreach ($whole as $y => [$first, $last]) $whole[$y] = [max(0, min($first, $mid - $last)), min($w - 1, max($last, $mid - $first))];
         if ($wide > 0 && $rows / $wide > 2) foreach ($whole as $y => [$first, $last]) for ($x = $first + 1; $x < $last; $x++) if ((imagecolorat($im, $x, $y) >> 24) > 0) imagesetpixel($im, $x, $y, imagecolorat($before, $x, $y) & 0xFFFFFF);
     }
     [$l, $t, $r, $b] = drink_edges($im);
