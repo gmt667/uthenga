@@ -47,7 +47,12 @@ function drink_cut_out(GdImage $in): GdImage
             for ($x = 0; $x < $w; $x++) if ((imagecolorat($im, $x, $y) >> 24) < 60) { if ($first < 0) $first = $x; $last = $x; }
             if ($first >= 0) { $sides[$y] = [$first, $last]; $wide = max($wide, $last - $first); $rows++; }
         }
-        if ($wide > 0 && $rows / $wide > 2) foreach ($sides as $y => [$first, $last]) for ($x = $first + 1; $x < $last; $x++) if ((imagecolorat($im, $x, $y) >> 24) > 0) imagesetpixel($im, $x, $y, imagecolorat($before, $x, $y) & 0xFFFFFF);
+        // Where a side is missing for a few rows, take it from the rows above and below.
+        $whole = $sides;
+        foreach ($sides as $y => [$first, $last]) for ($n = 4; $n <= 32; $n += 4) if (isset($sides[$y - $n], $sides[$y + $n])) {
+            $whole[$y] = [min($whole[$y][0], max($sides[$y - $n][0], $sides[$y + $n][0])), max($whole[$y][1], min($sides[$y - $n][1], $sides[$y + $n][1]))];
+        }
+        if ($wide > 0 && $rows / $wide > 2) foreach ($whole as $y => [$first, $last]) for ($x = $first + 1; $x < $last; $x++) if ((imagecolorat($im, $x, $y) >> 24) > 0) imagesetpixel($im, $x, $y, imagecolorat($before, $x, $y) & 0xFFFFFF);
     }
     [$l, $t, $r, $b] = [$w, $h, -1, -1];
     for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) if ((imagecolorat($im, $x, $y) >> 24) < 100) { $l = min($l, $x); $r = max($r, $x); $t = min($t, $y); $b = max($b, $y); }
