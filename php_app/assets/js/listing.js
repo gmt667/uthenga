@@ -119,7 +119,7 @@
             var input = document.createElement('input'); input.type = 'radio'; input.name = 'room'; input.value = room.room_id || room.id; input.dataset.price = now; input.disabled = !ok; input.checked = ok && open === 0;
             var text = document.createElement('span'), name = document.createElement('strong'), small = document.createElement('small'), price = document.createElement('b');
             name.textContent = room.room_name;
-            small.textContent = !ok ? (left > 0 && room.available !== false ? 'Only ' + left + ' free on those dates' : (room.reason && !/unavailable on/.test(room.reason) ? room.reason : 'Full on those dates')) : 'Sleeps ' + room.max_occupancy + ', ' + left + (left === 1 ? ' room' : ' rooms') + ' free' + (now < stay ? '. Pay ' + kwacha(now) + ' now, ' + kwacha(stay - now) + ' later' : '');
+            small.textContent = !ok ? (left > 0 && room.available !== false ? 'Only ' + left + ' free on those dates' : (room.reason && !/unavailable on/.test(room.reason) ? room.reason : 'Full on those dates')) : (room.sold_by === 'bed' ? 'Beds in a dorm' + ({ women: ', women only', men: ', men only' }[room.sleeps_who] || '') + ', ' : 'Sleeps ' + room.max_occupancy + ', ') + left + (room.sold_by === 'bed' ? ' bed' : ' room') + (left === 1 ? '' : 's') + ' free' + (now < stay ? '. Pay ' + kwacha(now) + ' now, ' + kwacha(stay - now) + ' later' : '');
             price.textContent = ok ? kwacha(stay) : '';
             text.append(name, small); label.append(input, text, price); list.append(label);
             if (ok) open++;

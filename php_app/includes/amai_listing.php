@@ -85,10 +85,11 @@ function amai_listing_facts(array $l): array
         if (!$f['prices']) foreach (['Standard' => 'standard', 'VIP' => 'vip'] as $n => $k) if ((float) ($m[$k . 'TicketPrice'] ?? 0) > 0) $f['prices'][] = ['name' => $n, 'price' => (float) $m[$k . 'TicketPrice'], 'left' => (int) ($m[$k . 'Available'] ?? 0), 'note' => '', 'about' => '', 'max' => 0, 'id' => $k];
         $f['capacity'] = (int) ($l['venue_capacity'] ?: ($m['venueCapacity'] ?? 0));
     } elseif ($kind === 'accommodation') {
-        foreach (dbQuery('SELECT id, room_name, description, price_per_night, max_occupancy, amenities FROM room_types WHERE listing_id = ? AND is_active = 1 ORDER BY price_per_night, id', [$id]) as $r) {
+        foreach (dbQuery('SELECT id, room_name, description, price_per_night, max_occupancy, amenities, total_rooms, sold_by, dorms, beds_each, sleeps_who FROM room_types WHERE listing_id = ? AND is_active = 1 ORDER BY price_per_night, id', [$id]) as $r) {
             $has = json_decode((string) $r['amenities'], true); $has = is_array($has) && array_is_list($has) ? $words($has) : [];
             $f['prices'][] = ['name' => (string) $r['room_name'], 'price' => (float) $r['price_per_night'], 'left' => $live['items'][(string) $r['id']] ?? 0, 'note' => '', 'about' => (string) $r['description'], 'max' => (int) $r['max_occupancy'], 'id' => (string) $r['id'], 'has' => $has];
             foreach ($has as $h) $f['list'][] = $h . ' (' . $r['room_name'] . ')';
+            if ($r['sold_by'] === 'bed') { require_once __DIR__ . '/stays.php'; $f['said'][] = $r['room_name'] . ': ' . stay_about_room($r) . ' The price is for one bed.'; $f['list'][] = 'dorm beds (' . $r['room_name'] . ')'; }
             if (trim((string) $r['description']) !== '') $f['said'][] = $r['room_name'] . ': ' . trim((string) $r['description']);
         }
         if (!$f['prices']) foreach ((array) ($m['rooms'] ?? []) as $r) if (is_array($r) && (float) ($r['pricePerNight'] ?? 0) > 0) $f['prices'][] = ['name' => (string) ($r['type'] ?? $r['name'] ?? 'Room'), 'price' => (float) $r['pricePerNight'], 'left' => 0, 'note' => '', 'about' => '', 'max' => (int) ($r['capacity'] ?? 0), 'id' => '', 'has' => []];

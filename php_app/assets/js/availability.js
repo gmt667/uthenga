@@ -3,7 +3,7 @@
   'use strict';
   var base = (document.querySelector('meta[name="base-url"]') || {}).content || '/';
   var words = function (n, unit, when) {
-    if (n < 1) return { room: 'Full tonight', place: 'Full' }[unit] || 'Sold out';
+    if (n < 1) return { room: 'Full tonight', bed: 'Full tonight', place: 'Full' }[unit] || 'Sold out';
     return n.toLocaleString('en-US') + ' ' + unit + (n === 1 ? '' : 's') + ' ' + when;
   };
   var spots = function () { return Array.prototype.slice.call(document.querySelectorAll('[data-left]')); };

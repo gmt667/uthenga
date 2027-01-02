@@ -21,7 +21,7 @@ $shapes = [
     'transport' => ['one' => 'seat type', 'table' => 'seat_classes', 'name' => 'class_name', 'price' => 'price', 'total' => 'total_seats', 'left' => 'remaining_seats', 'about' => 'description',
         'say' => ['Seat type', 'Fare (MK)', 'Seats on each bus', 'What it includes'], 'example' => ['Comfort', 'More leg room, charging port'], 'console' => 'vendor/bus-control-center.php', 'limit' => null, 'limitSay' => ''],
     'accommodation' => ['one' => 'room type', 'table' => 'room_types', 'name' => 'room_name', 'price' => 'price_per_night', 'total' => 'total_rooms', 'left' => 'available_rooms', 'about' => 'description',
-        'say' => ['Room type', 'Price a night (MK)', 'How many rooms', 'What it includes'], 'example' => ['Lake view double', 'Breakfast, mosquito net, hot shower'], 'console' => 'vendor/accommodation-control-center.php', 'limit' => 'max_occupancy', 'limitSay' => 'Most guests in a room'],
+        'say' => ['Room type', 'Price a night (MK)', 'How many rooms', 'What it includes'], 'example' => ['Lake view double', 'Breakfast, mosquito net, hot shower'], 'console' => 'vendor/stays.php', 'limit' => 'max_occupancy', 'limitSay' => 'Most guests in a room'],
 ];
 $ownListing = static fn(string $id): ?array => dbQueryOne('SELECT * FROM listings WHERE id = ? AND vendor_id = ?', [$id, $vendorId]) ?: null;
 $picture = static function (string $kind, array $row): string {
@@ -30,6 +30,8 @@ $picture = static function (string $kind, array $row): string {
 };
 
 $listing = $ownListing(trim((string) ($_GET['for'] ?? '')));
+if (!$listing && $_SERVER['REQUEST_METHOD'] === 'GET' && dashboard_vendor_kind($vendorId, (string) $_SESSION['user_role']) === 'accommodation') redirect(BASE_URL . 'vendor/stays.php?go=rooms');
+if ($listing && $listing['listing_type'] === 'accommodation' && $_SERVER['REQUEST_METHOD'] === 'GET' && ($home = dbQueryOne('SELECT id FROM tie_accommodation_properties WHERE listing_id = ?', [$listing['id']]))) redirect(BASE_URL . 'vendor/stays.php?go=rooms&at=' . rawurlencode($home['id']));
 $shape = $listing ? ($shapes[$listing['listing_type']] ?? null) : null;
 $editing = $shape && (int) ($_GET['edit'] ?? 0) > 0 ? (dbQueryOne("SELECT * FROM {$shape['table']} WHERE id = ? AND listing_id = ?", [(int) $_GET['edit'], $listing['id']]) ?: null) : null;
 $error = '';

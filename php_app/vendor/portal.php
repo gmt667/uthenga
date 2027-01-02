@@ -17,6 +17,12 @@ $words = dashboard_vendor_words($kind);
 $titles = ['overview' => $words[0], 'bookings' => $words[4], 'customers' => $words[5], 'money' => 'Money', 'reviews' => 'Reviews'];
 if (!isset($titles[$tab])) $tab = 'overview';
 $waiting = vendorStanding($vendorId) === 'waiting';
+// A lodge has its own pages for these, which also show guests who rang or walked in.
+if (!$waiting && $kind === 'accommodation' && $_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['export']) && !isset($_GET['id']) && in_array($tab, ['bookings', 'customers'], true)) redirect(BASE_URL . 'vendor/stays.php?' . http_build_query(['go' => $tab === 'bookings' ? 'bookings' : 'guests'] + array_filter(['q' => (string) ($_GET['q'] ?? '')])));
+if (!$waiting && $kind === 'accommodation' && $tab === 'bookings' && $_SERVER['REQUEST_METHOD'] === 'GET' && !isset($_GET['export']) && $ticket = trim((string) ($_GET['id'] ?? ''))) {
+    // Older links carry the number on the customer's ticket.
+    if ($found = dbQueryOne('SELECT r.id FROM tie_accommodation_reservations r INNER JOIN tie_accommodation_properties p ON p.id = r.property_id WHERE r.booking_id = ? AND p.vendor_id = ?', [$ticket, $vendorId])) redirect(BASE_URL . 'vendor/stays.php?go=booking&id=' . rawurlencode($found['id']));
+}
 if ($waiting) $tab = 'overview'; // there is nothing sold yet to look at
 
 $text = static fn(string $key): string => trim((string) ($_GET[$key] ?? ''));
@@ -58,7 +64,7 @@ if ($tab === 'bookings' && isset($_GET['export'])) {
 }
 
 $actions = $tab === 'bookings' ? '<a class="btn btn-secondary btn-sm" href="' . e($self . '?' . http_build_query(array_filter($filters) + ['tab' => 'bookings', 'export' => 1])) . '">Download as CSV</a>' : '';
-renderDashboardChromeStart(['title' => $titles[$tab], 'active' => 'vendor/portal.php' . ($tab === 'overview' ? '' : '?tab=' . $tab), 'actions' => $actions]);
+renderDashboardChromeStart(['title' => $titles[$tab], 'active' => 'vendor/portal.php' . ($tab === 'overview' ? '' : '?tab=' . $tab), 'actions' => $actions] + ($kind === 'accommodation' ? ['pageStyles' => ['assets/css/stays.css?v=' . uthenga_asset_version('assets/css/stays.css')], 'scripts' => ['assets/js/stays.js']] : []));
 require_once __DIR__ . '/../includes/pictures.php';
 if (ut_pictures_ready() && ($held = dbCount("SELECT COUNT(DISTINCT grp) FROM uthenga_pictures WHERE BINARY owner_id = ? AND state = 'held'", [$vendorId])) > 0) echo '<div class="alert alert-info">' . ($held === 1 ? 'One of your pictures is' : $held . ' of your pictures are') . ' being checked. You can see ' . ($held === 1 ? 'it' : 'them') . ' now, and customers will once our office has looked.</div>';
 if ($notice = $_SESSION['vendor_notice'] ?? null) { unset($_SESSION['vendor_notice']); echo '<div class="alert alert-' . ($notice[0] === 'good' ? 'success' : 'error') . '" role="status">' . e($notice[1]) . '</div>'; }

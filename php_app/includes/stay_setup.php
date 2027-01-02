@@ -91,7 +91,7 @@ function uthenga_match_doors(string $propertyId): void
     if ($own) $pdo->beginTransaction();
     try {
         dbQueryOne('SELECT id FROM tie_accommodation_properties WHERE id = ? FOR UPDATE', [$propertyId]);
-        foreach (dbQuery('SELECT r.id, r.room_name, r.total_rooms, (SELECT COUNT(*) FROM tie_accommodation_units u WHERE u.room_type_id = r.id AND u.is_active = 1) AS doors FROM room_types r WHERE r.property_id = ? AND r.is_active = 1', [$propertyId]) as $room) {
+        foreach (dbQuery('SELECT r.id, r.room_name, r.total_rooms, r.sold_by, r.beds_each, (SELECT COUNT(*) FROM tie_accommodation_units u WHERE u.room_type_id = r.id AND u.is_active = 1) AS doors FROM room_types r WHERE r.property_id = ? AND r.is_active = 1', [$propertyId]) as $room) {
             $short = (int) $room['total_rooms'] - (int) $room['doors'];
             if ($short < 0) {
                 // Fewer rooms now: retire empty ones, newest first.
@@ -101,6 +101,7 @@ function uthenga_match_doors(string $propertyId): void
             if ($short > 0) $short -= dbExecuteAffected('UPDATE tie_accommodation_units SET is_active = 1 WHERE room_type_id = ? AND is_active = 0 LIMIT ' . $short, [$room['id']]);
             for ($n = 1; $short > 0 && $n < 2000; $n++) {
                 $code = mb_substr((string) $room['room_name'], 0, 60) . ' ' . $n;
+                if ($room['sold_by'] === 'bed' && (int) $room['beds_each'] > 0) $code = mb_substr((string) $room['room_name'], 0, 50) . ' ' . (intdiv($n - 1, (int) $room['beds_each']) + 1) . ', bed ' . (($n - 1) % (int) $room['beds_each'] + 1);
                 if (dbQueryOne('SELECT id FROM tie_accommodation_units WHERE property_id = ? AND unit_code = ?', [$propertyId, $code])) continue;
                 dbExecute('INSERT INTO tie_accommodation_units (id, property_id, room_type_id, unit_code, unit_name) VALUES (UUID(), ?, ?, ?, ?)', [$propertyId, $room['id'], $code, $code]);
                 $short--;

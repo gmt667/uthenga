@@ -71,7 +71,7 @@ if ($kind === 'event') {
         if ($price > 0) $tickets[] = ['id' => 0, 'name' => $name, 'about' => '', 'price' => $price, 'min' => 1, 'max' => min(20, $left), 'note' => '', 'left' => $left, 'cap' => 20, 'open' => $left > 0];
     }
 } elseif ($kind === 'accommodation') {
-    $rooms = dbQuery('SELECT id, room_name, description, price_per_night, max_occupancy, amenities, room_images FROM room_types WHERE listing_id = ? AND is_active = 1 ORDER BY sort_order, id', [$id]);
+    $rooms = dbQuery('SELECT id, room_name, description, price_per_night, max_occupancy, amenities, room_images, total_rooms, sold_by, dorms, beds_each, sleeps_who FROM room_types WHERE listing_id = ? AND is_active = 1 ORDER BY sort_order, id', [$id]);
 } else {
     foreach (uthenga_tour_open_dates($listing) as $day) $dates[$day] = uthenga_tour_places_left($listing, $day);
 }
@@ -166,7 +166,7 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
       <form data-rooms class="ld-dates">
         <label>Arrive<input type="date" class="form-control" name="check_in" min="<?= date('Y-m-d') ?>" value="<?= e($checkIn) ?>" required></label>
         <label>Leave<input type="date" class="form-control" name="check_out" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" value="<?= e($checkOut) ?>" required></label>
-        <label>Rooms<input type="number" class="form-control" name="quantity" min="1" max="10" value="1" required></label>
+        <label><?= !in_array('room', array_column($rooms, 'sold_by'), true) ? 'Beds' : (in_array('bed', array_column($rooms, 'sold_by'), true) ? 'Rooms or beds' : 'Rooms') ?><input type="number" class="form-control" name="quantity" min="1" max="10" value="1" required></label>
         <button class="btn btn-secondary">See rooms and prices</button>
       </form>
       <form data-book="hold" hidden>
@@ -185,19 +185,24 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
     <?php if ($film): ?><section><h2>Video</h2><?= ut_video_box($film, (string) $listing['title']) ?></section><?php endif; ?>
     <?php if (trim((string) $listing['description']) !== ''): ?><section><h2>About</h2><p><?= nl2br(e($listing['description'])) ?></p></section><?php endif; ?>
 
-    <?php if ($rooms): ?><section><h2>Rooms</h2><ul class="ld-rooms"><?php foreach ($rooms as $room): $extras = json_decode((string) $room['amenities'], true) ?: []; $photos = json_decode((string) $room['room_images'], true) ?: []; ?>
+    <?php if ($rooms): ?><?php require_once __DIR__ . '/includes/stays.php'; ?><section><h2>Rooms</h2><p><?= e(ucfirst(stay_size($rooms))) ?> in all.</p><ul class="ld-rooms"><?php foreach ($rooms as $room): $extras = json_decode((string) $room['amenities'], true) ?: []; $photos = json_decode((string) $room['room_images'], true) ?: []; ?>
       <li><?php if ($photos && is_string($photos[0])): ?><img src="<?= e($photos[0]) ?>" alt="" loading="lazy"><?php endif; ?>
-        <div><h3><?= e($room['room_name']) ?></h3><p><?= e(trim((string) $room['description']) ?: 'Sleeps ' . (int) $room['max_occupancy']) ?></p><?php if ($extras): ?><p><?= e(implode(', ', array_filter($extras, 'is_string'))) ?></p><?php endif; ?></div>
-        <p><b><?= $money((float) $room['price_per_night']) ?></b> a night<?= ut_left((int) $live['items'][(string) $room['id']], 'room', $id . ':' . $room['id'], 'free tonight') ?></p></li><?php endforeach; ?></ul></section><?php endif; ?>
+        <div><h3><?= e($room['room_name']) ?></h3><p><?= $room['sold_by'] === 'bed' ? e(ltrim(stay_about_room($room))) : 'Sleeps ' . (int) $room['max_occupancy'] . '.' ?> <?= e(trim((string) $room['description'])) ?></p><?php if ($extras): ?><p><?= e(implode(', ', array_filter($extras, 'is_string'))) ?></p><?php endif; ?></div>
+        <p><b><?= $money((float) $room['price_per_night']) ?></b> <?= $room['sold_by'] === 'bed' ? 'a bed, each night' : 'a night' ?><?= ut_left((int) $live['items'][(string) $room['id']], $room['sold_by'], $id . ':' . $room['id'], 'free tonight') ?></p></li><?php endforeach; ?></ul></section><?php endif; ?>
 
     <?php if (!empty($meta['amenities'])): ?><section><h2>What you get</h2><ul class="ld-has"><?php foreach ((array) $meta['amenities'] as $thing): if (is_string($thing)): ?><li><?= e($thing) ?></li><?php endif; endforeach; ?></ul></section><?php endif; ?>
+
+    <?php if ($kind === 'accommodation' && is_array($know = $meta['goodToKnow'] ?? null)): $hours = (int) ($know['freeCancelHours'] ?? 24); $allowed = (array) ($know['rules'] ?? []); $yes = $no = [];
+      foreach (['children_allowed' => 'children', 'pets_allowed' => 'pets', 'smoking_allowed' => 'smoking inside', 'events_allowed' => 'parties'] as $k => $w) !empty($allowed[$k]) ? $yes[] = $w : $no[] = $w;
+      $join = static fn(array $a): string => count($a) > 1 ? implode(', ', array_slice($a, 0, -1)) . ' and ' . end($a) : (string) ($a[0] ?? ''); ?>
+    <section><h2>Good to know</h2><ul class="ld-know"><li>Your room is ready from <?= e((string) ($know['arrive'] ?? '14:00')) ?>, and you leave by <?= e((string) ($know['leave'] ?? '10:00')) ?>.</li><li><?= $hours === 0 ? 'You can cancel for free until the day you arrive.' : 'You can cancel for free up to ' . ($hours === 24 ? 'one day' : round($hours / 24) . ' days') . ' before you arrive.' ?></li><?php if ($yes): ?><li><?= e(ucfirst($join($yes))) ?> <?= count($yes) === 1 && $yes[0] === 'smoking inside' ? 'is' : 'are' ?> welcome.</li><?php endif; ?><?php if ($no): ?><li>No <?= e(str_replace(' and ', ' or ', $join($no))) ?>.</li><?php endif; ?></ul></section><?php endif; ?>
 
     <?php if (!empty($meta['itinerary'])): ?><section><h2>Day by day</h2><ol class="ld-days"><?php foreach ((array) $meta['itinerary'] as $n => $day): if (is_array($day)): ?><li><b>Day <?= (int) ($day['day'] ?? $n + 1) ?></b><div><h3><?= e((string) ($day['title'] ?? '')) ?></h3><p><?= e((string) ($day['description'] ?? '')) ?></p></div></li><?php endif; endforeach; ?></ol></section><?php endif; ?>
 
     <?php if ($programme): ?><section><h2>Programme</h2><ol class="ld-days"><?php foreach ($programme as $item): ?><li><b><?= e((string) ($item['time'] ?? '')) ?></b><div><h3><?= e((string) ($item['title'] ?? $item['name'] ?? '')) ?></h3><p><?= e((string) ($item['description'] ?? '')) ?></p></div></li><?php endforeach; ?></ol></section><?php endif; ?>
 
     <section><h2>Where it is</h2><p><?= e($listing['location']) ?></p>
-      <p class="ld-links"><a href="https://www.google.com/maps/search/?api=1&amp;query=<?= rawurlencode($listing['location'] . ', Malawi') ?>" target="_blank" rel="noopener">Open in Google Maps</a> <a href="<?= BASE_URL ?>bus-tickets.php">Find a bus</a> <a href="<?= BASE_URL ?>mbanda/index.php">Share a taxi</a><?php if ($kind === 'event'): ?> <a href="<?= BASE_URL ?>hotels.php">Find somewhere to stay</a><?php endif; ?></p></section>
+      <p class="ld-links"><a href="https://www.google.com/maps/search/?api=1&amp;query=<?= isset($meta['coordinates']['lat'], $meta['coordinates']['lng']) ? rawurlencode($meta['coordinates']['lat'] . ',' . $meta['coordinates']['lng']) : rawurlencode($listing['location'] . ', Malawi') ?>" target="_blank" rel="noopener">Open in Google Maps</a> <a href="<?= BASE_URL ?>bus-tickets.php">Find a bus</a> <a href="<?= BASE_URL ?>mbanda/index.php">Share a taxi</a><?php if ($kind === 'event'): ?> <a href="<?= BASE_URL ?>hotels.php">Find somewhere to stay</a><?php endif; ?></p></section>
 
     <section><h2><?= $kind === 'event' ? 'Who is running it' : 'Who runs it' ?></h2><p><?= e((string) $listing['vendor_name']) ?></p>
       <p class="ld-links"><?php if ($isCustomer): ?><button type="button" id="ld-save" aria-pressed="<?= $saved ? 'true' : 'false' ?>"><?= $saved ? 'Saved' : 'Save for later' ?></button> <?php endif; ?><button type="button" id="ld-share">Share</button> <a href="<?= BASE_URL ?>report.php?id=<?= rawurlencode((string) $listing['id']) ?>" rel="nofollow">Report this</a></p></section>

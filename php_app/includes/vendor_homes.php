@@ -33,7 +33,7 @@ function vendor_start_here(string $vendorId, string $kind): bool
     if ($kind === 'transport' && dbCount('SELECT COUNT(*) FROM ride_sharing_trips WHERE driver_id = ?', [$vendorId]) > 0) return false;
     $first = $taxi ? ['Post your first trip', 'Say where you are going, when you leave and the fare for a seat.', 'Post a trip', 'vendor/taxi.php#new'] : [
         'event' => ['Create your first event', 'Add its name, poster, date and place, then its tickets and prices. You can keep it as a draft until it is ready.', 'Create an event', 'vendor/events-control-center.php#new'],
-        'accommodation' => ['Add your lodge or hotel', 'Add its name, photos and place, then each kind of room with its price and how many you have.', 'Add your place', 'vendor/accommodation-control-center.php?tab=properties#acc-create-property'],
+        'accommodation' => ['Add your lodge or hotel', 'Add its name, photos and place, then each kind of room with its price. It takes about ten minutes.', 'Add your place', 'vendor/stays.php?go=place'],
         'tour' => ['Add your first tour', 'Say what people will see, the price, the group size and the dates it runs.', 'Add a tour', 'vendor/tours-control-center.php?tour=new'],
         'transport' => ['Add a bus, then a route', 'Add the bus and its seats, the route and its fare, then schedule the first departure.', 'Add a bus', 'vendor/bus-control-center.php#buses'],
     ][$kind] ?? null;
@@ -41,7 +41,7 @@ function vendor_start_here(string $vendorId, string $kind): bool
     $draft = dbQueryOne('SELECT id, title, listing_type FROM listings WHERE vendor_id = ? AND is_active = 0 ORDER BY created_at DESC LIMIT 1', [$vendorId]) ?: null;
     if (!$draft && uthenga_table_exists('tie_accommodation_properties') && ($place = dbQueryOne('SELECT name FROM tie_accommodation_properties WHERE vendor_id = ? ORDER BY created_at DESC LIMIT 1', [$vendorId]))) $draft = ['id' => '', 'title' => $place['name'], 'listing_type' => 'accommodation'];
     if ($draft && $draft['listing_type'] !== 'transport') $first = ['Finish ' . ($draft['title'] !== '' ? $draft['title'] : 'your draft'), 'It is saved as a draft. Nobody can see or book it until you publish it.', 'Carry on', [
-        'event' => 'vendor/events-control-center.php#events', 'accommodation' => 'vendor/accommodation-control-center.php?tab=properties', 'tour' => 'vendor/tours-control-center.php?tour=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
+        'event' => 'vendor/events-control-center.php#events', 'accommodation' => 'vendor/stays.php?go=rooms', 'tour' => 'vendor/tours-control-center.php?tour=' . rawurlencode($draft['id'])][$draft['listing_type']] ?? 'vendor/tickets.php'];
     elseif ($kind === 'transport' && !$taxi && uthenga_table_exists('tie_bus_fleet_vehicles') && dbCount('SELECT COUNT(*) FROM tie_bus_fleet_vehicles WHERE vendor_id = ?', [$vendorId]) > 0) $first = ['Add your first route', 'Your bus is saved. Now add where it goes and the fare, then schedule a departure.', 'Add a route', 'vendor/bus-control-center.php#routes'];
     $pay = !uthenga_table_exists('uthenga_vendor_payment_profiles') || dbCount('SELECT COUNT(*) FROM uthenga_vendor_payment_profiles WHERE vendor_id = ?', [$vendorId]) > 0;
     $soon = ['event' => 'Your first event', 'accommodation' => 'Your lodge or hotel', 'transport' => $taxi ? 'Your first trip' : 'Your buses and routes'][$kind] ?? 'What you sell';
@@ -152,34 +152,43 @@ function vendor_home_transport(string $vendorId): void
     <?php
 }
 
-/* ── Accommodation: the front desk ───────────────────────────────────────── */
+/* ── Accommodation: who is coming, who is going, what is free ────────────── */
 function vendor_home_accommodation(string $vendorId): void
 {
-    $today = uthenga_malawi('Y-m-d');
-    $stays = array_filter(vendor_bookings($vendorId, ['kind' => 'accommodation'], 2000), static fn(array $b): bool => $b['from'] && $b['to'] && in_array($b['state'], ['upcoming', 'past'], true));
-    $in = array_filter($stays, static fn(array $b): bool => $b['from'] === $today);
-    $out = array_filter($stays, static fn(array $b): bool => $b['to'] === $today);
-    $sleeping = array_filter($stays, static fn(array $b): bool => $b['from'] <= $today && $b['to'] > $today);
-    $rooms = dbQuery("SELECT l.id, l.title, COALESCE(SUM(r.total_rooms), 0) AS total FROM listings l LEFT JOIN room_types r ON r.listing_id = l.id AND r.is_active = 1 WHERE l.vendor_id = ? AND l.listing_type = 'accommodation' AND l.is_active = 1 GROUP BY l.id, l.title ORDER BY l.title", [$vendorId]);
-    $total = array_sum(array_column($rooms, 'total')); $taken = array_sum(array_column($sleeping, 'people'));
-    $payable = uthenga_vendor_payable_summary($vendorId);
-    $people = static function (array $list, string $empty): void {
+    require_once __DIR__ . '/stays.php';
+    $today = uthenga_malawi('Y-m-d'); $self = BASE_URL . 'vendor/stays.php';
+    $places = stay_places($vendorId); $several = count($places) > 1;
+    if (!$places) { echo '<p class="cx-none">Add your lodge, then its rooms, and this fills itself in.</p><p><a class="btn btn-primary" href="' . $self . '?go=place">Add your place</a></p>'; return; }
+    $coming = stay_bookings($places, 'coming'); $here = stay_bookings($places, 'here');
+    $in = array_filter($coming, static fn(array $r): bool => $r['status'] === 'CONFIRMED' && $r['check_in_date'] <= $today);
+    $ask = array_filter($coming, static fn(array $r): bool => $r['status'] === 'PENDING_APPROVAL');
+    $out = array_filter($here, static fn(array $r): bool => $r['check_out_date'] <= $today);
+    $stay = array_filter($here, static fn(array $r): bool => $r['check_out_date'] > $today);
+    $csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '"><input type="hidden" name="back" value="today">';
+    $press = static fn(string $at, string $do, string $id, string $word, string $class, string $ask = ''): string => '<form method="post" action="' . $self . '"' . ($ask !== '' ? ' data-ask="' . e($ask) . '"' : '') . '>' . $csrf . '<input type="hidden" name="at" value="' . e($at) . '"><input type="hidden" name="do" value="' . $do . '"><input type="hidden" name="id" value="' . e($id) . '"><button class="' . $class . '">' . $word . '</button></form>';
+    $people = static function (array $list, string $empty, callable $button) use ($self, $several): void {
         if (!$list) { echo '<p class="cx-none">' . e($empty) . '</p>'; return; }
-        echo '<ul class="fd-list">';
-        foreach ($list as $b) echo '<li><a href="' . BASE_URL . 'vendor/portal.php?tab=bookings&amp;id=' . rawurlencode($b['id']) . '"><strong>' . e($b['customer']) . '</strong></a><p>' . e($b['title']) . '</p><p>' . $b['people'] . ($b['people'] === 1 ? ' room' : ' rooms') . ', until ' . date('D j M', strtotime($b['to'])) . '</p></li>';
+        echo '<ul class="st-list st-list--do">';
+        foreach ($list as $r) echo '<li><a href="' . $self . '?go=booking&amp;id=' . rawurlencode($r['id']) . '"><span class="st-who"><strong>' . e($r['guest_name']) . '</strong><span>' . e($r['doors'] ?: stay_line($r)) . ', until ' . date('D j M', strtotime($r['check_out_date'])) . ($several ? '. ' . e($r['place']) : '') . '</span>' . ((float) $r['balance_due'] > 0 ? '<span class="st-owed">' . formatMWK((float) $r['balance_due']) . ' to pay</span>' : '') . ($r['say'] === 'Late' || $r['say'] === 'Never checked in' ? '<span class="st-owed">Was due ' . date('D j M', strtotime($r['check_in_date'])) . '</span>' : '') . '</span></a>' . $button($r) . '</li>';
         echo '</ul>';
     };
+    $beds = false; $ready = []; $dirty = []; $shut = 0; $doors = 0;
+    foreach ($places as $p) foreach (stay_doors((string) $p['id']) as $u) { $doors++; $beds = $beds || $u['sold_by'] === 'bed'; if ($u['state'] === 'dirty') $dirty[] = $u + ['place' => $p['name']]; if ($u['state'] === 'ready') $ready[$u['room_type_id']] = ($ready[$u['room_type_id']] ?? 0) + 1; if ($u['state'] === 'shut') $shut++; }
+    $taken = array_sum(array_column($here, 'quantity'));
+    $payable = uthenga_vendor_payable_summary($vendorId);
     ?>
-    <div class="fd">
-      <section><h2><b><?= count($in) ?></b> arriving today</h2><?php $people($in, 'Nobody is due to check in.'); ?><?php if ($in): ?><p><a class="btn btn-primary btn-sm" href="<?= BASE_URL ?>vendor/scan-tickets.php">Check guests in</a></p><?php endif; ?></section>
-      <section><h2><b><?= count($out) ?></b> leaving today</h2><?php $people($out, 'Nobody is due to check out.'); ?></section>
-      <section><h2><b><?= $taken ?></b> of <?= $total ?> rooms taken tonight</h2><div class="gt-meter"><i style="width:<?= $total ? min(100, round($taken / $total * 100)) : 0 ?>%"></i></div><p><?= max(0, $total - $taken) ?> free. <a href="<?= BASE_URL ?>vendor/accommodation-control-center.php">Open room board</a></p><p><?= implode(': <strong>', uthenga_balance_words((float) $payable['unpaid'])) ?></strong></p></section>
+    <p class="st-start"><a class="btn btn-primary" href="<?= $self ?>?go=new&amp;now=1">Someone just walked in</a> <a class="btn btn-secondary" href="<?= $self ?>?go=new">Add a booking</a></p>
+    <?php if ($ask): ?><section class="st-ask"><h2>Waiting for your yes</h2><?php $people($ask, '', static fn(array $r): string => $press($r['property_id'], 'yes', $r['id'], 'Say yes', 'btn btn-primary btn-sm')); ?></section><?php endif; ?>
+    <div class="fd st-today">
+      <section><h2><b><?= count($in) ?></b> to check in</h2><?php $people($in, 'Nobody is due today.', static fn(array $r): string => $r['check_out_date'] <= $today || $r['quantity'] > ($ready[$r['room_type_id']] ?? 0) ? '<a class="btn btn-secondary btn-sm" href="' . $self . '?go=booking&amp;id=' . rawurlencode($r['id']) . '">Open</a>' : $press($r['property_id'], 'in', $r['id'], 'Check in', 'btn btn-primary btn-sm')); ?></section>
+      <section><h2><b><?= count($out) ?></b> leaving today</h2><?php $people($out, 'Nobody is due to leave.', static fn(array $r): string => $press($r['property_id'], 'out', $r['id'], 'Check out', 'btn btn-primary btn-sm', (float) $r['balance_due'] > 0 ? $r['guest_name'] . ' still has ' . strip_tags(formatMWK((float) $r['balance_due'])) . ' to pay. Check them out anyway?' : '')); ?></section>
+      <section><h2><b><?= count($dirty) ?></b> to clean</h2><?php if (!$dirty): ?><p class="cx-none">Every room is clean.</p><?php else: ?><ul class="st-list st-list--do"><?php foreach (array_slice($dirty, 0, 8) as $u): ?><li><span class="st-who"><strong><?= e($u['unit_code']) ?></strong><?= $several ? '<span>' . e($u['place']) . '</span>' : '' ?></span><?= $press($u['property_id'], 'clean', $u['id'], 'It is clean', 'btn btn-secondary btn-sm') ?></li><?php endforeach; ?></ul><?php endif; ?><p><a href="<?= $self ?>?go=board">Open the room board</a></p></section>
     </div>
-    <h2>Rooms free, next two weeks</h2>
-    <?php if (!$rooms): ?><p class="cx-none">Add your lodge, then its rooms, and this fills itself in.</p><?php else: ?>
-    <div class="ws-scroll"><table class="fd-grid"><thead><tr><th>Property</th><?php for ($i = 0; $i < 14; $i++): $d = strtotime("+$i days"); ?><th<?= in_array(date('N', $d), ['6', '7'], true) ? ' class="is-weekend"' : '' ?>><?= date('D', $d) ?><b><?= date('j', $d) ?></b></th><?php endfor; ?></tr></thead><tbody>
-      <?php foreach ($rooms as $r): ?><tr><th><?= e($r['title']) ?></th><?php for ($i = 0; $i < 14; $i++): $d = date('Y-m-d', strtotime("+$i days")); $busy = 0; foreach ($stays as $b) if ($b['listing_id'] === $r['id'] && $b['from'] <= $d && $b['to'] > $d) $busy += $b['people']; $free = max(0, (int) $r['total'] - $busy); $level = !$r['total'] ? 'none' : ($free === 0 ? 'full' : ($free / $r['total'] < .34 ? 'low' : 'ok')); ?><td class="is-<?= $level ?>"><?= $r['total'] ? $free : '-' ?></td><?php endfor; ?></tr><?php endforeach; ?></tbody></table></div><?php endif; ?>
-    <div class="vw-split fd-more"><section><h2>Sales, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section><div><?php vendor_todo_list($vendorId); ?></div></div>
+    <p class="st-sum"><strong><?= $taken ?> of <?= $doors ?></strong> <?= $beds ? 'rooms and beds' : 'rooms' ?> have a guest now<?= $shut ? ', ' . $shut . ' closed' : '' ?>. <?= count($stay) ?> <?= count($stay) === 1 ? 'guest is' : 'guests are' ?> staying on. <?= implode(': <strong>', uthenga_balance_words((float) $payable['unpaid'])) ?></strong>.</p>
+    <div class="cx-head"><h2>Rooms free, next two weeks</h2><a href="<?= $self ?>?go=calendar">Change prices or stop selling</a></div>
+    <div class="ws-scroll"><table class="fd-grid"><thead><tr><th>Room</th><?php for ($i = 0; $i < 14; $i++): $d = strtotime("$today +$i days"); ?><th<?= in_array(date('N', $d), ['6', '7'], true) ? ' class="is-weekend"' : '' ?>><?= date('D', $d) ?><b><?= date('j', $d) ?></b></th><?php endfor; ?></tr></thead><tbody>
+      <?php foreach ($places as $p): $grid = stay_nights((string) $p['id'], $today, 14); foreach (stay_rooms((string) $p['id']) as $r): ?><tr><th><?= e($r['room_name']) ?><?= $several ? '<small>' . e($p['name']) . '</small>' : '' ?></th><?php foreach ($grid[$r['id']] as $d => $n): ?><td class="is-<?= $n['closed'] ? 'none' : ($n['free'] === 0 ? 'full' : ($n['free'] / max(1, $n['total']) < .34 ? 'low' : 'ok')) ?>"><?= $n['closed'] ? 'Shut' : ($n['free'] ?: 'Full') ?></td><?php endforeach; ?></tr><?php endforeach; endforeach; ?></tbody></table></div>
+    <div class="vw-split fd-more"><section><h2>Sales on Uthenga, last 30 days</h2><?= vendor_sales_chart(vendor_daily_sales($vendorId)) ?></section><div><?php vendor_todo_list($vendorId); ?></div></div>
     <?php
 }
 

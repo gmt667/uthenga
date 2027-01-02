@@ -31,14 +31,16 @@ function uthenga_places_left(array $listing): array
     }
     if ($kind === 'accommodation') {
         // Tonight: rooms, less those blocked, sold, or held by someone paying right now.
+        $units = [];
         $nightly = uthenga_table_exists('tie_accommodation_inventory_nights') && class_exists('UthengaTieFeatureFlags') && UthengaTieFeatureFlags::enabled('accommodation_v2');
         $sql = $nightly
-            ? "SELECT r.id, CASE WHEN n.stay_date IS NULL THEN r.total_rooms WHEN n.closed = 1 THEN 0 ELSE n.capacity_rooms - n.blocked_rooms - n.confirmed_rooms
+            ? "SELECT r.id, r.sold_by, CASE WHEN n.stay_date IS NULL THEN r.total_rooms WHEN n.closed = 1 THEN 0 ELSE n.capacity_rooms - n.blocked_rooms - n.confirmed_rooms
                  - (SELECT COALESCE(SUM(hn.quantity), 0) FROM tie_accommodation_hold_nights hn JOIN tie_inventory_holds h ON h.id = hn.hold_id WHERE hn.room_type_id = r.id AND hn.stay_date = ? AND hn.status = 'ACTIVE' AND h.expires_at > NOW()) END AS free
                FROM room_types r LEFT JOIN tie_accommodation_inventory_nights n ON n.room_type_id = r.id AND n.stay_date = ? WHERE r.listing_id = ? AND r.is_active = 1"
-            : 'SELECT id, available_rooms AS free FROM room_types WHERE listing_id = ? AND is_active = 1';
-        foreach (dbQuery($sql, $nightly ? [date('Y-m-d'), date('Y-m-d'), $id] : [$id]) as $r) $items[(string) $r['id']] = max(0, (int) $r['free']);
-        return ['total' => array_sum($items), 'unit' => 'room', 'when' => 'free tonight', 'items' => $items];
+            : 'SELECT id, sold_by, available_rooms AS free FROM room_types WHERE listing_id = ? AND is_active = 1';
+        foreach (dbQuery($sql, $nightly ? [date('Y-m-d'), date('Y-m-d'), $id] : [$id]) as $r) { $items[(string) $r['id']] = max(0, (int) $r['free']); $units[(string) $r['id']] = $r['sold_by']; }
+        $sorts = array_unique($units);
+        return ['total' => array_sum($items), 'unit' => count($sorts) > 1 ? 'place' : (reset($sorts) ?: 'room'), 'when' => 'free tonight', 'items' => $items, 'units' => $units];
     }
     if ($kind === 'tour') {
         foreach (uthenga_tour_open_dates($listing) as $day) $items[$day] = uthenga_tour_places_left($listing, $day);
@@ -63,7 +65,7 @@ function uthenga_seats_left(array $departureIds): array
 /** The words for a count, the same in PHP here and in availability.js. */
 function uthenga_left_words(int $left, string $unit, string $when = 'left'): string
 {
-    if ($left < 1) return ['room' => 'Full tonight', 'place' => 'Full'][$unit] ?? 'Sold out';
+    if ($left < 1) return ['room' => 'Full tonight', 'bed' => 'Full tonight', 'place' => 'Full'][$unit] ?? 'Sold out';
     return number_format($left) . ' ' . $unit . ($left === 1 ? '' : 's') . ' ' . $when;
 }
 

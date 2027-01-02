@@ -19,6 +19,7 @@ function dashboard_icon_svg(string $icon): string
         'users' => 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20a6.5 6.5 0 0 1 13 0M16 5a3 3 0 0 1 0 6M18 14a6 6 0 0 1 3.5 6',
         'vehicle' => 'M4 16V6h16v10zM4 11h16M7 16v3M17 16v3M7.5 13.5h.01M16.5 13.5h.01', 'store' => 'M4 10v10h16V10M3 10l2-6h14l2 6zM10 20v-6h4v6',
         'shield' => 'M12 3 5 6v5c0 5 3 8 7 10 4-2 7-5 7-10V6z', 'user' => 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0', 'star' => 'm12 4 2.5 5 5.5.8-4 3.900 1 5.500-5-2.700-5 2.700 1-5.500-4-3.900 5.500-.8z',
+        'grid' => 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
         'image' => 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 8.5h.01',
         'qr' => 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM18 14h2M14 18v2',
         'bed' => 'M3 18V6M3 14h18v4M21 14v-1a3 3 0 0 0-3-3h-7v4M7 11h.01', 'map' => 'M9 5 3 7v12l6-2 6 2 6-2V5l-6 2zM9 5v12M15 7v12',
@@ -31,7 +32,7 @@ function dashboard_vendor_services(string $vendorId, string $role): array
 {
     $all = [
         'event' => ['Events and tickets', 'calendar', 'vendor/events-control-center.php'],
-        'accommodation' => ['Rooms and stays', 'bed', 'vendor/accommodation-control-center.php'],
+        'accommodation' => ['Rooms and stays', 'bed', 'vendor/stays.php'],
         'tour' => ['Tours', 'map', 'vendor/tours-control-center.php'],
         'bus' => ['Buses', 'vehicle', 'vendor/bus-control-center.php'],
         'transport' => ['Taxi trips', 'vehicle', 'vendor/taxi.php'],
@@ -72,7 +73,7 @@ function dashboard_vendor_words(string $kind): array
     return [
         'event' => ['Your events', 'calendar', 'Tickets', 'Scan at the gate', 'Orders', 'Ticket buyers'],
         'transport' => ['Departures', 'vehicle', 'Routes and fares', 'Board passengers', 'Bookings', 'Passengers'],
-        'accommodation' => ['Front desk', 'bed', 'Rooms and prices', 'Check guests in', 'Reservations', 'Guests'],
+        'accommodation' => ['Today', 'bed', 'Rooms and prices', 'Scan a ticket', 'Bookings', 'Guests'],
         'tour' => ['Your tours', 'map', 'Tours and prices', 'Check people in', 'Bookings', 'Travellers'],
     ][$kind] ?? ['Home', 'grid', 'What you sell', 'Check people in', 'Bookings', 'Customers'];
 }
@@ -115,10 +116,19 @@ function renderDashboardChromeStart(array $options = []): void
         'vendor/portal.php?tab=bookings' => [$words[4], 'list'], 'vendor/portal.php?tab=customers' => [$words[5], 'users'],
         'vendor/get-paid.php' => ['Scan to pay', 'qr'], ...(in_array($kind, ['event', 'tour'], true) ? ['vendor/promo-codes.php' => ['Promo codes', 'star']] : []), 'vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users'],
     ];
+    // A lodge runs on its own pages: who is coming, what is free, which room needs what. Selling more comes after.
+    $after = [];
+    if ($kind === 'accommodation') {
+        $links = ['vendor/portal.php' => ['Today', 'bed'], 'vendor/stays.php?go=bookings' => ['Bookings', 'list'], 'vendor/stays.php?go=calendar' => ['Calendar', 'calendar'], 'vendor/stays.php?go=board' => ['Room board', 'grid'], 'vendor/stays.php?go=rooms' => ['Rooms and prices', 'ticket'], 'vendor/stays.php?go=place' => ['Your place', 'home'],
+            'vendor/stays.php?go=guests' => ['Guests', 'users'], 'vendor/portal.php?tab=money' => ['Money', 'wallet'], 'vendor/portal.php?tab=reviews' => ['Reviews', 'star'], 'vendor/scan-tickets.php' => ['Scan a ticket', 'shield']];
+        $after = ['Get more guests' => ['vendor/poster.php' => ['Make a poster', 'image'], 'vendor/boost.php' => ['Boost a poster', 'star'], 'vendor/videos.php' => ['Videos', 'image'], 'vendor/get-paid.php' => ['Scan to pay', 'qr'], 'vendor/uthenga-ai.php' => ['Teach Uthenga AI', 'users']]];
+        unset($services['mine']['accommodation']);
+    }
     // A business still being checked sees only what works for it now.
     $waiting = vendorStanding($vendorId) === 'waiting';
-    if ($waiting) { $links = ['vendor/portal.php' => ['Get ready', $words[1]]] + ($kind === 'tour' ? ['vendor/tours-control-center.php' => ['Tours', 'map']] : []) + ['vendor/poster.php' => ['Make a poster', 'image']]; $services = ['mine' => [], 'other' => []]; }
-    $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys($services['mine']))), [$kind]);
+    if ($waiting) { $links = ['vendor/portal.php' => ['Get ready', $words[1]]] + ($kind === 'tour' ? ['vendor/tours-control-center.php' => ['Tours', 'map']] : []) + ['vendor/poster.php' => ['Make a poster', 'image']]; $services = ['mine' => [], 'other' => []]; $after = []; }
+    $others = array_diff(array_unique(array_map(static fn(string $k): string => $k === 'bus' ? 'transport' : $k, array_keys(dashboard_vendor_services($vendorId, $role)['mine']))), [$kind]);
+    if ($waiting) $others = [];
     $link = static function (string $href, string $label, string $icon) use ($active): string {
         return '<a href="' . BASE_URL . e($href) . '"' . ($active === $href ? ' aria-current="page"' : '') . '>' . dashboard_icon_svg($icon) . '<span>' . e($label) . '</span></a>';
     };
@@ -148,6 +158,7 @@ function renderDashboardChromeStart(array $options = []): void
     <?php if ($others): ?><p class="vw-switch">Also yours: <?php foreach ($others as $n => $o): ?><a href="<?= BASE_URL ?>vendor/portal.php?as=<?= e($o) ?>"><?= ['event' => 'events', 'transport' => 'transport', 'accommodation' => 'accommodation', 'tour' => 'tours'][$o] ?? e($o) ?></a> <?php endforeach; ?></p><?php endif; ?>
     <nav aria-label="Business">
       <?php foreach ($links as $href => [$label, $icon]) echo $link($href, $label, $icon); ?>
+      <?php foreach ($after as $head => $set): ?><h2><?= e($head) ?></h2><?php foreach ($set as $href => [$label, $icon]) echo $link($href, $label, $icon); endforeach; ?>
       <?php if ($services['mine']): ?><h2>More tools</h2><?php foreach ($services['mine'] as [$label, $icon, $href]) echo $link($href, $label, $icon); endif; ?>
       <h2>Business</h2>
       <?= $link('vendor/payment-settings.php', 'Payout details', 'wallet') . $link('profile.php', 'Account', 'user') . $link('support.php', 'Ask the office', 'list') ?>

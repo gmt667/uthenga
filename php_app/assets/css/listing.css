@@ -30,3 +30,4 @@
   .ld-jump { position: fixed; inset: auto 0 0; z-index: 40; display: flex; justify-content: space-between; align-items: center; background: #06283d; color: #fff; padding: .7rem 1.1rem calc(.7rem + env(safe-area-inset-bottom)); } .ld-jump b { background: var(--ut-red); color: #fff; padding: .7rem 1.4rem; border-radius: 8px; } .ld-jump.is-away { display: none; }
   .ld-rooms li { flex-wrap: wrap; } .ld-rooms li > p { width: 100%; }
 }
+.ld-know { margin: 0; padding-left: 1.2rem; } .ld-know li { padding: .2rem 0; }

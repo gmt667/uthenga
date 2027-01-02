@@ -66,7 +66,7 @@ function releaseUnitBlock(string $blockId, string $vendorId, string $propId): vo
         while ($cursor <= $end) {
             $stayDay = $cursor->format('Y-m-d');
             dbExecute("
-                UPDATE tie_accommodation_inventory_nights SET maintenance_blocked_rooms = GREATEST(0, maintenance_blocked_rooms - 1), blocked_rooms = GREATEST(0, blocked_rooms - 1)
+                UPDATE tie_accommodation_inventory_nights SET maintenance_blocked_rooms = GREATEST(0, CAST(maintenance_blocked_rooms AS SIGNED) - 1), blocked_rooms = GREATEST(0, CAST(blocked_rooms AS SIGNED) - 1)
                 WHERE property_id = ? AND room_type_id = ? AND stay_date = ?
             ", [$propId, $blk['room_type_id'], $stayDay]);
             $cursor->modify('+1 day');
@@ -217,6 +217,7 @@ $mwDistrictsByRegion = [
 require_once __DIR__ . '/../includes/stay_setup.php';
 require_once __DIR__ . '/../includes/tell.php';
 require_once __DIR__ . '/../includes/stay_prices.php';
+require_once __DIR__ . '/../includes/stays.php';
 uthenga_prepare_stays(['vendor_id' => $vendorId]);
 foreach (dbQuery("SELECT id FROM tie_accommodation_properties WHERE vendor_id = ? AND status <> 'ARCHIVED'", [$vendorId]) as $own) uthenga_match_doors((string) $own['id']);
 
@@ -280,7 +281,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $made = (new UthengaAccommodationService($pdo))->createManualReservation($propId, (string) $vendorId, ['room_type_id' => (int) $room['id'], 'rate_plan_id' => $room['plan'], 'quantity' => 1, 'check_in_date' => $in, 'check_out_date' => $out, 'source' => $source, 'guest_name' => $name, 'guest_phone' => $phone, 'guest_email' => $email, 'adults' => $adults], 'desk-' . bin2hex(random_bytes(6)), 'desk-' . bin2hex(random_bytes(10)));
             return [$name . ' is booked in (' . ($made['reservation_code'] ?? 'saved') . '). Payment is still to come.', 'success'];
         } catch (UthengaTieException $problem) {
-            return [$problem->getMessage(), 'error'];
+            return [stay_words($problem), 'error'];
         }
     };
 
@@ -375,106 +376,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     elseif ($action === 'check_in_reservation') {
-        $resId = trim($_POST['reservation_id'] ?? '');
-        $pdo->beginTransaction();
-        $guest = dbQueryOne("SELECT r.id, r.status, r.guest_name, r.check_in_date FROM tie_accommodation_reservations r WHERE r.id = ? AND r.property_id = ? FOR UPDATE", [$resId, $propId]);
-        if (!$guest || $guest['status'] !== 'CONFIRMED') {
-            [$message, $messageType] = ['Only a confirmed reservation can be checked in.', 'error'];
-        } elseif ($guest['check_in_date'] > date('Y-m-d')) {
-            [$message, $messageType] = ['This stay starts on ' . date('j F', strtotime($guest['check_in_date'])) . '. Change the dates first if the guest is early.', 'error'];
-        } else {
-            $given = [];
-            $wanted = 0;
-            foreach (dbQuery('SELECT room_type_id, quantity FROM tie_accommodation_reservation_rooms WHERE reservation_id = ?', [$resId]) as $line) {
-                $wanted += (int) $line['quantity'];
-                foreach (dbQuery("SELECT u.id, u.unit_code FROM tie_accommodation_units u WHERE u.property_id = ? AND u.room_type_id = ? AND u.operational_status = 'CLEAN_READY' AND u.is_active = 1 AND NOT EXISTS (SELECT 1 FROM tie_accommodation_assignments a WHERE a.unit_id = u.id AND a.released_at IS NULL) ORDER BY u.unit_code LIMIT " . max(1, (int) $line['quantity']) . ' FOR UPDATE', [$propId, $line['room_type_id']]) as $door) {
-                    dbExecute('INSERT INTO tie_accommodation_assignments (id, reservation_id, unit_id, assigned_at, assigned_by) VALUES (UUID(), ?, ?, NOW(), ?)', [$resId, $door['id'], $vendorId]);
-                    $given[] = $door['unit_code'];
-                }
-            }
-            if (count($given) < $wanted) {
-                $pdo->rollBack();
-                [$message, $messageType] = ['No clean room of that type is ready. Finish cleaning one, then check the guest in.', 'error'];
-            } else {
-                dbExecute("UPDATE tie_accommodation_reservations SET status = 'CHECKED_IN', checked_in_at = NOW() WHERE id = ?", [$resId]);
-                $message = $guest['guest_name'] . ' is checked in to ' . implode(', ', $given) . '.';
-            }
-        }
-        if ($pdo->inTransaction()) $pdo->commit();
+        try { $message = 'Checked in to ' . stay_check_in((string) $propId, trim((string) ($_POST['reservation_id'] ?? '')), $vendorId) . '.'; }
+        catch (PDOException $problem) { throw $problem; }
+        catch (RuntimeException $problem) { [$message, $messageType] = [$problem->getMessage(), 'error']; }
     }
     elseif ($action === 'check_out_reservation') {
-        $resId = trim($_POST['reservation_id'] ?? '');
-        if (dbExecuteAffected("UPDATE tie_accommodation_reservations SET status = 'CHECKED_OUT', checked_out_at = NOW() WHERE id = ? AND property_id = ? AND status = 'CHECKED_IN'", [$resId, $propId]) !== 1) {
-            $_SESSION['acc_flash'] = ['That guest is not checked in.', 'error'];
-            redirect(BASE_URL . 'vendor/accommodation-control-center.php?tab=bookings');
-        }
-        // A guest who leaves early gives back the nights they will not use.
-        foreach (dbQuery('SELECT room_type_id, quantity FROM tie_accommodation_reservation_rooms WHERE reservation_id = ?', [$resId]) as $line) dbExecute('UPDATE tie_accommodation_inventory_nights n INNER JOIN tie_accommodation_reservations r ON r.id = ? SET n.confirmed_rooms = GREATEST(0, CAST(n.confirmed_rooms AS SIGNED) - ?), n.version = n.version + 1 WHERE n.room_type_id = ? AND n.stay_date >= GREATEST(?, r.check_in_date) AND n.stay_date < r.check_out_date', [$resId, $line['quantity'], $line['room_type_id'], date('Y-m-d')]);
-        $toClean = [];
-        foreach (dbQuery('SELECT a.id, a.unit_id, u.unit_code FROM tie_accommodation_assignments a INNER JOIN tie_accommodation_units u ON u.id = a.unit_id WHERE a.reservation_id = ? AND a.released_at IS NULL', [$resId]) as $door) {
-            dbExecute('UPDATE tie_accommodation_assignments SET released_at = NOW() WHERE id = ?', [$door['id']]);
-            dbExecute("UPDATE tie_accommodation_units SET operational_status = 'DIRTY' WHERE id = ? AND property_id = ?", [$door['unit_id'], $propId]);
-            dbExecute("INSERT INTO tie_accommodation_unit_tasks (id, property_id, unit_id, task_kind, priority, status, note, created_by) VALUES (UUID(), ?, ?, 'HOUSEKEEPING', 'HIGH', 'OPEN', 'Clean after check-out', ?)", [$propId, $door['unit_id'], $vendorId]);
-            $toClean[] = $door['unit_code'];
-        }
-        $message = 'Guest checked out.' . ($toClean ? ' On the cleaning list: ' . implode(', ', $toClean) . '.' : '');
+        try { $left = stay_check_out((string) $propId, trim((string) ($_POST['reservation_id'] ?? '')), $vendorId); $message = 'Guest checked out.' . ($left['clean'] ? ' On the cleaning list: ' . implode(', ', $left['clean']) . '.' : ''); }
+        catch (PDOException $problem) { throw $problem; }
+        catch (RuntimeException $problem) { [$message, $messageType] = [$problem->getMessage(), 'error']; }
     }
     elseif ($action === 'cancel_reservation') {
-        $resId = trim($_POST['reservation_id'] ?? '');
-        try {
-            // Puts the rooms back on sale for every night, and opens a refund request if the guest has paid.
-            (new UthengaAccommodationService($pdo))->reservationAction($propId, (string) $vendorId, ['reservation_id' => $resId, 'operation' => 'CANCEL', 'reason' => 'Cancelled by the property'], 'desk-' . bin2hex(random_bytes(6)));
-            dbExecute('UPDATE tie_accommodation_assignments SET released_at = NOW() WHERE reservation_id = ? AND released_at IS NULL', [$resId]);
-            $gone = dbQueryOne('SELECT r.reservation_code, b.customer_id FROM tie_accommodation_reservations r LEFT JOIN bookings b ON b.id = r.booking_id WHERE r.id = ?', [$resId]);
-            if (!empty($gone['customer_id']) && $gone['customer_id'] !== $vendorId) uthenga_tell((string) $gone['customer_id'], 'accommodation', 'Your stay was cancelled', ($activeProp['name'] ?? 'The property') . ' cancelled reservation ' . $gone['reservation_code'] . '. If you have paid, a refund request is open.');
-            $message = 'Reservation cancelled. The room is on sale again for those nights.';
-        } catch (UthengaTieException $problem) { $message = $problem->getMessage(); $messageType = 'error'; }
+        try { $message = stay_cancel((string) $propId, trim((string) ($_POST['reservation_id'] ?? '')), $vendorId); }
+        catch (PDOException $problem) { throw $problem; }
+        catch (RuntimeException $problem) { [$message, $messageType] = [$problem->getMessage(), 'error']; }
     }
     elseif ($action === 'update_reservation') {
-        $resId      = trim($_POST['reservation_id'] ?? '');
-        $guestName  = trim($_POST['guest_name']  ?? '');
-        $guestPhone = trim($_POST['guest_phone'] ?? '');
-        $guestEmail = trim($_POST['guest_email'] ?? '');
-        $checkIn    = trim($_POST['check_in']    ?? '');
-        $checkOut   = trim($_POST['check_out']   ?? '');
-        $adults     = max(1, (int)($_POST['adults'] ?? 1));
-        $note       = trim($_POST['guest_notes'] ?? '');
-
-        $pdo->beginTransaction();
-        try {
-            $cur = dbQueryOne('SELECT * FROM tie_accommodation_reservations WHERE id = ? AND property_id = ? FOR UPDATE', [$resId, $propId]);
-            if (!$cur || in_array($cur['status'], ['CANCELLED', 'CHECKED_OUT', 'NO_SHOW', 'EXPIRED'], true)) throw new RuntimeException('That reservation can no longer be changed.');
-            if ($guestName === '' || !preg_match('/^\d{4}-\d\d-\d\d$/', $checkIn) || !preg_match('/^\d{4}-\d\d-\d\d$/', $checkOut)) throw new RuntimeException('Enter the guest’s name and both dates.');
-            $subtotal = (float) $cur['subtotal'];
-            if ($checkIn !== $cur['check_in_date'] || $checkOut !== $cur['check_out_date']) {
-                uthenga_move_stay($propId, $cur, $checkIn, $checkOut);
-                $line = dbQueryOne('SELECT nightly_rate, quantity FROM tie_accommodation_reservation_rooms WHERE reservation_id = ? LIMIT 1', [$resId]);
-                $nights = (int) round((strtotime($checkOut) - strtotime($checkIn)) / 86400);
-                if (!empty($line['nightly_rate'])) {
-                    $subtotal = (float) $line['nightly_rate'] * max(1, (int) $line['quantity']) * $nights;
-                    dbExecute('UPDATE tie_accommodation_reservation_rooms SET line_total = ? WHERE reservation_id = ?', [$subtotal, $resId]);
-                }
-            }
-            $balance = max(0, $subtotal - (float) $cur['amount_paid']);
-            dbExecute('UPDATE tie_accommodation_reservations SET guest_name = ?, guest_phone = ?, guest_email = ?, check_in_date = ?, check_out_date = ?, adults = ?, guest_notes = ?, subtotal = ?, balance_due = ?, version = version + 1 WHERE id = ?', [$guestName, $guestPhone, $guestEmail, $checkIn, $checkOut, $adults, $note, $subtotal, $balance, $resId]);
-            $pdo->commit();
-            $message = 'Reservation changed. The total is ' . formatMWK($subtotal) . ', with ' . formatMWK($balance) . ' still to pay.';
-        } catch (RuntimeException $problem) { $pdo->rollBack(); $message = $problem->getMessage(); $messageType = 'error'; }
+        try { $message = stay_change((string) $propId, trim((string) ($_POST['reservation_id'] ?? '')), $vendorId, $_POST); }
+        catch (PDOException $problem) { throw $problem; }
+        catch (RuntimeException $problem) { [$message, $messageType] = [$problem->getMessage(), 'error']; }
     }
     elseif ($action === 'record_payment') {
-        $resId  = trim($_POST['reservation_id'] ?? '');
-        $amount = max(0, (float)($_POST['payment_amount'] ?? 0));
-        $cur    = dbQueryOne("SELECT subtotal, amount_paid FROM tie_accommodation_reservations WHERE id = ? AND property_id = ? LIMIT 1", [$resId, $propId]);
-        if ($cur) {
-            $newPaid = (float)$cur['amount_paid'] + $amount;
-            $balance = max(0, (float)$cur['subtotal'] - $newPaid);
-            $paySt   = $balance <= 0 ? 'PAID' : ($newPaid > 0 ? 'PARTIAL' : 'Pending');
-            dbExecute("UPDATE tie_accommodation_reservations SET amount_paid = ?, balance_due = ?, payment_status = ? WHERE id = ? AND property_id = ?", [$newPaid, $balance, $paySt, $resId, $propId]);
-            $message = "Payment of MWK " . number_format($amount) . " recorded — balance due MWK " . number_format($balance) . ".";
-        } else {
-            $message = 'Reservation not found.';
-            $messageType = 'error';
-        }
+        try { $message = stay_take_money((string) $propId, trim((string) ($_POST['reservation_id'] ?? '')), $vendorId, $_POST['payment_amount'] ?? '', 'Cash'); }
+        catch (PDOException $problem) { throw $problem; }
+        catch (RuntimeException $problem) { [$message, $messageType] = [$problem->getMessage(), 'error']; }
     }
     elseif ($action === 'add_customer_note') {
         $contactKey = trim($_POST['contact_key'] ?? '');
@@ -624,54 +548,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $message = "Maintenance task " . ($newStatus === 'COMPLETED' ? 'resolved — room released back to inventory.' : 'updated to ' . str_replace('_', ' ', $newStatus) . '.');
     }
     elseif ($action === 'block_unit') {
-        $unitId    = trim($_POST['unit_id'] ?? '');
-        $startDate = trim($_POST['block_start'] ?? date('Y-m-d'));
-        $endDate   = trim($_POST['block_end']   ?? date('Y-m-d', strtotime('+2 days')));
-        $reason    = trim($_POST['block_reason'] ?? 'Maintenance / repair work');
-        $unitRow   = dbQueryOne("SELECT u.id, u.room_type_id, rt.total_rooms FROM tie_accommodation_units u LEFT JOIN room_types rt ON rt.id = u.room_type_id WHERE u.id = ? AND u.property_id = ?", [$unitId, $propId]);
-        if (empty($unitRow['id'])) {
-            $message = 'Room unit not found for blocking.';
-            $messageType = 'error';
-        } else {
-            if ($endDate < $startDate) $endDate = $startDate;
-            $blockTaskId = trim($_POST['task_id'] ?? '');
-            // uq_tie_accommodation_unit_task_block is unique on (unit_id, task_id), so a released
-            // row for the same unit+task must be re-activated rather than inserted again.
-            $existingActive = dbQueryOne("SELECT id FROM tie_accommodation_unit_blocks WHERE unit_id = ? AND property_id = ? AND status = 'ACTIVE' LIMIT 1", [$unitId, $propId]);
-            if (!empty($existingActive['id'])) {
-                $message = 'This room already has an active block — release it before blocking again.';
-                $messageType = 'error';
-            } else {
-                $priorBlock = dbQueryOne("SELECT id FROM tie_accommodation_unit_blocks WHERE unit_id = ? AND property_id = ? AND task_id = ? LIMIT 1", [$unitId, $propId, $blockTaskId]);
-                if (!empty($priorBlock['id'])) {
-                    $blockId = $priorBlock['id'];
-                    dbExecute("UPDATE tie_accommodation_unit_blocks SET status = 'ACTIVE', start_date = ?, end_date = ?, released_by = NULL, released_at = NULL WHERE id = ?", [$startDate, $endDate, $blockId]);
-                } else {
-                    $blockId = 'blk-' . uniqid();
-                    dbExecute("
-                        INSERT INTO tie_accommodation_unit_blocks (id, property_id, unit_id, room_type_id, start_date, end_date, status, created_by, task_id)
-                        VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)
-                    ", [$blockId, $propId, $unitId, $unitRow['room_type_id'], $startDate, $endDate, $vendorId, $blockTaskId]);
-                }
-                $cursor = new DateTime($startDate);
-                $end    = new DateTime($endDate);
-                while ($cursor <= $end) {
-                    $stayDay = $cursor->format('Y-m-d');
-                    dbExecute("
-                        INSERT IGNORE INTO tie_accommodation_inventory_nights (property_id, room_type_id, stay_date, capacity_rooms, maintenance_blocked_rooms, blocked_rooms)
-                        VALUES (?, ?, ?, ?, 0, 0)
-                    ", [$propId, $unitRow['room_type_id'], $stayDay, (int)($unitRow['total_rooms'] ?? 1)]);
-                    dbExecute("
-                        UPDATE tie_accommodation_inventory_nights SET maintenance_blocked_rooms = maintenance_blocked_rooms + 1, blocked_rooms = blocked_rooms + 1
-                        WHERE property_id = ? AND room_type_id = ? AND stay_date = ?
-                    ", [$propId, $unitRow['room_type_id'], $stayDay]);
-                    $cursor->modify('+1 day');
-                }
-                dbExecute("UPDATE tie_accommodation_units SET operational_status = 'MAINTENANCE' WHERE id = ? AND property_id = ?", [$unitId, $propId]);
-                accAudit('inventory.unit_blocked', 'unit', $unitId, null, ['start' => $startDate, 'end' => $endDate, 'reason' => $reason]);
-                $message = "Room blocked from " . date('d M', strtotime($startDate)) . " → " . date('d M', strtotime($endDate)) . " — removed from bookable inventory.";
-            }
-        }
+        try { $message = stay_shut((string) $propId, trim((string) ($_POST['unit_id'] ?? '')), $vendorId, (string) ($_POST['block_start'] ?? ''), (string) ($_POST['block_end'] ?? ''), (string) ($_POST['block_reason'] ?? '')); }
+        catch (PDOException $problem) { throw $problem; }
+        catch (RuntimeException $problem) { [$message, $messageType] = [$problem->getMessage(), 'error']; }
     }
     elseif ($action === 'unblock_unit') {
         $blockId = trim($_POST['block_id'] ?? '');
@@ -1351,7 +1230,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
     // Redirect after POST to prevent double-submit
-    header("Location: ?tab=" . urlencode($activeTab) . "&msg=" . urlencode($message) . (!empty($justCreatedPropId ?? '') ? "&created=1" : ""));
+    if ($message !== '') $_SESSION['acc_flash'] = [$message, $messageType];
+    header("Location: ?tab=" . urlencode($activeTab) . (!empty($justCreatedPropId ?? '') ? "&created=1" : ""));
     exit;
     restore_exception_handler();
 }

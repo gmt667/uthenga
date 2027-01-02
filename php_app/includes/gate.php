@@ -186,6 +186,7 @@ final class UthengaGate
         }
         $reason = self::admit($db, $id, self::who($vendorId), $gate);
         $log($reason === '' ? 'ALLOW' : 'DENY', $reason === '' ? null : $reason);
+        if ($reason === '' && $door['kind'] === 'accommodation') { require_once __DIR__ . '/stays.php'; return $answer(true, 'Welcome them in', stay_arrived((string) $t['booking_id'], self::who($vendorId)) ?: $what, $holder); }
         if ($reason === '') return $answer(true, 'Let them in', $what, $holder);
         $t = dbQueryOne('SELECT checked_in_at, checked_in_gate FROM event_tickets WHERE id = ?', [$id]);
         return $answer(false, ['ALREADY_CHECKED_IN' => 'Already used', 'TICKET_CANCELLED' => 'Cancelled ticket', 'TICKET_REFUNDED' => 'Refunded ticket', 'PAYMENT_PENDING' => 'Not paid for'][$reason] ?? 'Not valid', $t['checked_in_at'] ? $used($t) : '', $holder);

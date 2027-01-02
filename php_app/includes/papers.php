@@ -217,6 +217,21 @@ function uthenga_business_try_open(string $vendorId): bool
     return true;
 }
 
+/** The map to press. Needs assets/js/papers.js, and a field with the id "city" to start from that town. */
+function ut_spot_field(string $spot, bool $need = true): void
+{
+    ?>
+    <div class="pp-map" data-place data-town="city" data-find="<?= e(BASE_URL) ?>api/place.php" data-lib="<?= e(BASE_URL) ?>assets/js/vendor/leaflet/" data-google="<?= e((string) uthenga_env('TIE_GOOGLE_MAPS_BROWSER_KEY', '')) ?>">
+      <p>Press your place on the map. You can also let your phone find it, or paste it from Google Maps.</p>
+      <div class="pp-map__row"><button type="button" class="btn btn-secondary" data-here hidden>I am there now</button><a class="btn btn-secondary" data-gmaps href="https://www.google.com/maps/search/?api=1&amp;query=Malawi" target="_blank" rel="noopener">Look in Google Maps</a></div>
+      <div class="pp-map__box" data-map hidden></div>
+      <label class="form-label" for="spot">Place on the map</label>
+      <input class="form-control" id="spot" name="spot" maxlength="900" autocomplete="off"<?= $need ? ' required' : '' ?> placeholder="-13.98312, 33.78125" value="<?= e($spot) ?>">
+      <small data-say role="status">The two numbers fill in by themselves when you press the map.</small>
+    </div>
+    <?php
+}
+
 /** The fields for the map, the certificate, the ID and the face. $have lists what we already hold. */
 function ut_papers_fields(array $old, array $have = [], bool $place = true): void
 {
@@ -228,14 +243,7 @@ function ut_papers_fields(array $old, array $have = [], bool $place = true): voi
     $photo = 'image/jpeg,image/png,image/webp';
     if ($place): ?>
     <h2 class="ut-auth__part">Where it is</h2>
-    <div class="pp-map" data-place data-town="city" data-find="<?= e(BASE_URL) ?>api/place.php" data-lib="<?= e(BASE_URL) ?>assets/js/vendor/leaflet/" data-google="<?= e((string) uthenga_env('TIE_GOOGLE_MAPS_BROWSER_KEY', '')) ?>">
-      <p>Press your place on the map. You can also let your phone find it, or paste it from Google Maps.</p>
-      <div class="pp-map__row"><button type="button" class="btn btn-secondary" data-here hidden>I am there now</button><a class="btn btn-secondary" data-gmaps href="https://www.google.com/maps/search/?api=1&amp;query=Malawi" target="_blank" rel="noopener">Look in Google Maps</a></div>
-      <div class="pp-map__box" data-map hidden></div>
-      <label class="form-label" for="spot">Place on the map</label>
-      <input class="form-control" id="spot" name="spot" maxlength="900" autocomplete="off" required placeholder="-13.98312, 33.78125" value="<?= e((string) ($old['spot'] ?? '')) ?>">
-      <small data-say role="status">The two numbers fill in by themselves when you press the map.</small>
-    </div><?php endif; ?>
+    <?php ut_spot_field((string) ($old['spot'] ?? '')); endif; ?>
     <h2 class="ut-auth__part">Your papers</h2>
     <p>These are locked away as soon as they arrive. Only our review team can open them, and customers never see them.</p>
     <?php $file('certificate', 'Registration certificate', 'application/pdf,' . $photo, 'From the Registrar General or your district council. A PDF or a clear photo, under 8 MB.'); ?>

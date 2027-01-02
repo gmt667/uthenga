@@ -464,7 +464,7 @@ final class UthengaAccommodationService
         $query=$this->db->prepare("SELECT * FROM tie_accommodation_unit_blocks WHERE task_id=? AND status='ACTIVE' LIMIT 1 FOR UPDATE");
         $query->execute([$taskId]);$block=$query->fetch();if(!is_array($block))return;
         $range=UthengaAccommodationContracts::dates($block['start_date'],$block['end_date']);
-        foreach($range['dates'] as $date)$this->db->prepare('UPDATE tie_accommodation_inventory_nights SET maintenance_blocked_rooms=GREATEST(0,maintenance_blocked_rooms-1),blocked_rooms=GREATEST(0,blocked_rooms-1),version=version+1 WHERE room_type_id=? AND stay_date=?')->execute([$block['room_type_id'],$date]);
+        foreach($range['dates'] as $date)$this->db->prepare('UPDATE tie_accommodation_inventory_nights SET maintenance_blocked_rooms=GREATEST(0,CAST(maintenance_blocked_rooms AS SIGNED)-1),blocked_rooms=GREATEST(0,CAST(blocked_rooms AS SIGNED)-1),version=version+1 WHERE room_type_id=? AND stay_date=?')->execute([$block['room_type_id'],$date]);
         $this->db->prepare('UPDATE tie_accommodation_unit_blocks SET status=?,released_by=?,released_at=UTC_TIMESTAMP() WHERE id=? AND status="ACTIVE"')->execute([$status,$actorId,$block['id']]);
     }
 
@@ -494,7 +494,7 @@ final class UthengaAccommodationService
 
     private function releaseReservationNights(array $reservation,array $line,bool $futureOnly=false): void
     {
-        $dates=UthengaAccommodationContracts::dates($reservation['check_in_date'],$reservation['check_out_date']);foreach($dates['dates'] as $date){if($futureOnly&&$date<gmdate('Y-m-d'))continue;$u=$this->db->prepare('UPDATE tie_accommodation_inventory_nights SET confirmed_rooms=GREATEST(0,confirmed_rooms-?),version=version+1 WHERE room_type_id=? AND stay_date=?');$u->execute([(int)$line['quantity'],$line['room_type_id'],$date]);}
+        $dates=UthengaAccommodationContracts::dates($reservation['check_in_date'],$reservation['check_out_date']);foreach($dates['dates'] as $date){if($futureOnly&&$date<gmdate('Y-m-d'))continue;$u=$this->db->prepare('UPDATE tie_accommodation_inventory_nights SET confirmed_rooms=GREATEST(0,CAST(confirmed_rooms AS SIGNED)-?),version=version+1 WHERE room_type_id=? AND stay_date=?');$u->execute([(int)$line['quantity'],$line['room_type_id'],$date]);}
     }
 
     private function createRefundRequestIfNeeded(string $propertyId,string $actorId,array $reservation,string $reason): void
