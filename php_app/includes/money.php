@@ -118,9 +118,15 @@ function uthenga_hero_posters(int $limit = 5): array
     $found = [];
     if (uthenga_table_exists('uthenga_poster_boosts')) {
         foreach (dbQuery(
-            "SELECT b.image_url, l.id, l.title, l.location, l.listing_type FROM uthenga_poster_boosts b INNER JOIN listings l ON l.id = b.listing_id AND l.is_active = 1
+            "SELECT b.image_url, l.id, l.title, l.location, l.listing_type, l.meta FROM uthenga_poster_boosts b INNER JOIN listings l ON l.id = b.listing_id AND l.is_active = 1
              WHERE b.status = 'approved' AND b.starts_at <= NOW() AND b.ends_at > NOW() ORDER BY b.amount DESC, b.starts_at DESC LIMIT " . max(1, $limit)
-        ) as $row) $found[$row['id']] = $row + ['boosted' => true];
+        ) as $row) {
+            // A paid poster goes when its show has been: nobody can buy that ticket any more.
+            $date = (string) (json_decode((string) $row['meta'], true)['date'] ?? '');
+            if ($row['listing_type'] === 'event' && $date !== '' && $date < uthenga_malawi('Y-m-d')) continue;
+            unset($row['meta']);
+            $found[$row['id']] = $row + ['boosted' => true];
+        }
     }
     require_once __DIR__ . '/whats_on.php';
     // What people are really going to comes next: businesses' own events, then the shows, matches and

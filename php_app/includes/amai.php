@@ -347,12 +347,12 @@ final class UthengaAmai
         // What we list but do not sell counts too, and says so.
         if ($type === 'event') foreach (uthenga_whats_on(['dated' => true]) as $o) {
             $words = mb_strtolower($o['kind'] . ' ' . uthenga_whats_on_title($o) . ' ' . $o['about']);
-            if ($w['start'] && ($o['starts_on'] < $w['start'] || $o['starts_on'] > $w['end'])) continue;
+            if ($w['start'] && (($o['ends_on'] ?? null ?: $o['starts_on']) < $w['start'] || $o['starts_on'] > $w['end'])) continue;
             if ($place !== '' && !self::isIn($place, $o['city'] . ' ' . $o['venue']) && !self::isIn($w['place'], $o['city'] . ' ' . $o['venue']) || $lake) continue;
             if (($w['mood'] ?? '') !== '' && !preg_match(['party' => '/party|lockdown|fest|dj|countdown|new year|music|concert/', 'gospel' => '/gospel/', 'sport' => '/football/', 'music' => '/music|gospel/', 'comedy' => '/comed/', 'food' => '/food|wine/', 'business' => '/conference|summit/'][$w['mood']], $words)) continue;
             if ($w['budget'] && ($o['price_from'] === null || $o['price_from'] > $w['budget'])) continue;
             if (!empty($w['free'])) continue; // we do not know what the door costs
-            $found[] = ['title' => uthenga_whats_on_title($o), 'about' => date('l j F', strtotime($o['starts_on'])) . ($o['starts_at'] ? ', ' . substr($o['starts_at'], 0, 5) : '') . ', ' . $o['venue'], 'left' => 'not sold on Uthenga', 'price' => $o['price_from'] !== null ? 'From ' . formatMWK((float) $o['price_from']) : 'Price not given', 'image' => '', 'url' => 'whats-on.php?id=' . rawurlencode($o['id']), 'sort' => $o['starts_on'], 'on' => $o['starts_on']];
+            $found[] = ['title' => uthenga_whats_on_title($o), 'about' => uthenga_days_say($o['starts_on'], $o['ends_on'] ?? null) . ($o['starts_at'] ? ', ' . substr($o['starts_at'], 0, 5) : '') . ', ' . $o['venue'], 'left' => 'not sold on Uthenga', 'price' => $o['price_from'] !== null ? 'From ' . formatMWK((float) $o['price_from']) : 'Price not given', 'image' => '', 'url' => 'whats-on.php?id=' . rawurlencode($o['id']), 'sort' => $o['starts_on'], 'on' => $o['starts_on']];
         }
         // Cheapest first when that is what was asked. A price nobody gave cannot win.
         $order = $w['order'] ?? '';

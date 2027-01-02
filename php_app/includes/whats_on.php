@@ -36,21 +36,36 @@ function uthenga_towns_in(array $items): array
     return $towns;
 }
 
+/** The column that says when something is over: the last day of a festival, or the only day. */
+function uthenga_whats_on_last(): string
+{
+    return uthenga_column_exists('uthenga_whats_on', 'ends_on') ? 'COALESCE(ends_on, starts_on)' : 'starts_on';
+}
+
+/** "Friday 30 April", or "30 April to 2 May" when it goes on for days. */
+function uthenga_days_say(string $from, ?string $to = null, bool $year = false): string
+{
+    $a = strtotime($from); $b = $to ? strtotime($to) : $a;
+    if ($b <= $a) return date('l j F' . ($year ? ' Y' : ''), $a);
+    return date(date('Y-m', $a) === date('Y-m', $b) ? 'j' : 'j F', $a) . ' to ' . date('j F' . ($year ? ' Y' : ''), $b);
+}
+
 /** Shows that have just been, with the organiser's poster to remember them by. */
 function uthenga_whats_been(int $limit = 4): array
 {
     if (!uthenga_table_exists('uthenga_whats_on')) return [];
-    return dbQuery("SELECT * FROM uthenga_whats_on WHERE is_active = 1 AND starts_on < ? AND starts_on >= DATE_SUB(?, INTERVAL 120 DAY) AND image_url IS NOT NULL AND image_url <> '' ORDER BY starts_on DESC LIMIT " . max(1, $limit), [uthenga_malawi('Y-m-d'), uthenga_malawi('Y-m-d')]);
+    return dbQuery("SELECT * FROM uthenga_whats_on WHERE is_active = 1 AND " . uthenga_whats_on_last() . " < ? AND starts_on >= DATE_SUB(?, INTERVAL 120 DAY) AND image_url IS NOT NULL AND image_url <> '' ORDER BY starts_on DESC LIMIT " . max(1, $limit), [uthenga_malawi('Y-m-d'), uthenga_malawi('Y-m-d')]);
 }
 
 /** What is still to come, soonest first; coaches run all year and follow after. */
 function uthenga_whats_on(array $where = [], int $limit = 200): array
 {
     if (!uthenga_table_exists('uthenga_whats_on')) return [];
-    $sql = 'is_active = 1 AND (starts_on IS NULL OR starts_on >= ?)';
+    // A match is over two hours after it starts; anything else is on until its day, or its last day, has passed.
+    $sql = "is_active = 1 AND (starts_on IS NULL OR " . uthenga_whats_on_last() . " >= ?) AND NOT (versus IS NOT NULL AND versus <> '' AND starts_at IS NOT NULL AND TIMESTAMP(starts_on, starts_at) < ?)";
     if (!empty($where['hero'])) $sql .= ' AND on_hero = 1';
     if (!empty($where['dated'])) $sql .= ' AND starts_on IS NOT NULL';
-    return dbQuery("SELECT * FROM uthenga_whats_on WHERE {$sql} ORDER BY starts_on IS NULL, starts_on, starts_at IS NULL, starts_at, id LIMIT " . max(1, $limit), [uthenga_malawi('Y-m-d')]);
+    return dbQuery("SELECT * FROM uthenga_whats_on WHERE {$sql} ORDER BY starts_on IS NULL, starts_on, starts_at IS NULL, starts_at, id LIMIT " . max(1, $limit), [uthenga_malawi('Y-m-d'), uthenga_malawi('Y-m-d H:i:s', '-2 hours')]);
 }
 
 function uthenga_whats_on_title(array $w): string
@@ -70,7 +85,7 @@ function uthenga_whats_on_as_event(array $w): array
     require_once __DIR__ . '/event_kinds.php';
     return uthenga_event_sorted([
         'id' => $w['id'], 'elsewhere' => $w, 'title' => uthenga_whats_on_title($w), 'description' => (string) $w['about'], 'location' => implode(', ', array_filter([$w['venue'], stripos((string) $w['venue'], (string) $w['city']) === false ? $w['city'] : ''])),
-        'date' => (string) $w['starts_on'], 'time' => substr((string) $w['starts_at'], 0, 5), 'category' => $category, 'image' => '', 'detail_url' => uthenga_whats_on_url($w),
+        'date' => (string) $w['starts_on'], 'until' => (string) ($w['ends_on'] ?? ''), 'time' => substr((string) $w['starts_at'], 0, 5), 'category' => $category, 'image' => '', 'detail_url' => uthenga_whats_on_url($w),
         'price_amount' => $w['price_from'] === null ? null : (float) $w['price_from'], 'price_label' => $w['price_from'] === null ? 'Price not given' : 'From ' . formatMWK((float) $w['price_from']),
     ]);
 }
@@ -89,7 +104,7 @@ function ut_poster(array $w, bool $small = false): string
     $size = min($long > 11 ? 11.5 : ($long > 8 ? 14 : 17), $all > 30 ? 11.5 : ($all > 18 ? 14 : 17), $w['versus'] ? 13 : 17);
     $sides = in_array($kind, ['football', 'netball'], true) && (string) $w['versus'] !== '' ? array_filter([uthenga_team_named((string) $w['title']), uthenga_team_named((string) $w['versus'])]) : [];
     $html = '<span class="ps ps--' . $kind . (count($sides) === 2 ? ' ps--match' : '') . '" style="' . $style . ';--size:' . (count($sides) === 2 ? min($size, 10.5) : $size) . '">' . ut_poster_art(count($sides) === 2 ? 'match' : $kind);
-    $html .= '<span class="ps__top">' . ($when ? '<b>' . date('j', $when) . '</b><span>' . date('F', $when) . '<br>' . date('l', $when) . ($w['starts_at'] ? ', ' . substr((string) $w['starts_at'], 0, 5) : '') . '</span>' : '<span>Every week</span>') . '</span>';
+    $html .= '<span class="ps__top">' . ($when ? '<b>' . date('j', $when) . '</b><span>' . date('F', $when) . '<br>' . ($w['ends_on'] ?? '' ? 'to ' . date('j F', strtotime((string) $w['ends_on'])) : date('l', $when)) . ($w['starts_at'] ? ', ' . substr((string) $w['starts_at'], 0, 5) : '') . '</span>' : '<span>Every week</span>') . '</span>';
     if (count($sides) === 2) $html .= '<span class="ps__teams">' . ut_team_badge($sides[0]) . ut_team_badge($sides[1]) . '</span>';
     $html .= '<span class="ps__name">' . e((string) $w['title']) . ((string) $w['versus'] !== '' ? '<i>v</i>' . e((string) $w['versus']) : '') . '</span>';
     $html .= '<span class="ps__foot"><span>' . e(implode(', ', array_filter([$w['venue'], $kind === 'bus' || stripos((string) $w['venue'], (string) $w['city']) !== false ? '' : $w['city']]))) . '</span>' . ($w['price_from'] !== null ? '<strong>From ' . formatMWK((float) $w['price_from']) . '</strong>' : ($w['phone'] ? '<strong>' . e((string) $w['phone']) . '</strong>' : '')) . '</span>';

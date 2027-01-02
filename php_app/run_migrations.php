@@ -202,6 +202,7 @@ $migrations = [
             '112_event_and_stay_kinds.sql' => $base . '112_event_and_stay_kinds.sql',
             '113_hero_photos.sql' => $base . '113_hero_photos.sql',
             '114_more_hero_photos.sql' => $base . '114_more_hero_photos.sql',
+            '115_events_over_days.sql' => $base . '115_events_over_days.sql',
     // Only adds columns that a legacy wallet schema (created before 086) lacks.
     '011_vendor_settlement_columns.sql'               => $base . '011_vendor_settlement_columns.sql',
 ];

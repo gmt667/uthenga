@@ -9,7 +9,7 @@ require_once __DIR__ . '/teams.php';
 const UTHENGA_EVENT_KINDS = [
     'sports' => ['Sports', ['football' => ['Football', 'football|soccer|flames|scorchers'], 'netball' => ['Netball', 'netball'], 'basketball' => ['Basketball', 'basketball'], 'volleyball' => ['Volleyball', 'volleyball'], 'boxing' => ['Boxing', 'boxing|boxer|title fight'], 'running' => ['Running and cycling', 'runs?|running|race|races|marathon|trail|relay|cycling|bike'], 'more' => ['Other sport', '']]],
     'festivals' => ['Festivals', ['music' => ['Music festivals', 'music|sessions?|lake of stars'], 'food' => ['Food festivals', 'food|wine|beer|braai|gin'], 'dance' => ['Dance festivals', 'dance|drums|ingoma|gule'], 'gospel' => ['Gospel festivals', 'gospel|praise|worship|choirs?|kwaya'], 'culture' => ['Cultural festivals', 'cultur\w*|heritage|umthetho|umhlangano|kulamba|mulhako|gonapamuhanya'], 'more' => ['Other festivals', '']]],
-    'music' => ['Music shows', ['festivals' => ['Music festivals', 'festivals?|fest|lake of stars'], 'hiphop' => ['Hip hop', 'hip ?hop|rap|cypher'], 'reggae' => ['Reggae and dancehall', 'reggae|dancehall|ragga'], 'parties' => ['Parties', 'party|bash|pool|new year|christmas|day out'], 'awards' => ['Awards and fashion', 'awards?|fashion|gala'], 'concerts' => ['Live shows', '']]],
+    'music' => ['Music shows', ['festivals' => ['Music festivals', 'festivals?|fest|lake of stars'], 'hiphop' => ['Hip hop', 'hip ?hop|rap|cypher'], 'reggae' => ['Reggae and dancehall', 'reggae|dancehall|ragga'], 'parties' => ['Parties', 'party|bash|pool|new year|christmas|day out'], 'awards' => ['Awards and fashion', 'awards?|fashion|gala|miss|pageant'], 'concerts' => ['Live shows', '']]],
     'gospel' => ['Gospel', ['concerts' => ['Gospel concerts', ''], 'choirs' => ['Choirs', 'choirs?|kwaya|a ?cappella'], 'worship' => ['Praise and worship', 'worship|praise|prayers?|crossover|night of|revival'], 'church' => ['Church gatherings', 'gatherings?|conference|crusade|convention|camp']]],
     'food' => ['Food and drink', ['fest' => ['Food festivals', 'fest|festivals?'], 'drinks' => ['Wine and beer', 'wine|beer|gin|cocktails?|whisky'], 'food' => ['Food days', '']]],
     'dance' => ['Dance', ['fest' => ['Dance festivals', 'fest|festivals?'], 'tradition' => ['Traditional dance', 'traditional|gule|ingoma|drums|vimbuza|malipenga|beni|tchopa|cultur\w*'], 'shows' => ['Dance shows', '']]],
@@ -123,7 +123,7 @@ function ut_event_card(array $event, bool $past = false): void
     <li class="ev" data-groups="<?= e(implode(' ', $event['groups'])) ?>"<?= !empty($event['extra']) ? ' data-extra' : '' ?>><a href="<?= e($event['detail_url']) ?>">
       <span class="ev__pic"><?= !empty($event['sides']) && $picture === '' ? ut_match_art($event['sides'], true) : ($picture !== '' ? '<img src="' . e($picture) . '" alt="" loading="lazy">' : ut_poster($w)) ?><?php if ($picture !== '' || !empty($event['sides'])): ?><time datetime="<?= e($event['date']) ?>"><b><?= date('j', $day) ?></b><?= date('M', $day) ?></time><?php endif; ?></span>
       <strong><?= e($event['title']) ?></strong>
-      <span class="ev__at"><?= date($picture !== '' || !empty($event['sides']) ? 'l' : 'l j F', $day) ?><?= $time !== '' ? ', ' . e($time) : '' ?></span>
+      <span class="ev__at"><?= !empty($event['until']) ? uthenga_days_say($event['date'], $event['until']) : date($picture !== '' || !empty($event['sides']) ? 'l' : 'l j F', $day) ?><?= $time !== '' ? ', ' . e($time) : '' ?></span>
       <span class="ev__at"><?= e($event['location']) ?></span>
       <?php if (!$past && ($cost = ut_event_cost($event)) !== ''): ?><span class="ev__cost"><?= $cost ?></span><?php endif; ?>
     </a></li>
@@ -138,7 +138,7 @@ function ut_match_card(array $event, bool $league = true): void
     <li class="mc"><a href="<?= e($event['detail_url']) ?>">
       <?= ut_match_art($event['sides']) ?>
       <span class="mc__teams"><strong><?= e($event['sides']['home']['name']) ?></strong><span class="sr-only"> against </span><strong><?= e($event['sides']['away']['name']) ?></strong></span>
-      <span class="mc__at"><?= $time !== '' ? '<b>' . e($time) . '</b> ' : '' ?><?= e($event['location']) ?></span>
+      <span class="mc__at"><?php if ($time !== '' && $event['date'] === uthenga_malawi('Y-m-d') && $time <= uthenga_malawi('H:i')): ?><b class="mc__now">On now</b> since <?= e($time) ?>, <?php else: ?><?= $time !== '' ? '<b>' . e($time) . '</b> ' : '' ?><?php endif; ?><?= e($event['location']) ?></span>
       <?php if ($league && $event['league'] !== ''): ?><span class="mc__at"><?= e(UTHENGA_COMPETITIONS[$event['league']][0]) ?></span><?php endif; ?>
       <?php if ($cost !== ''): ?><span class="ev__cost"><?= $cost ?></span><?php endif; ?>
     </a></li>
@@ -150,8 +150,9 @@ function ut_fixtures(array $matches, bool $league = true, string $level = 'h3'):
 {
     $days = [];
     foreach ($matches as $m) $days[$m['date']][] = $m;
+    $near = [uthenga_malawi('Y-m-d') => 'Today, ', uthenga_malawi('Y-m-d', '+1 day') => 'Tomorrow, '];
     foreach ($days as $day => $list) {
-        echo "<{$level} class=\"mc-day\">" . date('l j F', strtotime($day)) . "</{$level}><ul class=\"mc-list\">";
+        echo "<{$level} class=\"mc-day\">" . ($near[$day] ?? '') . date('l j F', strtotime($day)) . "</{$level}><ul class=\"mc-list\">";
         foreach ($list as $m) ut_match_card($m, $league);
         echo '</ul>';
     }

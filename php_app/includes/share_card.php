@@ -14,7 +14,7 @@ function uthenga_share_facts(string $kind, string $id): ?array
     $card = null;
     if ($kind === 'on') {
         $w = uthenga_table_exists('uthenga_whats_on') ? dbQueryOne('SELECT * FROM uthenga_whats_on WHERE id = ? AND is_active = 1', [$id]) : null;
-        if ($w) $card = ['title' => uthenga_whats_on_title($w), 'when' => $w['kind'] === 'bus' ? '' : $day($w['starts_on'], $w['starts_at']), 'where' => $w['kind'] === 'bus' ? '' : implode(', ', array_filter([$w['venue'], stripos((string) $w['venue'], (string) $w['city']) === false ? $w['city'] : ''])),
+        if ($w) $card = ['title' => uthenga_whats_on_title($w), 'when' => $w['kind'] === 'bus' ? '' : (!empty($w['ends_on']) ? uthenga_days_say($w['starts_on'], $w['ends_on'], true) : $day($w['starts_on'], $w['starts_at'])), 'where' => $w['kind'] === 'bus' ? '' : implode(', ', array_filter([$w['venue'], stripos((string) $w['venue'], (string) $w['city']) === false ? $w['city'] : ''])),
             'price' => $w['price_from'] !== null ? 'From ' . formatMWK((float) $w['price_from']) : '', 'picture' => (string) $w['image_url'], 'look' => (string) $w['kind'], 'about' => (string) $w['about'], 'url' => 'whats-on.php?id=' . rawurlencode($id)];
     } elseif ($kind === 'taxi') {
         $t = UthengaTaxi::trip($id);

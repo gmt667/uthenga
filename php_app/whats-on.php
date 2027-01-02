@@ -8,7 +8,7 @@ require_once __DIR__ . '/includes/coaches.php';
 $w = uthenga_table_exists('uthenga_whats_on') ? dbQueryOne('SELECT * FROM uthenga_whats_on WHERE id = ? AND is_active = 1', [trim((string) ($_GET['id'] ?? ''))]) : null;
 if (!$w) { http_response_code(404); require __DIR__ . '/404.php'; exit; }
 $name = uthenga_whats_on_title($w);
-$over = $w['starts_on'] && $w['starts_on'] < uthenga_malawi('Y-m-d');
+$over = $w['starts_on'] && ($w['ends_on'] ?? null ?: $w['starts_on']) < uthenga_malawi('Y-m-d');
 $bus = $w['kind'] === 'bus';
 $more = array_slice(array_filter(uthenga_whats_on(['dated' => !$bus]), static fn(array $o): bool => $o['id'] !== $w['id'] && $o['kind'] === $w['kind']), 0, 4);
 $town = uthenga_town($w['city'] . ' ' . $w['venue']);
@@ -40,7 +40,7 @@ require __DIR__ . '/includes/header.php';
     <?php if ($w['about']): ?><p class="wo__about"><?= e($w['about']) ?></p><?php endif; ?>
     <?php if ($film): ?><div class="wo__film"><?= ut_video_box($film, $name) ?></div><?php endif; ?>
     <dl>
-      <?php if ($w['starts_on']): ?><dt>When</dt><dd><?= date('l j F Y', strtotime($w['starts_on'])) ?><?= $w['starts_at'] ? ', ' . substr($w['starts_at'], 0, 5) : '' ?></dd><?php endif; ?>
+      <?php if ($w['starts_on']): ?><dt>When</dt><dd><?= uthenga_days_say($w['starts_on'], $w['ends_on'] ?? null, true) ?><?= $w['starts_at'] ? ', ' . substr($w['starts_at'], 0, 5) : '' ?></dd><?php endif; ?>
       <dt><?= $bus ? 'Towns' : 'Where' ?></dt><dd><?= e($bus ? $w['venue'] : implode(', ', array_filter([$w['venue'], stripos($w['venue'], $w['city']) === false ? $w['city'] : '']))) ?></dd>
       <?php if ($w['prices']): ?><dt>Tickets</dt><dd><?= e($w['prices']) ?></dd><?php endif; ?>
     </dl>

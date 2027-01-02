@@ -201,3 +201,5 @@
   .ut-hero__credit { justify-content: flex-start; } .ut-hero--photos .ut-hero__credit p { text-align: left; }
 }
 @media (prefers-reduced-motion: reduce) { .ut-hero__photos picture { transition: none; } }
+.mc__at .mc__now { color: var(--clr-accent); } .ev-more .ev-been { margin-top: 0; }
+.ut-subhead + :is(.ev-list, .wo-more) { margin-top: 1rem; }
