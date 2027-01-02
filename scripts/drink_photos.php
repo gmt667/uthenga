@@ -10,6 +10,14 @@ ini_set('memory_limit', '1G'); set_time_limit(0);
 chdir(dirname(__DIR__) . '/php_app');
 require 'config.php'; require_once 'db.php';
 
+/** Left, top, right and bottom of what can be seen. */
+function drink_edges(GdImage $im): array
+{
+    $w = imagesx($im); $h = imagesy($im); [$l, $t, $r, $b] = [$w, $h, -1, -1];
+    for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) if ((imagecolorat($im, $x, $y) >> 24) < 100) { $l = min($l, $x); $r = max($r, $x); $t = min($t, $y); $b = max($b, $y); }
+    return [$l, $t, $r, $b];
+}
+
 /** The drink on nothing: a white background is cleared from the edges inwards, then the empty space is cut off. */
 function drink_cut_out(GdImage $in): GdImage
 {
@@ -17,6 +25,12 @@ function drink_cut_out(GdImage $in): GdImage
     $im = imagecreatetruecolor($nw, $nh); imagealphablending($im, false); imagesavealpha($im, true);
     imagefill($im, 0, 0, imagecolorallocatealpha($im, 255, 255, 255, 127));
     imagecopyresampled($im, $in, 0, 0, 0, 0, $nw, $nh, $w, $h); $w = $nw; $h = $nh;
+    // Some pictures are a white card inside an empty frame: take the frame off first.
+    [$l, $t, $r, $b] = drink_edges($im);
+    if ($r - $l > 20 && $b - $t > 20 && ($l || $t || $r < $w - 1 || $b < $h - 1)) {
+        $l += 2; $t += 2; $r -= 2; $b -= 2; $cut = imagecreatetruecolor($r - $l + 1, $b - $t + 1); imagealphablending($cut, false); imagesavealpha($cut, true);
+        imagecopy($cut, $im, 0, 0, $l, $t, $r - $l + 1, $b - $t + 1); $im = $cut; $w = imagesx($im); $h = imagesy($im);
+    }
     $solid = true;
     foreach ([[0, 0], [$w - 1, 0], [0, $h - 1], [$w - 1, $h - 1]] as [$x, $y]) if ((imagecolorat($im, $x, $y) >> 24) > 20) $solid = false;
     if ($solid) {
@@ -49,13 +63,12 @@ function drink_cut_out(GdImage $in): GdImage
         }
         // Where a side is missing for a few rows, take it from the rows above and below.
         $whole = $sides;
-        foreach ($sides as $y => [$first, $last]) for ($n = 4; $n <= 32; $n += 4) if (isset($sides[$y - $n], $sides[$y + $n])) {
+        foreach ($sides as $y => [$first, $last]) for ($n = 4; $n <= max(32, $h * .2); $n += 4) if (isset($sides[$y - $n], $sides[$y + $n])) {
             $whole[$y] = [min($whole[$y][0], max($sides[$y - $n][0], $sides[$y + $n][0])), max($whole[$y][1], min($sides[$y - $n][1], $sides[$y + $n][1]))];
         }
         if ($wide > 0 && $rows / $wide > 2) foreach ($whole as $y => [$first, $last]) for ($x = $first + 1; $x < $last; $x++) if ((imagecolorat($im, $x, $y) >> 24) > 0) imagesetpixel($im, $x, $y, imagecolorat($before, $x, $y) & 0xFFFFFF);
     }
-    [$l, $t, $r, $b] = [$w, $h, -1, -1];
-    for ($y = 0; $y < $h; $y++) for ($x = 0; $x < $w; $x++) if ((imagecolorat($im, $x, $y) >> 24) < 100) { $l = min($l, $x); $r = max($r, $x); $t = min($t, $y); $b = max($b, $y); }
+    [$l, $t, $r, $b] = drink_edges($im);
     if ($r < 0) throw new RuntimeException('nothing was left after the background was cleared');
     $cw = $r - $l + 1; $ch = $b - $t + 1; $fit = min(1, 800 / $ch, 640 / $cw); $ow = max(1, (int) round($cw * $fit)); $oh = max(1, (int) round($ch * $fit));
     $out = imagecreatetruecolor($ow, $oh); imagealphablending($out, false); imagesavealpha($out, true);
