@@ -22,7 +22,6 @@ $navItems = [
 $navGroup = ['quick-travel' => 'transport', 'mbanda' => 'transport', 'hostels' => 'stays', 'explore' => 'tourism', 'blog' => 'tourism', 'marketplace' => 'home'][$navActive] ?? $navActive;
 $navParts = [
     'transport' => ['bus-tickets.php' => 'Buses', 'mbanda/index.php' => 'Taxis', 'car-rental.php' => 'Car hire', 'airport-transfer.php' => 'Airport transfer'],
-    'stays' => ['hotels.php' => 'Hotels', 'lodges.php' => 'Lodges', 'hostels.php' => 'Hostels'],
     'tourism' => ['tourism.php' => 'Places', 'tours.php' => 'Tours', 'destination-guide.php' => 'District guides', 'trip-planner.php' => 'Plan a trip', 'ai/chat.php' => 'Uthenga AI'],
 ][$navGroup] ?? [];
 $navHere = (string) ($_SERVER['SCRIPT_NAME'] ?? '');

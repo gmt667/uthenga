@@ -134,7 +134,7 @@ final class UthengaAccommodationService
         $before = $this->access($propertyId, $actorId, 'property.write', true);
         $name = UthengaAccommodationContracts::text($input['name'] ?? '', 180, true); $address = UthengaAccommodationContracts::text($input['address'] ?? '', 255, true);
         $type = strtoupper(UthengaAccommodationContracts::text($input['property_type'] ?? 'HOTEL', 30));
-        if (!in_array($type, ['HOTEL','LODGE','GUESTHOUSE','HOSTEL','SERVICED_APARTMENT'], true)) throw UthengaTieErrors::validation(['property_type' => 'Choose a supported nightly lodging type.']);
+        if (!in_array($type, ['HOTEL','RESORT','LODGE','GUESTHOUSE','HOSTEL','CAMP','SERVICED_APARTMENT'], true)) throw UthengaTieErrors::validation(['property_type' => 'Choose a supported nightly lodging type.']);
         $version = UthengaAccommodationContracts::integer($input['version'] ?? 0, 1, PHP_INT_MAX, 'version');
         require_once __DIR__ . '/../pictures.php';
         $picture = ut_own_picture(UthengaAccommodationContracts::text($input['image_url'] ?? '',500));

@@ -160,7 +160,7 @@ final class UthengaEventsService
     public const CATEGORIES = [
         'Gospel Concerts', 'Religious Gatherings', 'Music Shows', 'Music Festivals', 'Entertainment Shows',
         'Food Festivals', 'Cultural Festivals', 'Football Games', 'Netball Games', 'Basketball Games',
-        'Sports Matches', 'Conferences', 'Comedy Shows', 'Theatre and Arts', 'Tourism Events',
+        'Sports Matches', 'Races and Runs', 'Dance Shows', 'Conferences', 'Comedy Shows', 'Theatre and Arts', 'Tourism Events',
     ];
     public const EVENT_TYPES = ['Conference', 'Festival', 'Concert', 'Sports Match', 'Exhibition', 'Workshop', 'Networking', 'Religious Gathering', 'Community Event', 'Other'];
     public const REFUND_POLICIES = ['no_refunds', 'refund_before_event', 'custom'];
@@ -904,6 +904,7 @@ final class UthengaEventsService
             'endTime' => $event['end_time'] ? substr((string) $event['end_time'], 0, 5) : null,
             'rules' => array_intersect_key(json_decode((string) $event['policies'], true) ?: [], ['age_restriction' => 1, 'refund_policy' => 1, 'refund_custom_text' => 1, 'id_verification_required' => 1]),
             'teams' => json_decode((string) ($event['teams'] ?? ''), true) ?: null,
+            'competition' => (string) ($event['competition'] ?? '') ?: null,
         ];
 
         // What other parts of the site keep here stays.

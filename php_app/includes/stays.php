@@ -10,7 +10,7 @@ require_once __DIR__ . '/stay_setup.php';
 require_once __DIR__ . '/tell.php';
 require_once __DIR__ . '/image_upload.php';
 
-const STAY_KINDS = ['LODGE' => 'Lodge or cottages', 'HOTEL' => 'Hotel', 'GUESTHOUSE' => 'Guest house', 'HOSTEL' => 'Hostel or backpackers', 'SERVICED_APARTMENT' => 'Apartment or whole house'];
+const STAY_KINDS = ['LODGE' => 'Lodge or cottages', 'HOTEL' => 'Hotel', 'RESORT' => 'Resort', 'GUESTHOUSE' => 'Guest house', 'HOSTEL' => 'Hostel or backpackers', 'CAMP' => 'Camp or campsite', 'SERVICED_APARTMENT' => 'Apartment or whole house'];
 /** What a place can have. The keys are the ones the older console knows. */
 const STAY_HAS = [
     'WIFI' => 'Wi-Fi', 'PARKING' => 'Parking', 'RESTAURANT' => 'Restaurant', 'BAR' => 'Bar', 'BREAKFAST' => 'Breakfast', 'SWIMMING_POOL' => 'Swimming pool', 'BEACH' => 'Beach', 'GARDEN' => 'Garden',

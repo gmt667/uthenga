@@ -25,6 +25,8 @@ window.UthengaMatch = (function () {
   function name(side) { var s = sides[side]; return s.select.value === '*' ? s.other.value.trim() : (byId[s.select.value] || {}).name || ''; }
   function draw() {
     box.hidden = !isSport();
+    var league = document.getElementById('e-league');
+    if (league) Array.prototype.forEach.call(league.options, function (o) { var sport = data.sports[category.value], no = !!(o.dataset.sport && sport && o.dataset.sport !== sport); o.hidden = o.disabled = no; if (no && o.selected) league.value = ''; });
     ['home', 'away'].forEach(function (k) {
       var s = sides[k], own = saved && saved[k] && saved[k].name === name(k) && saved[k].logo;
       s.other.hidden = s.select.value !== '*';

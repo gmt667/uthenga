@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/event_kinds.php';
 require_once __DIR__ . '/whats_on.php';
 require_once __DIR__ . '/tie/bootstrap.php';
 require_once __DIR__ . '/payment_engine.php';
@@ -48,6 +49,7 @@ function ut_finder(string $active = 'bus', array $places = [], array $values = [
       <form class="ut-ticket" role="tabpanel" id="finder-stay" aria-labelledby="finder-tab-stay" action="<?= BASE_URL ?>hotels.php" <?= $active === 'stay' ? '' : 'hidden' ?>>
         <div class="ut-ticket__fields">
           <label class="ut-field"><span>Where?</span><input name="q" list="ut-places" autocomplete="off" placeholder="Mangochi, Zomba, a lodge name"></label>
+          <label class="ut-field"><span>What kind?</span><select name="kind"><option value="">Any kind</option><?php require_once __DIR__ . '/stay_kinds.php'; foreach (UTHENGA_STAY_KINDS as $k => [$label]): ?><option value="<?= $k ?>"><?= e($label) ?></option><?php endforeach; ?></select></label>
           <label class="ut-field"><span>Rated at least</span><select name="rating"><option value="">Any rating</option><option value="3">3 stars</option><option value="4">4 stars</option><option value="4.5">4.5 stars</option></select></label>
         </div>
         <button class="ut-ticket__stub" type="submit">Find a room</button>
@@ -77,23 +79,6 @@ function ut_finder(string $active = 'bus', array $places = [], array $values = [
 
       <datalist id="ut-places"><?php foreach ($places as $place): ?><option value="<?= e($place) ?>"></option><?php endforeach; ?></datalist>
     </div>
-    <?php
-}
-
-/** One line of the gig guide. */
-function ut_event_row(array $event): void
-{
-    $time = strtotime((string) $event['date']);
-    ?>
-    <li class="ut-gig" data-groups="<?= e(implode(' ', $event['groups'])) ?>">
-      <a href="<?= e($event['detail_url']) ?>">
-        <time datetime="<?= e($event['date']) ?>"><b><?= date('j', $time) ?></b><span><?= date('D, M', $time) ?></span></time>
-        <?php if (isset($event['elsewhere'])): ?><?php if (!empty($event['elsewhere']['image_url'])): ?><img src="<?= e(uthenga_shop_asset_url((string) $event['elsewhere']['image_url'])) ?>" alt="" loading="lazy" width="84" height="84"><?php else: ?><?= ut_poster($event['elsewhere'], true) ?><?php endif; ?><?php else: ?><img src="<?= e($event['image']) ?>" alt="" loading="lazy" width="84" height="84"><?php endif; ?>
-        <span class="ut-gig__what"><strong><?= e($event['title']) ?></strong><span><?= e($event['location']) ?></span></span>
-        <span class="ut-gig__kind"><?= e($event['category']) ?></span>
-        <span class="ut-gig__price"><?= e($event['price_label']) ?><?php if (!isset($event['elsewhere']) && (string) $event['date'] >= date('Y-m-d')): $live = uthenga_places_left($event); if ($live['items']): ?><?= ut_left($live['total'], $live['unit'], $event['id'] . ':total', $live['when']) ?><?php endif; ?><?php endif; ?></span>
-      </a>
-    </li>
     <?php
 }
 
@@ -143,6 +128,7 @@ function ut_directory(array $page): void
     $where = trim((string) ($_GET['location'] ?? ''));
     $budget = max(0, (int) ($_GET['budget'] ?? 0));
     $sort = (string) ($_GET['sort'] ?? '');
+    $kind = (string) ($page['kind'] ?? '');
     $stars = max(0, min(5, (float) ($_GET['rating'] ?? 0)));
     $locations = uthenga_towns_in($page['items']);
     $items = array_values(array_filter($page['items'], static function (array $i) use ($search, $where, $budget, $stars): bool {
@@ -151,13 +137,21 @@ function ut_directory(array $page): void
         if ($where !== '' && stripos((string) $i['location'], $where) === false) return false;
         return $budget === 0 || (uthenga_from_price($i) > 0 && uthenga_from_price($i) <= $budget);
     }));
+    // How many of each kind fit the search, then only the kind that was chosen.
+    $everything = count($items);
+    $counts = isset($page['kinds']) ? array_count_values(array_merge([], ...array_map(static fn(array $i): array => $page['kinds_of'][$i['id']] ?? [], $items))) : [];
+    if ($kind !== '') $items = array_values(array_filter($items, static fn(array $i): bool => in_array($kind, $page['kinds_of'][$i['id']] ?? [], true)));
+    $keep = array_filter(['q' => $search, 'location' => $where, 'budget' => $budget ?: '', 'sort' => $sort, 'rating' => $stars ?: ''], static fn($v): bool => (string) $v !== '');
+    $to = static fn(array $more = []): string => BASE_URL . $page['action'] . (($q = http_build_query($keep + $more)) !== '' ? '?' . $q : '');
+    $self = BASE_URL . $page['action'] . ($kind !== '' ? '?kind=' . rawurlencode($kind) : '');
     if ($sort === 'price') usort($items, static fn(array $a, array $b): int => uthenga_from_price($a) <=> uthenga_from_price($b));
     if ($sort === 'rating') usort($items, static fn(array $a, array $b): int => (float) $b['rating'] <=> (float) $a['rating']);
     $open = count(uthenga_open_first($items, true)); $items = uthenga_open_first($items);
     ?>
     <section class="ut-lead"><div class="ut-wrap">
       <h1><?= e($page['title']) ?></h1>
-      <form class="ut-ticket" method="get" action="<?= BASE_URL . e($page['action']) ?>" data-filter>
+      <form class="ut-ticket ev-find" method="get" action="<?= BASE_URL . e($page['action']) ?>" data-filter>
+        <?php if ($kind !== ''): ?><input type="hidden" name="kind" value="<?= e($kind) ?>"><?php endif; ?>
         <div class="ut-ticket__fields">
           <label class="ut-field"><span>Name or place</span><input type="search" name="q" value="<?= e($search) ?>" placeholder="Anything"></label>
           <label class="ut-field"><span>Where</span><select name="location"><option value="">Anywhere</option><?php foreach ($locations as $l): ?><option <?= $l === $where ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select></label>
@@ -166,9 +160,13 @@ function ut_directory(array $page): void
         </div><button class="ut-ticket__stub">Search</button>
       </form>
     </div></section>
+    <?php if (isset($page['kinds'])): ?><div class="ev-kinds"><nav class="ut-wrap" aria-label="Kinds of place">
+      <a href="<?= e($to()) ?>"<?= $kind === '' ? ' aria-current="page"' : '' ?>>Everywhere <small><?= $everything ?></small></a>
+      <?php foreach ($page['kinds'] as $key => $label): ?><a href="<?= e($to(['kind' => $key])) ?>"<?= $kind === $key ? ' aria-current="page"' : '' ?><?= empty($counts[$key]) ? ' class="is-none"' : '' ?>><?= e($label) ?> <small><?= $counts[$key] ?? 0 ?></small></a><?php endforeach; ?>
+    </nav></div><?php endif; ?>
     <div class="ut-wrap ut-dir">
-      <p class="ut-count" role="status"><?= $open === count($items) ? $open . ' to book' : ($open ? $open . ' to book now, and ' . (count($items) - $open) . ' not on sale yet' : ($items ? 'None of these can be booked yet' : 'Nothing found')) ?><?php if ($search . $where !== '' || $budget || $stars): ?>. <a href="<?= BASE_URL . e($page['action']) ?>">Clear filters</a><?php endif; ?></p>
-      <?php if (!$items): ?><p class="ut-empty"><?= e($page['empty']) ?> <a href="<?= BASE_URL . e($page['action']) ?>">Clear the search</a></p><?php endif; ?>
+      <p class="ut-count" role="status"><?= $items && $open === count($items) ? $open . ' to book' : ($open ? $open . ' to book now, and ' . (count($items) - $open) . ' not on sale yet' : ($items ? 'None of these can be booked yet' : ($keep ? 'Nothing found' : 'None here yet'))) ?><?php if ($search . $where !== '' || $budget || $stars): ?>. <a href="<?= e($self) ?>">Clear filters</a><?php endif; ?></p>
+      <?php if (!$items): ?><p class="ut-empty"><?php if ($kind !== '' && !$keep): ?>Nothing of this kind is listed yet. <a href="<?= BASE_URL . e($page['action']) ?>">See everywhere to stay</a>. Is one yours? <a href="<?= BASE_URL ?>vendor/register.php">List it on Uthenga</a>.<?php else: ?><?= e($page['empty']) ?> <a href="<?= e($self) ?>">Clear the search</a><?php endif; ?></p><?php endif; ?>
       <ul><?php foreach ($items as $i): $rated = (float) $i['rating'] > 0; ?>
         <li><a href="<?= BASE_URL . e($i['detail_url']) ?>"><img src="<?= e($i['image']) ?>" alt="" loading="lazy">
           <span class="ut-dir__name"><strong><?= e($i['title']) ?></strong><?php if ($rated): ?><span><svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="m12 2 3 6.500 7 .8-5.200 4.800 1.400 7L12 17.600 5.800 21.100l1.400-7L2 9.300l7-.8z"/></svg> <?= number_format((float) $i['rating'], 1) ?><span class="sr-only"> out of 5</span></span><?php endif; ?></span>

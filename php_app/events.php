@@ -25,22 +25,22 @@ $hasActiveFilters = $search !== '' || $location !== '' || $category !== '' || $d
 
 // Use AI-ranked events (falls back to latest when no analytics data exists)
 $listings = marketplace_fetch_ranked_events($search, 0, ($search === ''));
-$categoriesList = uthenga_event_categories();
-$eventGroups = uthenga_event_groups();
-$group = isset($eventGroups[$_GET['group'] ?? '']) ? (string) $_GET['group'] : '';
-$groupCategories = $group !== '' ? $eventGroups[$group]['categories'] : [];
+$group = isset(UTHENGA_EVENT_KINDS[$_GET['group'] ?? '']) ? (string) $_GET['group'] : '';
+$sub = $group !== '' && isset(UTHENGA_EVENT_KINDS[$group][1][$_GET['type'] ?? '']) ? (string) $_GET['type'] : '';
+$league = $group === 'sports' && isset(UTHENGA_COMPETITIONS[$_GET['league'] ?? '']) ? (string) $_GET['league'] : '';
+if ($league !== '' && $sub === '') $sub = UTHENGA_COMPETITIONS[$league][1];
 
 // What other people sell answers to the same filters as our own events.
 foreach (uthenga_whats_on(['dated' => true]) as $w) {
     $w = uthenga_whats_on_as_event($w);
     if ($search !== '' && stripos($w['title'] . ' ' . $w['description'] . ' ' . $w['location'], $search) === false) continue;
-    $listings[] = $w + ['meta' => json_encode(['date' => $w['date'], 'category' => $w['category']])];
+    $listings[] = $w + ['meta' => json_encode(['date' => $w['date'], 'category' => $w['category'], 'time' => $w['time']])];
 }
 $allLocations = uthenga_towns_in($listings);
 
 // Apply catalogue filters to the authoritative active event results.
 $today = new DateTimeImmutable('today');
-$listings = array_values(array_filter($listings, static function (array $event) use ($location, $category, $datePreset, $minPrice, $maxPrice, $free, $paid, $upcoming, $featured, $today, $groupCategories): bool {
+$listings = array_values(array_filter($listings, static function (array $event) use ($location, $category, $datePreset, $minPrice, $maxPrice, $free, $paid, $upcoming, $featured, $today): bool {
     $meta = json_decode((string) ($event['meta'] ?? '{}'), true) ?: [];
     $price = (float) ($event['price_amount'] ?? $meta['standardTicketPrice'] ?? 0);
     $unknown = isset($event['elsewhere']) && $event['price_amount'] === null;
@@ -49,7 +49,6 @@ $listings = array_values(array_filter($listings, static function (array $event) 
 
     if ($location !== '' && stripos((string) ($event['location'] ?? ''), $location) === false) return false;
     if ($category !== '' && strcasecmp(trim((string) ($meta['category'] ?? '')), $category) !== 0) return false;
-    if ($groupCategories && !in_array(trim((string) ($meta['category'] ?? '')), $groupCategories, true)) return false;
     if ($minPrice !== null && $price < $minPrice) return false;
     if ($maxPrice !== null && $price > $maxPrice) return false;
     if ($free && !$paid && $price > 0) return false;
@@ -80,12 +79,27 @@ foreach ($listings as $event) {
     $meta = json_decode((string) ($event['meta'] ?? '{}'), true) ?: [];
     $eventDate = (string) ($meta['date'] ?? '');
     if (!DateTimeImmutable::createFromFormat('!Y-m-d', $eventDate)) continue;
-    $event += ['date' => $eventDate, 'category' => trim((string) ($meta['category'] ?? '')), 'groups' => []];
+    $event = isset($event['elsewhere']) ? $event : uthenga_event_sorted($event + ['date' => $eventDate]);
     if ($eventDate >= $today->format('Y-m-d')) $rows[] = $event; else $past[] = $event;
 }
 usort($rows, static fn(array $a, array $b): int => $a['date'] <=> $b['date']);
 usort($past, static fn(array $a, array $b): int => $b['date'] <=> $a['date']);
-$past = array_slice($past, 0, 6);
+
+/* How many of each kind fit the other choices, then only the kind that was chosen. */
+$counts = array_count_values(array_merge([], ...array_column($rows, 'groups')));
+$everything = count($rows);
+$inGroup = static fn(array $ev): bool => $group === '' || in_array($group, $ev['groups'], true);
+$rows = array_values(array_filter($rows, $inGroup));
+$subCounts = $group !== '' ? array_count_values(array_filter(array_map(static fn(array $ev): string => $ev['subs'][$group] ?? '', $rows))) : [];
+$groupTotal = count($rows);
+if ($sub !== '') $rows = array_values(array_filter($rows, static fn(array $ev): bool => ($ev['subs'][$group] ?? '') === $sub));
+$leagues = $group === 'sports' && $sub !== '' ? array_filter(UTHENGA_COMPETITIONS, static fn(array $c): bool => $c[1] === $sub || ($c[1] === '' && in_array($sub, ['football', 'netball', 'basketball'], true))) : [];
+$leagueCounts = array_count_values(array_filter(array_column($rows, 'league')));
+$subTotal = count($rows);
+if ($league !== '') $rows = array_values(array_filter($rows, static fn(array $ev): bool => $ev['league'] === $league));
+$past = array_slice(array_values(array_filter($past, $inGroup)), 0, 4);
+$matches = array_values(array_filter($rows, static fn(array $ev): bool => !empty($ev['sides'])));
+$shows = array_values(array_filter($rows, static fn(array $ev): bool => empty($ev['sides'])));
 
 /* Map pins: only events whose organiser gave real coordinates. */
 $pins = [];
@@ -100,13 +114,22 @@ if ($byId && uthenga_column_exists('listings', 'gps_lat')) {
 
 $keep = array_filter(['q' => $search, 'location' => $location, 'category' => $category, 'date_preset' => $datePreset, 'min_price' => $_GET['min_price'] ?? '', 'max_price' => $_GET['max_price'] ?? '', 'free' => $free ? '1' : ''], static fn($v): bool => (string) $v !== '');
 $filtering = $keep !== [] || $group !== '';
+$to = static fn(array $more = []): string => BASE_URL . 'events.php' . (($q = http_build_query(array_filter($keep + $more))) !== '' ? '?' . $q : '');
+$heading = match (true) {
+    $league !== '' => UTHENGA_COMPETITIONS[$league][0],
+    $sub !== '' => UTHENGA_EVENT_KINDS[$group][1][$sub][0],
+    $group !== '' => UTHENGA_EVENT_KINDS[$group][0],
+    default => "What's on in Malawi",
+};
+if ($group !== '') $pageTitle = $heading . ' in Malawi';
+$pill = static fn(string $url, string $label, int $n, bool $on): string => '<a href="' . e($url) . '"' . ($on ? ' aria-current="true"' : '') . ($n === 0 ? ' class="is-none"' : '') . '>' . e($label) . ' <small>' . $n . '</small></a>';
 require_once __DIR__ . '/includes/header.php';
 ?>
 <section class="ut-lead">
   <div class="ut-wrap">
-    <h1><?= $group !== '' ? e($eventGroups[$group]['label']) : "What's on in Malawi" ?></h1>
-    <form class="ut-ticket" action="<?= BASE_URL ?>events.php" data-filter>
-      <?php if ($group !== ''): ?><input type="hidden" name="group" value="<?= e($group) ?>"><?php endif; ?>
+    <h1><?= e($heading) ?></h1>
+    <form class="ut-ticket ev-find" action="<?= BASE_URL ?>events.php" data-filter>
+      <?php foreach (['group' => $group, 'type' => $sub, 'league' => $league] as $name => $value): if ($value !== ''): ?><input type="hidden" name="<?= $name ?>" value="<?= e($value) ?>"><?php endif; endforeach; ?>
       <div class="ut-ticket__fields">
         <label class="ut-field"><span>Artist, team or event</span><input type="search" name="q" value="<?= e($search) ?>" placeholder="Search"></label>
         <label class="ut-field"><span>Where</span><select name="location"><option value="">Anywhere</option><?php foreach ($allLocations as $place): ?><option <?= $place === $location ? 'selected' : '' ?>><?= e($place) ?></option><?php endforeach; ?></select></label>
@@ -118,22 +141,45 @@ require_once __DIR__ . '/includes/header.php';
   </div>
 </section>
 
-<section class="ut-section ut-section--tight">
+<div class="ev-kinds"><nav class="ut-wrap" aria-label="Kinds of event">
+  <a href="<?= e($to()) ?>"<?= $group === '' ? ' aria-current="page"' : '' ?>>Everything <small><?= $everything ?></small></a>
+  <?php foreach (UTHENGA_EVENT_KINDS as $key => [$label]): if (empty($counts[$key]) && $key !== $group) continue; ?>
+    <a href="<?= e($to(['group' => $key])) ?>"<?= $group === $key ? ' aria-current="page"' : '' ?>><?= e($label) ?> <small><?= $counts[$key] ?? 0 ?></small></a>
+  <?php endforeach; ?>
+</nav></div>
+
+<section class="ut-section ut-section--tight ev-page">
   <div class="ut-wrap">
-    <nav class="ut-filter" aria-label="Kinds of event">
-      <a href="<?= BASE_URL ?>events.php<?= $keep ? '?' . e(http_build_query($keep)) : '' ?>" <?= $group === '' ? 'aria-current="page"' : '' ?>>Everything</a>
-      <?php foreach ($eventGroups as $key => $definition): ?>
-        <a href="<?= BASE_URL ?>events.php?<?= e(http_build_query($keep + ['group' => $key])) ?>" <?= $group === $key ? 'aria-current="page"' : '' ?>><?= e($definition['label']) ?></a>
-      <?php endforeach; ?>
+    <?php if ($group !== '' && ($group === 'sports' || count($subCounts) > 1)): ?>
+    <nav class="ev-subs" aria-label="<?= e(UTHENGA_EVENT_KINDS[$group][0]) ?>">
+      <?= $pill($to(['group' => $group]), 'All', $groupTotal, $sub === '') ?>
+      <?php foreach (UTHENGA_EVENT_KINDS[$group][1] as $key => [$label]): if (empty($subCounts[$key]) && $key !== $sub && !($group === 'sports' && in_array($key, ['football', 'netball', 'basketball'], true))) continue; echo $pill($to(['group' => $group, 'type' => $key]), $label, $subCounts[$key] ?? 0, $sub === $key); endforeach; ?>
     </nav>
+    <?php endif; ?>
+    <?php if ($leagues): ?>
+    <nav class="ev-subs ev-subs--league" aria-label="Leagues and cups">
+      <?= $pill($to(['group' => $group, 'type' => $sub]), 'All leagues and cups', $subTotal, $league === '') ?>
+      <?php foreach ($leagues as $key => [$label]) echo $pill($to(['group' => $group, 'type' => $sub, 'league' => $key]), $label, $leagueCounts[$key] ?? 0, $league === $key); ?>
+    </nav>
+    <?php endif; ?>
+    <?php if ($keep): ?><p class="ut-count" role="status"><?= count($rows) ?> <?= count($rows) === 1 ? 'fits' : 'fit' ?> your search. <a href="<?= BASE_URL ?>events.php<?= $group !== '' ? '?' . e(http_build_query(array_filter(['group' => $group, 'type' => $sub, 'league' => $league]))) : '' ?>">Clear it</a></p><?php endif; ?>
 
-    <p class="ut-count" role="status"><?= count($rows) ?> upcoming <?= count($rows) === 1 ? 'event' : 'events' ?><?php if ($filtering): ?>. <a href="<?= BASE_URL ?>events.php">Clear filters</a><?php endif; ?></p>
+    <?php if ($shows): $first = $group === '' ? 12 : 24; ?>
+      <?php if ($matches): ?><h2 class="sr-only">Events</h2><?php endif; ?>
+      <ol class="ev-list"><?php foreach (array_slice($shows, 0, $first) as $event) ut_event_card($event); ?></ol>
+      <?php if (count($shows) > $first): ?><details class="ev-more"><summary class="btn btn-secondary">Show <?= count($shows) - $first ?> more</summary><ol class="ev-list"><?php foreach (array_slice($shows, $first) as $event) ut_event_card($event); ?></ol></details><?php endif; ?>
+    <?php endif; ?>
 
-    <?php if ($rows): ?>
-      <ol class="ut-gigs"><?php foreach ($rows as $event) ut_event_row($event); ?></ol>
-    <?php elseif ($filtering): ?>
-      <p class="ut-empty">Nothing upcoming fits those choices. Try another date or kind of event.</p>
-    <?php else: ?>
+    <?php if ($matches): $few = $group === '' ? array_slice($matches, 0, 8) : $matches; ?>
+      <?php if ($group === ''): ?><header class="ut-head mc-head"><h2>Next matches</h2><a href="<?= e($to(['group' => 'sports'])) ?>">All <?= count($matches) ?> matches</a></header><?php elseif ($shows): ?><h2 class="mc-head">Matches</h2><?php endif; ?>
+      <?php ut_fixtures($few, $league === '', $group === '' || $shows ? 'h3' : 'h2'); ?>
+    <?php endif; ?>
+
+    <?php if (!$rows && $league !== ''): ?>
+      <p class="ut-empty">No <?= e($heading) ?> matches are listed at the moment. <?php if ($subTotal): ?><a href="<?= e($to(['group' => $group, 'type' => $sub])) ?>">See all <?= mb_strtolower(e(UTHENGA_EVENT_KINDS['sports'][1][$sub][0] ?? 'matches')) ?></a>.<?php endif; ?></p>
+    <?php elseif (!$rows && $filtering): ?>
+      <p class="ut-empty"><?= $keep ? 'Nothing coming up fits those choices. Try another date, town or price.' : 'Nothing of this kind is listed at the moment.' ?> <a href="<?= BASE_URL ?>events.php">See everything</a>. Organising one? <a href="<?= BASE_URL ?>vendor/register.php">List it on Uthenga</a>.</p>
+    <?php elseif (!$rows): ?>
       <p class="ut-empty">No upcoming events are listed yet. Organising one? <a href="<?= BASE_URL ?>vendor/register.php">List it on Uthenga</a>.</p>
     <?php endif; ?>
 
@@ -160,11 +206,11 @@ require_once __DIR__ . '/includes/header.php';
 
     <?php if (!$filtering && ($been = uthenga_whats_been(12))): ?>
       <h2 class="ut-subhead">Shows you may have missed</h2>
-      <ul class="wo-more wo-more--been"><?php foreach ($been as $o): ?><li><a href="<?= e(uthenga_whats_on_url($o)) ?>"><img src="<?= e(uthenga_shop_asset_url((string) $o['image_url'])) ?>" alt="" loading="lazy"><strong><?= e(uthenga_whats_on_title($o)) ?></strong><span><?= date('j F', strtotime($o['starts_on'])) ?>, <?= e($o['city']) ?></span></a></li><?php endforeach; ?></ul>
+      <ul class="wo-more wo-more--been ev-been"><?php foreach ($been as $o): ?><li><a href="<?= e(uthenga_whats_on_url($o)) ?>"><img src="<?= e(uthenga_shop_asset_url((string) $o['image_url'])) ?>" alt="" loading="lazy"><strong><?= e(uthenga_whats_on_title($o)) ?></strong><span><?= date('j F', strtotime($o['starts_on'])) ?>, <?= e($o['city']) ?></span></a></li><?php endforeach; ?></ul>
     <?php endif; ?>
-    <?php if ($past && !$filtering): ?>
+    <?php if ($past && !$keep && $sub === ''): ?>
       <h2 class="ut-subhead">Recently finished</h2>
-      <ol class="ut-gigs ut-gigs--past"><?php foreach ($past as $event) ut_event_row($event); ?></ol>
+      <ol class="ev-list ev-list--past"><?php foreach ($past as $event) ut_event_card($event, true); ?></ol>
     <?php endif; ?>
   </div>
 </section>

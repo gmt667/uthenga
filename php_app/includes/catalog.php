@@ -68,20 +68,8 @@ function uthenga_tour_places_left(array $listing, string $date): int {
 }
 
 function uthenga_event_groups(): array {
-    return [
-        'gospel'     => ['label' => 'Gospel',        'categories' => ['Gospel Concerts', 'Religious Gatherings']],
-        'music'      => ['label' => 'Music shows',   'categories' => ['Music Shows', 'Music Festivals', 'Entertainment Shows']],
-        'festivals'  => ['label' => 'Festivals',     'categories' => ['Music Festivals', 'Food Festivals', 'Cultural Festivals']],
-        'sports'     => ['label' => 'Sports',        'categories' => ['Football Games', 'Netball Games', 'Basketball Games', 'Sports Matches']],
-        'conference' => ['label' => 'Conferences',   'categories' => ['Conferences']],
-        'comedy'     => ['label' => 'Comedy and arts', 'categories' => ['Comedy Shows', 'Theatre and Arts']],
-        'outdoors'   => ['label' => 'Outdoors',      'categories' => ['Tourism Events']],
-    ];
-}
-
-/** @return list<string> */
-function uthenga_event_categories(): array {
-    return array_values(array_unique(array_merge(...array_column(uthenga_event_groups(), 'categories'))));
+    require_once __DIR__ . '/event_kinds.php';
+    return array_map(static fn(array $k): array => ['label' => $k[0]], UTHENGA_EVENT_KINDS);
 }
 
 /**

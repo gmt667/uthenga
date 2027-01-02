@@ -34,7 +34,7 @@ function ut_team_badge(array $team, string $class = ''): string
     $initials = (string) ($team['initials'] ?? '') ?: uthenga_team_initials((string) ($team['name'] ?? ''));
     $shape = ['football' => 'M8 10h84v44c0 24-18 36-42 48C26 90 8 78 8 54z', 'netball' => 'M50 5a45 45 0 1 1 0 90 45 45 0 0 1 0-90z'][$team['sport'] ?? ''] ?? 'M18 8h64a10 10 0 0 1 10 10v64a10 10 0 0 1-10 10H18A10 10 0 0 1 8 82V18A10 10 0 0 1 18 8z';
     if (strtolower($b) === '#ffffff') $b = '#dfe8f0'; // a white band has to show on a white page
-    $id = 'tb' . substr(md5($a . $b . $shape), 0, 8);
+    static $n = 0; $id = 'tb' . ++$n . substr(md5($a . $b . $shape), 0, 6); // each its own, or one in a hidden card empties the rest
     return '<svg class="tb ' . e($class) . '" viewBox="0 0 100 106" role="img" aria-label="' . $name . '"><clipPath id="' . $id . '"><path d="' . $shape . '"/></clipPath><g clip-path="url(#' . $id . ')"><path fill="' . $a . '" d="M0 0h100v106H0z"/><path fill="' . $b . '" d="M0 0h100v26H0z"/></g>'
         . '<path d="' . $shape . '" fill="none" stroke="#fff" stroke-width="5"/><path d="' . $shape . '" fill="none" stroke="#06283d" stroke-opacity=".28" stroke-width="1.5"/><text x="50" y="66" text-anchor="middle" font-family="Bricolage Grotesque, Figtree, sans-serif" font-weight="800" font-size="' . (mb_strlen($initials) > 2 ? 28 : 36) . '" fill="' . ut_readable($a) . '">' . e($initials) . '</text></svg>';
 }

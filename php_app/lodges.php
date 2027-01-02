@@ -1,9 +1,4 @@
 <?php
+/** Moved: every kind of place to stay is on one page now. */
 require_once __DIR__ . '/config.php';
-require_once __DIR__ . '/includes/public_components.php';
-require_once __DIR__ . '/includes/stay_kinds.php';
-$pageTitle = 'Lodges and cottages';
-$activeNav = 'stays';
-require __DIR__ . '/includes/header.php';
-ut_directory(['title' => 'Lodges and cottages', 'items' => uthenga_stays_like(['lodge', 'cottage', 'chalet'], ['LODGE']), 'action' => 'lodges.php', 'unit' => 'a night', 'empty' => 'No lodge matches that.']);
-require __DIR__ . '/includes/footer.php';
+header('Location: ' . BASE_URL . 'hotels.php?' . http_build_query(['kind' => 'lodge'] + array_intersect_key($_GET, ['q' => 1, 'location' => 1, 'budget' => 1, 'sort' => 1, 'rating' => 1])), true, 301);

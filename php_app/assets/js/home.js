@@ -75,12 +75,12 @@
 
   var gigs = document.querySelector('[data-gigs]');
   if (gigs) {
-    var visible = 7;
+    var visible = 8;
     var rows = Array.prototype.slice.call(gigs.children);
     var filter = function (group) {
       var shown = 0;
       rows.forEach(function (row) {
-        var match = !group || row.dataset.groups.split(' ').indexOf(group) !== -1;
+        var match = group ? row.dataset.groups.split(' ').indexOf(group) !== -1 : !('extra' in row.dataset);
         row.hidden = !match || shown >= visible;
         if (match) shown++;
       });

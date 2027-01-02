@@ -4,6 +4,7 @@
  * moving or cancelling, and helpers at the gate. vendor/events.php and the first screen use it; the older console and
  * the payment code call the same functions. A problem the organiser can put right is a RuntimeException in plain words.
  */
+require_once __DIR__ . '/event_kinds.php';
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/tie/bootstrap.php';
@@ -126,6 +127,7 @@ function event_save(string $vendorId, array $in, array $files, bool $sell): arra
     $sides = []; foreach (['home', 'away'] as $s) $sides[$s] = ['id' => (string) ($in[$s . '_team'] ?? '') === '*' ? '' : (string) ($in[$s . '_team'] ?? ''), 'name' => (string) ($in[$s . '_other'] ?? '')];
     $match = uthenga_match_from_input($sides, $kind, json_decode((string) ($old['teams'] ?? ''), true) ?: null);
     if (!$match && isset(UTHENGA_TEAM_SPORTS[$kind]) && ($sides['home']['id'] . $sides['home']['name'] !== '' || $sides['away']['id'] . $sides['away']['name'] !== '')) throw new RuntimeException('Choose two different teams, or leave both empty for a tournament.');
+    $league = isset(UTHENGA_TEAM_SPORTS[$kind], UTHENGA_COMPETITIONS[$in['league'] ?? '']) ? (string) $in['league'] : null;
     $types = event_types_from($in, $old, $full);
     if ($full && !array_filter($types, static fn(array $t): bool => $t['on'] && !$t['gone'])) throw new RuntimeException('Add at least one ticket with its price. For a free event, put 0.');
     $link = trim((string) ($in['video'] ?? '')); require_once __DIR__ . '/videos.php';
@@ -139,7 +141,7 @@ function event_save(string $vendorId, array $in, array $files, bool $sell): arra
     $who = ['id' => $by, 'name' => uthenga_vendor_business_name($vendorId)];
     if (!$old) $old = event_one($vendorId, (string) $service->createDraft($vendorId, $who, ['title' => $name])['event']['id']);
     $id = (string) $old['id'];
-    stay_once(static function () use ($old, $id, $vendorId, $by, $who, $name, $kind, $about, $day, $last, $from, $until, $doors, $place, $town, $la, $lo, $spot, $rules, $match, $types, $cover, $sell, $service, $live): void {
+    stay_once(static function () use ($old, $id, $vendorId, $by, $who, $name, $kind, $about, $day, $last, $from, $until, $doors, $place, $town, $la, $lo, $spot, $rules, $match, $league, $types, $cover, $sell, $service, $live): void {
         $venue = $old['venue_id'];
         if ($place !== '') {
             $same = dbQueryOne('SELECT id FROM tie_venues WHERE vendor_id = ? AND is_active = 1 AND LOWER(name) = LOWER(?) AND LOWER(COALESCE(city, \'\')) = LOWER(?) LIMIT 1', [$vendorId, $place, $town]);
@@ -151,8 +153,8 @@ function event_save(string $vendorId, array $in, array $files, bool $sell): arra
         }
         $shown = trim((string) $old['organizer_display_name']); $person = (string) (dbQueryOne('SELECT name FROM users WHERE id = ?', [$vendorId])['name'] ?? '');
         $type = ['Gospel Concerts' => 'Concert', 'Religious Gatherings' => 'Religious Gathering', 'Music Shows' => 'Concert', 'Music Festivals' => 'Festival', 'Food Festivals' => 'Festival', 'Cultural Festivals' => 'Festival', 'Conferences' => 'Conference'][$kind] ?? (isset(UTHENGA_TEAM_SPORTS[$kind]) ? 'Sports Match' : 'Other');
-        dbExecute('UPDATE tie_events_events SET title = ?, category = ?, event_type = ?, short_description = ?, description = ?, cover_image_url = ?, schedule_mode = ?, start_date = ?, end_date = ?, start_time = ?, end_time = ?, doors_open_time = ?, recurrence_rule = NULL, venue_id = ?, policies = ?, teams = ?, organizer_display_name = ?, updated_by = ?, version = version + 1 WHERE id = ?',
-            [$name, $kind ?: null, $type, mb_strimwidth(preg_replace('/\s+/', ' ', $about), 0, 280, '…') ?: null, $about ?: null, $cover ?: null, $last !== $day ? 'MULTI_DAY' : 'SINGLE', $day, $last, $from, $until, $doors, $venue, json_encode($rules), $match ? json_encode($match, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null, $shown === '' || $shown === $person ? $who['name'] : $shown, $by, $id]);
+        dbExecute('UPDATE tie_events_events SET title = ?, category = ?, event_type = ?, short_description = ?, description = ?, cover_image_url = ?, schedule_mode = ?, start_date = ?, end_date = ?, start_time = ?, end_time = ?, doors_open_time = ?, recurrence_rule = NULL, venue_id = ?, policies = ?, teams = ?, competition = ?, organizer_display_name = ?, updated_by = ?, version = version + 1 WHERE id = ?',
+            [$name, $kind ?: null, $type, mb_strimwidth(preg_replace('/\s+/', ' ', $about), 0, 280, '…') ?: null, $about ?: null, $cover ?: null, $last !== $day ? 'MULTI_DAY' : 'SINGLE', $day, $last, $from, $until, $doors, $venue, json_encode($rules), $match ? json_encode($match, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : null, $league, $shown === '' || $shown === $person ? $who['name'] : $shown, $by, $id]);
         dbExecute('DELETE FROM tie_events_schedule_occurrences WHERE event_id = ?', [$id]);
         for ($d = $day, $n = 0; $d && $d <= $last; $d = date('Y-m-d', strtotime($d . ' +1 day')), $n++) dbExecute('INSERT INTO tie_events_schedule_occurrences (event_id, occurrence_date, start_time, end_time, doors_open_time, label, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?)', [$id, $d, $from, $until, $doors, $last !== $day ? 'Day ' . ($n + 1) : null, $n]);
         foreach ($types as $n => $t) event_type_write((string) $old['listing_id'], $t, $n);

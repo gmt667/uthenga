@@ -5,6 +5,7 @@ require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
 require_once __DIR__ . '/../includes/shop_helpers.php';
 require_once __DIR__ . '/../includes/whats_on.php';
+require_once __DIR__ . '/../includes/event_kinds.php';
 require_once __DIR__ . '/../includes/image_upload.php';
 require_once __DIR__ . '/../includes/videos.php';
 requireAdminPermission('marketing.view');
@@ -70,11 +71,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $image = ($_FILES['image']['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE ? (string) ($old['image_url'] ?? '') : uthenga_store_image($_FILES['image'], 'posters');
                 if (!empty($_POST['drop_image'])) $image = '';
                 $none = static fn(string $v, int $max): ?string => $v === '' ? null : mb_substr($v, 0, $max);
-                $values = [$form['kind'], mb_substr($form['title'], 0, 160), $none($form['versus'], 120), $none($form['starts_on'], 10), $none($form['starts_at'], 5), mb_substr($form['venue'], 0, 160), mb_substr($form['city'], 0, 60), $form['price_from'] === '' ? null : (float) $form['price_from'], $none($form['prices'], 300), $none($form['about'], 600), $none($form['seller'], 80), $none($form['seller_url'], 400), $none($form['phone'], 40), $none($form['source'], 80), $none($form['source_url'], 400), $image ?: null, isset($_POST['on_hero']) ? 1 : 0, $_SESSION['user_id']];
-                if ($old) dbExecute('UPDATE uthenga_whats_on SET kind=?, title=?, versus=?, starts_on=?, starts_at=?, venue=?, city=?, price_from=?, prices=?, about=?, seller=?, seller_url=?, phone=?, source=?, source_url=?, image_url=?, on_hero=?, updated_by=?, updated_at=NOW() WHERE id=?', [...$values, $id]);
+                $values = [$form['kind'], mb_substr($form['title'], 0, 160), $none($form['versus'], 120), isset(UTHENGA_COMPETITIONS[$form['competition'] ?? '']) ? $form['competition'] : null, $none($form['starts_on'], 10), $none($form['starts_at'], 5), mb_substr($form['venue'], 0, 160), mb_substr($form['city'], 0, 60), $form['price_from'] === '' ? null : (float) $form['price_from'], $none($form['prices'], 300), $none($form['about'], 600), $none($form['seller'], 80), $none($form['seller_url'], 400), $none($form['phone'], 40), $none($form['source'], 80), $none($form['source_url'], 400), $image ?: null, isset($_POST['on_hero']) ? 1 : 0, $_SESSION['user_id']];
+                if ($old) dbExecute('UPDATE uthenga_whats_on SET kind=?, title=?, versus=?, competition=?, starts_on=?, starts_at=?, venue=?, city=?, price_from=?, prices=?, about=?, seller=?, seller_url=?, phone=?, source=?, source_url=?, image_url=?, on_hero=?, updated_by=?, updated_at=NOW() WHERE id=?', [...$values, $id]);
                 else {
                     $id = mb_substr(trim(preg_replace('/[^a-z0-9]+/', '-', mb_strtolower($form['title'])), '-'), 0, 28) . '-' . bin2hex(random_bytes(3));
-                    dbExecute('INSERT INTO uthenga_whats_on (kind, title, versus, starts_on, starts_at, venue, city, price_from, prices, about, seller, seller_url, phone, source, source_url, image_url, on_hero, updated_by, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...$values, $id]);
+                    dbExecute('INSERT INTO uthenga_whats_on (kind, title, versus, competition, starts_on, starts_at, venue, city, price_from, prices, about, seller, seller_url, phone, source, source_url, image_url, on_hero, updated_by, id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [...$values, $id]);
                 }
                 if (!$old && ($form['video'] ?? '') !== '') ut_video_save($id, $form['video'], null, (string) $_SESSION['user_id']);
                 logAction($old ? 'Poster changed' : 'Poster added', $form['title']);
@@ -102,6 +103,7 @@ if ($edit || $adding): $v = static fn(string $k): string => e((string) ($edit[$k
     <label class="form-label" for="k">Kind</label><select class="form-control" id="k" name="kind"><?php foreach (UTHENGA_WHATS_ON_KINDS as $key => [$label]): ?><option value="<?= $key ?>" <?= ($edit['kind'] ?? '') === $key ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
     <label class="form-label" for="t">Name, or the home team</label><input class="form-control" id="t" name="title" maxlength="160" required value="<?= $v('title') ?>">
     <label class="form-label" for="vs">Away team, for a match</label><input class="form-control" id="vs" name="versus" maxlength="120" value="<?= $v('versus') ?>">
+    <label class="form-label" for="lg">League or cup, for a match</label><select class="form-control" id="lg" name="competition"><option value="">None of these</option><?php foreach (UTHENGA_COMPETITIONS as $key => [$label]): ?><option value="<?= $key ?>" <?= ($edit['competition'] ?? '') === $key ? 'selected' : '' ?>><?= e($label) ?></option><?php endforeach; ?></select>
     <div class="ws-three"><div><label class="form-label" for="d">Date</label><input class="form-control" type="date" id="d" name="starts_on" value="<?= $v('starts_on') ?>"></div><div><label class="form-label" for="h">Starts at, if confirmed</label><input class="form-control" type="time" id="h" name="starts_at" value="<?= e(substr((string) ($edit['starts_at'] ?? ''), 0, 5)) ?>"></div></div>
     <label class="form-label" for="ve">Venue, or the towns a coach serves</label><input class="form-control" id="ve" name="venue" maxlength="160" value="<?= $v('venue') ?>">
     <label class="form-label" for="c">Town</label><input class="form-control" id="c" name="city" maxlength="60" list="towns" value="<?= $v('city') ?>"><datalist id="towns"><?php foreach (UTHENGA_TOWNS as $town): ?><option value="<?= e($town) ?>"><?php endforeach; ?></datalist>

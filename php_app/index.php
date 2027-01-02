@@ -23,19 +23,14 @@ if ($legacySearch !== '') redirect(BASE_URL . 'search.php?q=' . rawurlencode($le
 $pageTitle = 'Tickets, rooms, buses, tours and drinks in Malawi';
 $activeNav = 'home';
 $pageStyles = ['assets/css/home.css', 'assets/css/video.css'];
-$today = date('Y-m-d');
+$today = uthenga_malawi('Y-m-d');
 
 /* Upcoming events, soonest first, filtered on the page by group. */
 $events = [];
 foreach (marketplace_fetch_events('', 0, false) as $event) {
     $meta = json_decode((string) ($event['meta'] ?? '{}'), true) ?: [];
     if (($meta['date'] ?? '') < $today) continue;
-    $category = trim((string) ($meta['category'] ?? ''));
-    $groups = [];
-    foreach (uthenga_event_groups() as $key => $definition) {
-        if (in_array($category, $definition['categories'], true)) $groups[] = $key;
-    }
-    $events[] = $event + ['date' => $meta['date'], 'time' => (string) ($meta['time'] ?? ''), 'category' => $category, 'groups' => $groups];
+    $events[] = uthenga_event_sorted($event + ['date' => $meta['date'], 'time' => (string) ($meta['time'] ?? '')]);
 }
 usort($events, static fn(array $a, array $b): int => $a['date'] <=> $b['date']);
 foreach (uthenga_whats_on(['dated' => true]) as $w) $events[] = uthenga_whats_on_as_event($w);
@@ -43,8 +38,11 @@ usort($events, static fn(array $a, array $b): int => $a['date'] <=> $b['date']);
 $usedGroups = array_unique(array_merge([], ...array_column($events, 'groups')));
 // The first rows of every kind, so that no filter opens on an empty list.
 $guide = [];
-foreach (array_merge([''], $usedGroups) as $g) foreach (array_slice(array_filter($events, static fn(array $ev): bool => $g === '' || in_array($g, $ev['groups'], true)), 0, 7) as $ev) $guide[$ev['id']] = $ev;
+foreach (array_merge([''], $usedGroups) as $g) foreach (array_slice(array_filter($events, static fn(array $ev): bool => $g === '' || in_array($g, $ev['groups'], true)), 0, 8) as $ev) $guide[$ev['id']] = $ev;
 usort($guide, static fn(array $a, array $b): int => $a['date'] <=> $b['date']);
+// A round of the league is eight matches on one day. With nothing chosen, two of them are enough.
+$matches = 0;
+foreach ($guide as $i => $ev) if ($ev['sides'] && ++$matches > 2) $guide[$i]['extra'] = true;
 
 /* Next buses: real departures that still have seats. */
 $departures = ut_next_departures(6);
@@ -107,7 +105,7 @@ require_once __DIR__ . '/includes/header.php';
         <?php endforeach; ?>
       </div>
       <?php endif; ?>
-      <ol class="ut-gigs" data-gigs><?php foreach ($guide as $event) ut_event_row($event); ?></ol>
+      <ol class="ev-list" data-gigs><?php foreach ($guide as $event) ut_event_card($event); ?></ol>
     <?php else: ?>
       <p class="ut-empty">No upcoming events are listed right now. <a href="<?= BASE_URL ?>vendor/register.php">List yours</a> and it will appear here.</p>
     <?php endif; ?>

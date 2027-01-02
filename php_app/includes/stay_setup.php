@@ -25,7 +25,7 @@ function uthenga_prepare_stays(array $where): void
             $propertyId = $property['id'] ?? $id();
             if (!$property) {
                 $words = strtolower($listing['title'] . ' ' . $listing['description']);
-                $type = str_contains($words, 'hostel') || str_contains($words, 'dorm') ? 'HOSTEL' : (str_contains($words, 'guest house') || str_contains($words, 'guesthouse') ? 'GUESTHOUSE' : (str_contains($words, 'lodge') || str_contains($words, 'cottage') || str_contains($words, 'chalet') ? 'LODGE' : 'HOTEL'));
+                $type = str_contains($words, 'hostel') || str_contains($words, 'dorm') ? 'HOSTEL' : (str_contains($words, 'guest house') || str_contains($words, 'guesthouse') ? 'GUESTHOUSE' : (str_contains($words, 'lodge') || str_contains($words, 'cottage') || str_contains($words, 'chalet') ? 'LODGE' : (str_contains($words, 'resort') ? 'RESORT' : 'HOTEL')));
                 dbExecute("INSERT INTO tie_accommodation_properties (id, vendor_id, listing_id, name, property_type, description, address, city, image_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     [$propertyId, $listing['vendor_id'], $listing['id'], mb_substr((string) $listing['title'], 0, 180), $type, $listing['description'], mb_substr((string) $listing['location'], 0, 255), mb_substr(trim((string) strrchr(',' . $listing['location'], ','), ', '), 0, 120), mb_substr((string) $listing['image'], 0, 500), $listing['is_active'] ? 'ACTIVE' : 'PAUSED']);
             }
