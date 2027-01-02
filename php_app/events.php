@@ -25,6 +25,8 @@ $hasActiveFilters = $search !== '' || $location !== '' || $category !== '' || $d
 
 // Use AI-ranked events (falls back to latest when no analytics data exists)
 $listings = marketplace_fetch_ranked_events($search, 0, ($search === ''));
+// The search on the home page sends both in one: sports.football
+if (is_string($_GET['group'] ?? null) && str_contains($_GET['group'], '.')) [$_GET['group'], $_GET['type']] = explode('.', $_GET['group'], 2);
 $group = isset(UTHENGA_EVENT_KINDS[$_GET['group'] ?? '']) ? (string) $_GET['group'] : '';
 $sub = $group !== '' && isset(UTHENGA_EVENT_KINDS[$group][1][$_GET['type'] ?? '']) ? (string) $_GET['type'] : '';
 $league = $group === 'sports' && isset(UTHENGA_COMPETITIONS[$_GET['league'] ?? '']) ? (string) $_GET['league'] : '';
@@ -88,6 +90,8 @@ usort($past, static fn(array $a, array $b): int => $b['date'] <=> $a['date']);
 /* How many of each kind fit the other choices, then only the kind that was chosen. */
 $counts = array_count_values(array_merge([], ...array_column($rows, 'groups')));
 $everything = count($rows);
+$inside = [];
+foreach ($rows as $ev) foreach ($ev['subs'] as $g => $k) $inside[$g][$k] = ($inside[$g][$k] ?? 0) + 1;
 $inGroup = static fn(array $ev): bool => $group === '' || in_array($group, $ev['groups'], true);
 $rows = array_values(array_filter($rows, $inGroup));
 $subCounts = $group !== '' ? array_count_values(array_filter(array_map(static fn(array $ev): string => $ev['subs'][$group] ?? '', $rows))) : [];
@@ -141,19 +145,26 @@ require_once __DIR__ . '/includes/header.php';
   </div>
 </section>
 
-<div class="ev-kinds"><nav class="ut-wrap" aria-label="Kinds of event">
+<div class="ev-kinds<?= $group === '' ? ' ev-kinds--phone' : '' ?>"><nav class="ut-wrap" aria-label="Kinds of event">
   <a href="<?= e($to()) ?>"<?= $group === '' ? ' aria-current="page"' : '' ?>>Everything <small><?= $everything ?></small></a>
   <?php foreach (UTHENGA_EVENT_KINDS as $key => [$label]): ?>
     <a href="<?= e($to(['group' => $key])) ?>"<?= $group === $key ? ' aria-current="page"' : '' ?><?= empty($counts[$key]) ? ' class="is-none"' : '' ?>><?= e($label) ?> <small><?= $counts[$key] ?? 0 ?></small></a>
   <?php endforeach; ?>
 </nav></div>
 
+<?php if ($group === ''): ?>
+<details class="ev-index" open><summary>All kinds of event</summary><div class="ut-wrap"><?php foreach (UTHENGA_EVENT_KINDS as $key => [$label, $kinds]): ?>
+  <div><h2><a href="<?= e($to(['group' => $key])) ?>"><?= e($label) ?></a> <small><?= $counts[$key] ?? 0 ?></small></h2><ul><?php foreach ($kinds as $k => [$name]): $n = $inside[$key][$k] ?? 0; if ($k === 'more' && !$n) continue; ?><li><a href="<?= e($to(['group' => $key, 'type' => $k])) ?>"<?= $n ? '' : ' class="is-none"' ?>><?= e($name) ?><?= $n ? ' <small>' . $n . '</small>' : '' ?></a></li><?php endforeach; ?></ul></div><?php endforeach; ?>
+</div></details>
+<script>if (innerWidth <= 900) document.querySelector('.ev-index').open = false;</script>
+<?php endif; ?>
+
 <section class="ut-section ut-section--tight ev-page">
   <div class="ut-wrap">
-    <?php if ($group !== '' && ($group === 'sports' || count($subCounts) > 1)): ?>
+    <?php if ($group !== ''): ?>
     <nav class="ev-subs" aria-label="<?= e(UTHENGA_EVENT_KINDS[$group][0]) ?>">
       <?= $pill($to(['group' => $group]), 'All', $groupTotal, $sub === '') ?>
-      <?php foreach (UTHENGA_EVENT_KINDS[$group][1] as $key => [$label]): if (empty($subCounts[$key]) && $key !== $sub && !($group === 'sports' && in_array($key, ['football', 'netball', 'basketball'], true))) continue; echo $pill($to(['group' => $group, 'type' => $key]), $label, $subCounts[$key] ?? 0, $sub === $key); endforeach; ?>
+      <?php foreach (UTHENGA_EVENT_KINDS[$group][1] as $key => [$label]): if ($key === 'more' && empty($subCounts[$key]) && $sub !== 'more') continue; echo $pill($to(['group' => $group, 'type' => $key]), $label, $subCounts[$key] ?? 0, $sub === $key); endforeach; ?>
     </nav>
     <?php endif; ?>
     <?php if ($leagues): ?>

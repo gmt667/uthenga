@@ -157,10 +157,20 @@ final class UthengaEventsImages
 
 final class UthengaEventsService
 {
+    /** What an organiser can choose, under the heading it is found by. */
+    public const CATEGORY_GROUPS = [
+        'Sports' => ['Football Games', 'Netball Games', 'Basketball Games', 'Volleyball Games', 'Boxing', 'Races and Runs', 'Sports Matches'],
+        'Festivals' => ['Music Festivals', 'Food Festivals', 'Dance Festivals', 'Gospel Festivals', 'Cultural Festivals'],
+        'Music' => ['Music Shows', 'Entertainment Shows'],
+        'Gospel' => ['Gospel Concerts', 'Religious Gatherings'],
+        'Dance' => ['Dance Shows'],
+        'Comedy and arts' => ['Comedy Shows', 'Film Shows', 'Theatre and Arts'],
+        'Business' => ['Conferences', 'Expos and Trade Fairs', 'Workshops'],
+        'Outdoors' => ['Family Days', 'Tourism Events'],
+    ];
     public const CATEGORIES = [
-        'Gospel Concerts', 'Religious Gatherings', 'Music Shows', 'Music Festivals', 'Entertainment Shows',
-        'Food Festivals', 'Cultural Festivals', 'Football Games', 'Netball Games', 'Basketball Games',
-        'Sports Matches', 'Races and Runs', 'Dance Shows', 'Conferences', 'Comedy Shows', 'Theatre and Arts', 'Tourism Events',
+        ...self::CATEGORY_GROUPS['Sports'], ...self::CATEGORY_GROUPS['Festivals'], ...self::CATEGORY_GROUPS['Music'], ...self::CATEGORY_GROUPS['Gospel'],
+        ...self::CATEGORY_GROUPS['Dance'], ...self::CATEGORY_GROUPS['Comedy and arts'], ...self::CATEGORY_GROUPS['Business'], ...self::CATEGORY_GROUPS['Outdoors'],
     ];
     public const EVENT_TYPES = ['Conference', 'Festival', 'Concert', 'Sports Match', 'Exhibition', 'Workshop', 'Networking', 'Religious Gathering', 'Community Event', 'Other'];
     public const REFUND_POLICIES = ['no_refunds', 'refund_before_event', 'custom'];

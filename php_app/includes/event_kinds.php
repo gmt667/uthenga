@@ -7,15 +7,15 @@ require_once __DIR__ . '/teams.php';
 
 /** kind => name, and the narrower kinds: key => [name, words that mark it]. The first without words takes what is left. */
 const UTHENGA_EVENT_KINDS = [
-    'sports' => ['Sports', ['football' => ['Football', 'football|soccer|flames|scorchers'], 'netball' => ['Netball', 'netball'], 'basketball' => ['Basketball', 'basketball'], 'running' => ['Running and cycling', 'runs?|running|race|races|marathon|trail|relay|cycling|bike'], 'more' => ['Other sport', '']]],
-    'gospel' => ['Gospel', ['choirs' => ['Choirs', 'choirs?|kwaya|a ?cappella'], 'worship' => ['Praise and worship', 'worship|praise|prayers?|crossover|night of|revival'], 'church' => ['Church gatherings', 'gatherings?|conference|crusade|convention|camp'], 'concerts' => ['Concerts', '']]],
-    'music' => ['Music', ['festivals' => ['Festivals', 'festivals?|fest|lake of stars'], 'hiphop' => ['Hip hop', 'hip ?hop|rap|cypher'], 'reggae' => ['Reggae and dancehall', 'reggae|dancehall|ragga'], 'parties' => ['Parties', 'party|bash|pool|new year|christmas|day out'], 'awards' => ['Awards and fashion', 'awards?|fashion|gala'], 'concerts' => ['Live shows', '']]],
-    'festivals' => ['Festivals', ['music' => ['Music festivals', 'music|sessions?|lake of stars|fest\b'], 'food' => ['Food festivals', 'food|wine|beer|braai|gin'], 'dance' => ['Dance festivals', 'dance|drums|ingoma|gule'], 'culture' => ['Culture', '']]],
-    'food' => ['Food and drink', ['drinks' => ['Wine and beer', 'wine|beer|gin|cocktails?|whisky'], 'food' => ['Food', '']]],
-    'dance' => ['Dance', ['tradition' => ['Traditional dance', 'traditional|gule|ingoma|drums|vimbuza|malipenga|beni|tchopa|cultur\w*'], 'shows' => ['Dance shows', '']]],
-    'comedy' => ['Comedy and arts', ['comedy' => ['Comedy', 'comedy|comedian|laugh\w*|seka'], 'arts' => ['Theatre and arts', '']]],
-    'conference' => ['Conferences', []],
-    'outdoors' => ['Outdoors', []],
+    'sports' => ['Sports', ['football' => ['Football', 'football|soccer|flames|scorchers'], 'netball' => ['Netball', 'netball'], 'basketball' => ['Basketball', 'basketball'], 'volleyball' => ['Volleyball', 'volleyball'], 'boxing' => ['Boxing', 'boxing|boxer|title fight'], 'running' => ['Running and cycling', 'runs?|running|race|races|marathon|trail|relay|cycling|bike'], 'more' => ['Other sport', '']]],
+    'festivals' => ['Festivals', ['music' => ['Music festivals', 'music|sessions?|lake of stars'], 'food' => ['Food festivals', 'food|wine|beer|braai|gin'], 'dance' => ['Dance festivals', 'dance|drums|ingoma|gule'], 'gospel' => ['Gospel festivals', 'gospel|praise|worship|choirs?|kwaya'], 'culture' => ['Cultural festivals', 'cultur\w*|heritage|umthetho|umhlangano|kulamba|mulhako|gonapamuhanya'], 'more' => ['Other festivals', '']]],
+    'music' => ['Music shows', ['festivals' => ['Music festivals', 'festivals?|fest|lake of stars'], 'hiphop' => ['Hip hop', 'hip ?hop|rap|cypher'], 'reggae' => ['Reggae and dancehall', 'reggae|dancehall|ragga'], 'parties' => ['Parties', 'party|bash|pool|new year|christmas|day out'], 'awards' => ['Awards and fashion', 'awards?|fashion|gala'], 'concerts' => ['Live shows', '']]],
+    'gospel' => ['Gospel', ['concerts' => ['Gospel concerts', ''], 'choirs' => ['Choirs', 'choirs?|kwaya|a ?cappella'], 'worship' => ['Praise and worship', 'worship|praise|prayers?|crossover|night of|revival'], 'church' => ['Church gatherings', 'gatherings?|conference|crusade|convention|camp']]],
+    'food' => ['Food and drink', ['fest' => ['Food festivals', 'fest|festivals?'], 'drinks' => ['Wine and beer', 'wine|beer|gin|cocktails?|whisky'], 'food' => ['Food days', '']]],
+    'dance' => ['Dance', ['fest' => ['Dance festivals', 'fest|festivals?'], 'tradition' => ['Traditional dance', 'traditional|gule|ingoma|drums|vimbuza|malipenga|beni|tchopa|cultur\w*'], 'shows' => ['Dance shows', '']]],
+    'comedy' => ['Comedy and arts', ['comedy' => ['Comedy', 'comedy|comedian|laugh\w*|seka'], 'film' => ['Film', 'film|films|movie|cinema'], 'arts' => ['Theatre and arts', '']]],
+    'conference' => ['Conferences', ['expos' => ['Expos and trade fairs', 'expos?|exhibitions?|trade fairs?|fairs?'], 'workshops' => ['Workshops', 'workshops?|training|masterclass'], 'conferences' => ['Conferences', '']]],
+    'outdoors' => ['Outdoors', ['hikes' => ['Hikes and walks', 'hik\w*|walk|climb'], 'family' => ['Family days', 'family|kids|children|fun day'], 'nature' => ['Nature and lake', '']]],
 ];
 /** Leagues and cups played in Malawi in the 2026/27 season. key => [name, sport, other ways it is written] */
 const UTHENGA_COMPETITIONS = [
@@ -34,15 +34,15 @@ function uthenga_event_is(string $category, string $title, string $about): array
     $c = mb_strtolower($category);
     $has = static fn(string $words): bool => preg_match('/\b(?:' . $words . ')\b/iu', $title) === 1;
     $kinds = [];
-    if (preg_match('/football|netball|basketball|sport|race|run/', $c)) $kinds[] = 'sports';
+    if (preg_match('/football|netball|basketball|volleyball|boxing|sport|\braces?\b|\bruns?\b/', $c)) $kinds[] = 'sports';
     if (preg_match('/gospel|religious/', $c)) $kinds[] = 'gospel';
     if (preg_match('/music|entertainment|concert(?! hall)/', $c) && !$kinds) $kinds[] = 'music';
-    if (str_contains($c, 'festival')) $kinds[] = 'festivals';
-    if (str_contains($c, 'food')) $kinds[] = 'food';
+    if (str_contains($c, 'festival') || $has('festivals?|fest')) $kinds[] = 'festivals';
+    if (str_contains($c, 'food') || (in_array('festivals', $kinds, true) && $has('food|wine|beer'))) $kinds[] = 'food';
     if (str_contains($c, 'dance') || (preg_match('/cultur/', $c) && preg_match('/\b(?:dances?|dancing|drums|gule wamkulu|ingoma|vimbuza)\b/iu', $title . ' ' . $about)) || (!in_array('sports', $kinds, true) && $has('dances?|gule wamkulu|ingoma'))) $kinds[] = 'dance';
-    if (preg_match('/comedy|theatre|arts/', $c)) $kinds[] = 'comedy';
-    if (str_contains($c, 'conference') && !in_array('gospel', $kinds, true)) $kinds[] = 'conference';
-    if (preg_match('/touris|outdoor/', $c)) $kinds[] = 'outdoors';
+    if (preg_match('/comedy|theatre|arts|film/', $c)) $kinds[] = 'comedy';
+    if (preg_match('/conference|expo|workshop/', $c) && !in_array('gospel', $kinds, true)) $kinds[] = 'conference';
+    if (preg_match('/touris|outdoor|family/', $c)) $kinds[] = 'outdoors';
     return array_values(array_unique($kinds ?: ['music']));
 }
 

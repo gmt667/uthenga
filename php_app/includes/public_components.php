@@ -39,7 +39,7 @@ function ut_finder(string $active = 'bus', array $places = [], array $values = [
 
       <form class="ut-ticket" role="tabpanel" id="finder-events" aria-labelledby="finder-tab-events" action="<?= BASE_URL ?>events.php" <?= $active === 'events' ? '' : 'hidden' ?>>
         <div class="ut-ticket__fields">
-          <label class="ut-field"><span>What do you feel like?</span><select name="group"><option value="">Anything</option><?php foreach (uthenga_event_groups() as $key => $group): ?><option value="<?= e($key) ?>"><?= e($group['label']) ?></option><?php endforeach; ?></select></label>
+          <label class="ut-field"><span>What do you feel like?</span><select name="group"><option value="">Anything</option><?php foreach (UTHENGA_EVENT_KINDS as $key => [$label, $kinds]): ?><optgroup label="<?= e($label) ?>"><option value="<?= e($key) ?>">All <?= e(mb_strtolower($label)) ?></option><?php foreach ($kinds as $k => [$name]): if ($k === 'more') continue; ?><option value="<?= e($key . '.' . $k) ?>"><?= e($name) ?></option><?php endforeach; ?></optgroup><?php endforeach; ?></select></label>
           <label class="ut-field"><span>When?</span><select name="date_preset"><option value="">Any date</option><option value="today">Today</option><option value="this_week">This week</option><option value="this_month">This month</option></select></label>
           <label class="ut-field"><span>Artist, team or venue</span><input name="q" type="search" placeholder="Optional"></label>
         </div>
