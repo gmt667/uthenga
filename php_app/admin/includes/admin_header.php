@@ -18,7 +18,7 @@ $activeNav = $activeNav ?? 'admin';
 $adminName = $_SESSION['user_name'] ?? 'Admin';
 $themePreference = uthenga_theme_preference();
 $officeTitle = OFFICE_TITLES[basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''))] ?? '';
-if (basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'listings.php') $officeTitle = ['event' => 'Events', 'tour' => 'Tourism', 'transport' => 'Transport', 'accommodation' => 'Accommodation'][$_GET['type'] ?? ''] ?? 'Listings';
+if (basename((string) ($_SERVER['SCRIPT_NAME'] ?? '')) === 'listings.php') $officeTitle = ['event' => 'Events', 'tour' => 'Tourism', 'transport' => 'Bus routes', 'accommodation' => 'Accommodation'][$_GET['type'] ?? ''] ?? 'Events';
 $officeIsOwner = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
 ?>
 <!DOCTYPE html>
@@ -47,4 +47,5 @@ $officeIsOwner = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
       <?php if ($officeTitle !== ''): ?><h1><?= e($officeTitle) ?></h1><?php endif; ?>
       <div class="vw-top__end"><?= ut_bell() ?><a href="<?= BASE_URL ?>admin/profile.php"><?= e($adminName) ?></a><button type="button" class="vw-theme" data-theme-switch>Dark mode</button></div>
     </header>
+    <?php if (count($officeTabs) > 1): ?><nav class="office-tabs" aria-label="<?= e($officeGroup) ?>"><?php foreach ($officeTabs as $officeTab): ?><a href="<?= BASE_URL . $officeTab['href'] ?>"<?= $activeNav === $officeTab['key'] ? ' aria-current="page"' : '' ?>><?= e($officeTab['label']) ?><?php if ($officeWaits = office_count($officeTab['key'])): ?> <b class="office-count"><?= $officeWaits ?></b><?php endif; ?></a><?php endforeach; ?></nav><?php endif; ?>
     <main id="office-main" class="admin-content">

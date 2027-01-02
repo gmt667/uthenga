@@ -1,413 +1,93 @@
 <?php
-/**
- * Uthenga - Admin Bookings Management
- */
+/** Every booking made on Uthenga: find one, cancel it, and write down money given back. */
 require_once __DIR__ . '/../config.php';
-require_once __DIR__ . '/../db.php';
 require_once __DIR__ . '/../includes/auth_check.php';
-
+require_once __DIR__ . '/includes/bookings_read.php';
 requireAdminPermission('bookings.view');
+$pageTitle = 'Bookings'; $activeNav = 'admin-bookings';
+$me = (string) $_SESSION['user_id']; $id = trim((string) ($_GET['id'] ?? '')); $error = '';
+// Who may cancel: whoever looks after that kind of business, or refunds.
+$mayCancel = static fn(array $b): bool => adminHasPermission('refunds.manage') || adminHasPermission(['event' => 'events.manage', 'tour' => 'events.manage', 'accommodation' => 'stays.manage', 'transport' => 'transport.manage'][$b['listing_type']] ?? 'refunds.manage');
 
-if (!function_exists('uthenga_admin_bookings_pdf_ascii')) {
-    function uthenga_admin_bookings_pdf_ascii(string $text): string {
-        $text = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $text);
-        if ($text === false) {
-            $text = '';
-        }
-        $text = preg_replace('/[^\x09\x0A\x0D\x20-\x7E]/', '', $text);
-        return $text ?? '';
-    }
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && $id !== '') {
+    $do = (string) ($_POST['do'] ?? ''); $note = mb_substr(trim((string) ($_POST['note'] ?? '')), 0, 400);
+    try {
+        if (!validateCsrf()) throw new RuntimeException('Your session has expired. Please try again.');
+        if ($do === 'cancel') {
+            $row = dbQueryOne('SELECT listing_type FROM bookings WHERE id = ?', [$id]) ?: throw new RuntimeException('That booking does not exist.');
+            if (!$mayCancel($row)) adminDenyPermission('refunds.manage');
+            $said = giveback_cancel($id, $note, $me);
+        } elseif ($do === 'back') {
+            requireAdminPermission('refunds.manage');
+            $typed = trim((string) ($_POST['amount'] ?? ''));
+            $said = giveback_record($id, $typed === '' || $typed === '0' ? 0.0 : stay_money($typed, 'how much you sent back'), !empty($_POST['rest']), $note, $me);
+        } else throw new RuntimeException('Nothing was changed.');
+        $_SESSION['admin_notice'] = $said; redirect(BASE_URL . 'admin/bookings.php?id=' . rawurlencode($id));
+    } catch (RuntimeException $problem) { $error = $problem->getMessage(); }
 }
 
-if (!function_exists('uthenga_admin_bookings_pdf_escape')) {
-    function uthenga_admin_bookings_pdf_escape(string $text): string {
-        return str_replace(['\\', '(', ')', "\r"], ['\\\\', '\\(', '\\)', ''], uthenga_admin_bookings_pdf_ascii($text));
-    }
+$show = in_array($_GET['show'] ?? '', ['back', 'unpaid', 'paid', 'cancelled'], true) ? $_GET['show'] : ''; if (($_GET['payment'] ?? '') === 'paid') $show = 'paid';
+$kind = isset(OFFICE_KINDS[$_GET['type'] ?? '']) ? $_GET['type'] : ''; $find = mb_substr(trim((string) ($_GET['q'] ?? '')), 0, 80);
+$where = ['1 = 1']; $args = [];
+if ($show === 'unpaid') $where[] = "LOWER(b.payment_status) = 'pending' AND LOWER(b.booking_status) <> 'cancelled' AND COALESCE(b.payment_gateway, '') NOT IN ('desk', 'Complimentary')";
+if ($show === 'paid') $where[] = "LOWER(b.payment_status) = 'paid' AND LOWER(b.booking_status) <> 'cancelled'";
+if ($show === 'cancelled') $where[] = "LOWER(b.booking_status) = 'cancelled'";
+if ($kind !== '') { $where[] = 'b.listing_type = ?'; $args[] = $kind; }
+if ($find !== '') {
+    $like = '%' . addcslashes($find, '%_\\') . '%'; $phone = preg_match('/^[\d\s+]{6,}$/', $find) ? '%' . substr(preg_replace('/\D/', '', $find), -8) . '%' : $like;
+    $where[] = "(b.id LIKE ? OR b.listing_title LIKE ? OR b.customer_name LIKE ? OR b.customer_email LIKE ? OR u.phone LIKE ? OR EXISTS (SELECT 1 FROM event_tickets t WHERE t.booking_id = b.id AND (t.id LIKE ? OR t.holder_name LIKE ? OR REPLACE(t.holder_phone, ' ', '') LIKE ?)) OR EXISTS (SELECT 1 FROM tie_bus_tickets s WHERE s.booking_id = b.id AND (s.id LIKE ? OR s.passenger_name LIKE ? OR REPLACE(s.passenger_phone, ' ', '') LIKE ?)))";
+    array_push($args, $like, $like, $like, $like, $phone, $like, $like, $phone, $like, $like, $phone);
 }
+$from = ' FROM bookings b LEFT JOIN users u ON u.id = b.customer_id WHERE ' . implode(' AND ', $where); $waiting = giveback_waiting();
+if ($show === 'back') { $ids = array_column($waiting, 'id'); $from .= $ids ? ' AND b.id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : ' AND 1 = 0'; array_push($args, ...$ids); }
 
-if (!function_exists('uthenga_admin_bookings_render_pdf')) {
-    function uthenga_admin_bookings_render_pdf(string $title, array $lines): string {
-        $wrappedLines = [];
-        foreach ($lines as $line) {
-            $line = uthenga_admin_bookings_pdf_ascii((string) $line);
-            foreach (explode("\n", wordwrap($line, 92, "\n", true)) as $piece) {
-                $wrappedLines[] = $piece;
-            }
-        }
-        $wrappedLines = array_slice($wrappedLines, 0, 44);
-
-        $stream = "BT\n/F1 16 Tf\n50 790 Td\n(" . uthenga_admin_bookings_pdf_escape($title) . ") Tj\n";
-        $stream .= "/F1 10 Tf\n0 -18 Td\n(" . uthenga_admin_bookings_pdf_escape('Generated by Uthenga Admin') . ") Tj\n";
-        $stream .= "/F1 10 Tf\n0 -16 Td\n(" . uthenga_admin_bookings_pdf_escape(str_repeat('-', 88)) . ") Tj\n";
-        foreach ($wrappedLines as $row) {
-            $stream .= "/F1 10 Tf\n0 -13 Td\n(" . uthenga_admin_bookings_pdf_escape($row) . ") Tj\n";
-        }
-        $stream .= "ET";
-
-        $objects = [
-            1 => "<< /Type /Catalog /Pages 2 0 R >>",
-            2 => "<< /Type /Pages /Count 1 /Kids [4 0 R] >>",
-            3 => "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-            4 => "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
-            5 => "<< /Length " . strlen($stream) . " >>\nstream\n{$stream}\nendstream",
-        ];
-
-        $pdf = "%PDF-1.4\n";
-        $offsets = [0];
-        foreach ($objects as $id => $body) {
-            $offsets[$id] = strlen($pdf);
-            $pdf .= $id . " 0 obj\n" . $body . "\nendobj\n";
-        }
-        $xrefPos = strlen($pdf);
-        $pdf .= "xref\n0 6\n";
-        $pdf .= "0000000000 65535 f \n";
-        for ($i = 1; $i <= 5; $i++) {
-            $pdf .= sprintf("%010d 00000 n \n", $offsets[$i] ?? 0);
-        }
-        $pdf .= "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{$xrefPos}\n%%EOF";
-        return $pdf;
-    }
-}
-
-$filterStatus  = strtolower($_GET['status'] ?? 'all');
-$filterPayment = strtolower($_GET['payment'] ?? 'all');
-$filterType    = $_GET['type'] ?? 'all';
-$search        = trim($_GET['q'] ?? '');
-$page          = max(1, (int)($_GET['page'] ?? 1));
-$perPage       = 15;
-
-$where = ['1=1'];
-$params = [];
-
-if ($filterStatus !== 'all') {
-    $where[] = 'b.booking_status = ?';
-    $params[] = $filterStatus;
-}
-if ($filterPayment !== 'all') {
-    $where[] = 'b.payment_status = ?';
-    $params[] = $filterPayment;
-}
-if ($filterType !== 'all') {
-    $where[] = 'b.listing_type = ?';
-    $params[] = $filterType;
-}
-if ($search !== '') {
-    $params[] = "%$search%";
-    $where[] = '(b.listing_title LIKE ? OR b.booking_code LIKE ? OR b.reference_name LIKE ? OR b.id LIKE ? OR u.name LIKE ? OR u.email LIKE ?)';
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-    $params[] = "%$search%";
-}
-
-$whereStr   = implode(' AND ', $where);
-
-if (isset($_GET['download']) && $_GET['download'] === 'pdf') {
-    $matchingBookings = dbQuery(
-        "SELECT b.*, u.name AS customer_name, u.email AS customer_email
-         FROM bookings b
-         INNER JOIN users u ON u.id = b.customer_id
-         WHERE $whereStr
-         ORDER BY b.created_at DESC
-         LIMIT 25",
-        $params
-    );
-    $matchingCount = dbCount("SELECT COUNT(b.id) FROM bookings b INNER JOIN users u ON u.id = b.customer_id WHERE $whereStr", $params);
-    $matchingRevenue = dbQueryOne("SELECT COALESCE(SUM(b.grand_total),0) AS total FROM bookings b INNER JOIN users u ON u.id = b.customer_id WHERE $whereStr", $params);
-
-    $lines = [
-        'Status filter: ' . strtoupper($filterStatus),
-        'Payment filter: ' . strtoupper($filterPayment),
-        'Type filter: ' . strtoupper($filterType),
-        'Search: ' . ($search !== '' ? $search : 'All'),
-        'Total matching bookings: ' . number_format($matchingCount),
-        'Total revenue: ' . formatMWK((float) ($matchingRevenue['total'] ?? 0)),
-        '',
-        'Recent bookings:',
-    ];
-
-    foreach ($matchingBookings as $bk) {
-        $lines[] = sprintf(
-            '#%s | %s | %s | %s | %s | %s',
-            $bk['id'],
-            $bk['customer_name'] ?? '',
-            $bk['reference_name'] ?: $bk['booking_code'],
-            strtoupper((string) ($bk['booking_status'] ?? '')),
-            strtoupper((string) ($bk['payment_status'] ?? '')),
-            formatMWK((float) ($bk['grand_total'] ?? 0))
-        );
-    }
-
-    if (empty($matchingBookings)) {
-        $lines[] = 'No bookings matched the current filters.';
-    }
-
-    header('Content-Type: application/pdf');
-    header('Content-Disposition: attachment; filename="bookings_ledger_' . date('Ymd_His') . '.pdf"');
-    echo uthenga_admin_bookings_render_pdf('Uthenga Booking Ledger', $lines);
+if (($_GET['export'] ?? '') === 'csv') {
+    header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="bookings_' . uthenga_malawi('Y-m-d') . '.csv"');
+    $out = fopen('php://output', 'w'); fwrite($out, "\xEF\xBB\xBF"); fputcsv($out, ['Number', 'Customer', 'Email', 'Phone', 'For', 'Kind', 'Day', 'Places', 'Price (MK)', 'Money', 'Booking', 'Made on'], ',', '"', '');
+    // A cell that starts like a sum is run by Excel, so it is made plain text.
+    $safe = static fn($v): string => preg_match('/^[=+\-@\t]/', (string) $v) ? "'" . $v : (string) $v;
+    foreach (office_bookings(dbQuery('SELECT b.*, u.phone' . $from . ' ORDER BY b.created_at DESC LIMIT 20000', $args)) as $b) fputcsv($out, array_map($safe, [$b['id'], $b['customer_name'], $b['customer_email'], $b['phone'], $b['listing_title'], OFFICE_KINDS[$b['listing_type']] ?? '', $b['day'], $b['quantity'], round((float) $b['total_price']), $b['money'], $b['state'], uthenga_local_time((string) $b['booked_at'], 'Y-m-d H:i')]), ',', '"', '');
     exit;
 }
+$notice = $_SESSION['admin_notice'] ?? ''; unset($_SESSION['admin_notice']);
+$one = $id !== '' ? dbQueryOne('SELECT b.*, u.phone, l.vendor_id, l.vendor_name FROM bookings b LEFT JOIN users u ON u.id = b.customer_id LEFT JOIN listings l ON l.id = b.listing_id WHERE b.id = ?', [$id]) : null;
+if ($id !== '' && !$one) http_response_code(404);
+require __DIR__ . '/includes/admin_header.php';
+$csrf = '<input type="hidden" name="csrf_token" value="' . e($_SESSION['csrf_token'] ?? '') . '">';
+$link = static fn(array $change): string => BASE_URL . 'admin/bookings.php?' . http_build_query(array_filter(array_merge(['show' => $show, 'type' => $kind, 'q' => $find], $change), static fn($v): bool => $v !== '' && $v !== null));
+if ($notice !== '') echo '<div class="alert alert-info" role="status">' . e($notice) . '</div>';
+if ($error !== '') echo '<div class="alert alert-error" role="alert">' . e($error) . '</div>';
 
-// Handle export before header
-if (isset($_GET['export']) && $_GET['export'] === 'csv') {
-    header('Content-Type: text/csv; charset=utf-8');
-    header('Content-Disposition: attachment; filename="bookings_export_' . date('Ymd_His') . '.csv"');
-    $out = fopen('php://output', 'w');
-    fputcsv($out, ['Booking ID', 'Customer Name', 'Customer Email', 'Listing Title', 'Listing Type', 'Date', 'Amount', 'Booking Status', 'Payment Status']);
-    $allBookings = dbQuery(
-        "SELECT b.id, u.name AS customer_name, u.email AS customer_email, b.listing_title, b.listing_type, b.booked_at, b.grand_total, b.booking_status, b.payment_status
-         FROM bookings b
-         INNER JOIN users u ON u.id = b.customer_id
-         WHERE $whereStr
-         ORDER BY b.created_at DESC",
-        $params
-    );
-    foreach ($allBookings as $b) {
-        fputcsv($out, [
-            $b['id'],
-            $b['customer_name'],
-            $b['customer_email'],
-            $b['listing_title'],
-            $b['listing_type'],
-            $b['booked_at'],
-            $b['grand_total'],
-            $b['booking_status'],
-            $b['payment_status']
-        ]);
-    }
-    fclose($out);
-    exit;
-}
-
-$totalCount = dbCount("SELECT COUNT(b.id) FROM bookings b INNER JOIN users u ON u.id = b.customer_id WHERE $whereStr", $params);
-$totalPages = max(1, ceil($totalCount / $perPage));
-$offset     = ($page - 1) * $perPage;
-
-$bookings = dbQuery(
-    "SELECT b.*, u.name AS customer_name, u.email AS customer_email
-     FROM bookings b
-     INNER JOIN users u ON u.id = b.customer_id
-     WHERE $whereStr
-     ORDER BY b.created_at DESC
-     LIMIT $perPage OFFSET $offset",
-    $params
-);
-
-$stats = [
-    'total' => dbCount('SELECT COUNT(*) FROM bookings'),
-    'confirmed' => dbCount("SELECT COUNT(*) FROM bookings WHERE booking_status='confirmed'"),
-    'pending' => dbCount("SELECT COUNT(*) FROM bookings WHERE booking_status='pending'"),
-    'cancelled' => dbCount("SELECT COUNT(*) FROM bookings WHERE booking_status='cancelled'"),
-];
-$revenue = dbQueryOne("SELECT COALESCE(SUM(grand_total),0) AS total FROM bookings WHERE payment_status='paid'");
-
-function bkStatusBadge(string $status): string {
-    return match (strtolower($status)) {
-        'confirmed', 'completed' => 'badge-approved',
-        'pending' => 'badge-pending',
-        'cancelled' => 'badge-cancelled',
-        default => 'badge-pending',
-    };
-}
-
-function pyStatusBadge(string $status): string {
-    return match (strtolower($status)) {
-        'paid', 'success' => 'badge-approved',
-        'refunded' => 'badge-refunded',
-        'failed' => 'badge-cancelled',
-        default => 'badge-pending',
-    };
-}
-
-function bkStatusLabel(string $status): string {
-    return match (strtolower(trim($status))) {
-        'confirmed' => 'Confirmed',
-        'completed' => 'Completed',
-        'pending' => 'Pending',
-        'cancelled' => 'Cancelled',
-        default => ucwords(str_replace(['_', '-'], ' ', strtolower(trim($status)))),
-    };
-}
-
-function bkStatusHint(string $status): string {
-    return match (strtolower(trim($status))) {
-        'confirmed' => 'The booking has been approved and is active.',
-        'completed' => 'The booking has been completed.',
-        'pending' => 'The booking is waiting for review or payment.',
-        'cancelled' => 'The booking was cancelled.',
-        default => 'Current booking status.',
-    };
-}
-
-function pyStatusLabel(string $status): string {
-    return match (strtolower(trim($status))) {
-        'paid', 'success' => 'Paid',
-        'refunded' => 'Refunded',
-        'failed' => 'Failed',
-        'pending' => 'Pending',
-        default => ucwords(str_replace(['_', '-'], ' ', strtolower(trim($status)))),
-    };
-}
-
-function pyStatusHint(string $status): string {
-    return match (strtolower(trim($status))) {
-        'paid', 'success' => 'Payment has cleared successfully.',
-        'refunded' => 'The payment was refunded to the customer.',
-        'failed' => 'The payment attempt did not complete.',
-        'pending' => 'Payment is still awaiting confirmation.',
-        default => 'Current payment status.',
-    };
-}
-
-$pageTitle = 'Booking Management';
-$activeNav = 'admin-bookings';
-require_once __DIR__ . '/includes/admin_header.php';
-?>
-
-<div class="page-header">
-  <div>
-    <h1 class="page-title">Bookings Ledger</h1>
-    <p class="text-muted">Every booking customers have made. When you have sent someone their money back, write it down on their booking.</p>
-  </div>
-  <div style="display:flex;gap:0.75rem;flex-wrap:wrap;">
-  </div>
-</div>
-
-<div class="grid grid-cols-4 gap-2" style="margin-bottom:1.5rem;">
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-yellow"><?= admin_icon_svg('file') ?></div>
-    <div><div class="stat-value"><?= number_format($stats['total']) ?></div><div class="stat-label">Total Bookings</div></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-green"><?= admin_icon_svg('calendar') ?></div>
-    <div><div class="stat-value"><?= number_format($stats['confirmed']) ?></div><div class="stat-label">Confirmed</div></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-blue"><?= admin_icon_svg('toggle') ?></div>
-    <div><div class="stat-value"><?= number_format($stats['pending']) ?></div><div class="stat-label">Pending</div></div>
-  </div>
-  <div class="stat-card">
-    <div class="stat-icon stat-icon-purple"><?= admin_icon_svg('wallet') ?></div>
-    <div>
-      <div class="stat-value" style="font-size:1.1rem;"><?= formatMWK((float)($revenue['total'] ?? 0)) ?></div>
-      <div class="stat-label">Paid by customers</div>
-    </div>
-  </div>
-</div>
-
-<form method="GET" action="bookings.php" id="filter-form">
-  <div class="table-toolbar">
-    <div class="search-wrap">
-      <span class="search-icon"><?= uthenga_public_icon_svg('search') ?></span>
-      <input type="text" name="q" placeholder="Search ID, customer, reference..." value="<?= e($search) ?>" autocomplete="off" id="bookings-search-input">
-    </div>
-    <select name="status" onchange="this.form.submit()">
-      <option value="all" <?= $filterStatus === 'all' ? 'selected' : '' ?>>All Statuses</option>
-      <option value="pending" <?= $filterStatus === 'pending' ? 'selected' : '' ?>>Pending</option>
-      <option value="confirmed" <?= $filterStatus === 'confirmed' ? 'selected' : '' ?>>Confirmed</option>
-      <option value="cancelled" <?= $filterStatus === 'cancelled' ? 'selected' : '' ?>>Cancelled</option>
-      <option value="completed" <?= $filterStatus === 'completed' ? 'selected' : '' ?>>Completed</option>
-    </select>
-    <select name="payment" onchange="this.form.submit()">
-      <option value="all" <?= $filterPayment === 'all' ? 'selected' : '' ?>>All Payments</option>
-      <option value="paid" <?= $filterPayment === 'paid' ? 'selected' : '' ?>>Paid</option>
-      <option value="pending" <?= $filterPayment === 'pending' ? 'selected' : '' ?>>Pending</option>
-      <option value="refunded" <?= $filterPayment === 'refunded' ? 'selected' : '' ?>>Refunded</option>
-      <option value="failed" <?= $filterPayment === 'failed' ? 'selected' : '' ?>>Failed</option>
-    </select>
-    <select name="type" onchange="this.form.submit()">
-      <option value="all" <?= $filterType === 'all' ? 'selected' : '' ?>>All Types</option>
-      <option value="event" <?= $filterType === 'event' ? 'selected' : '' ?>>Events</option>
-      <option value="accommodation" <?= $filterType === 'accommodation' ? 'selected' : '' ?>>Stays</option>
-      <option value="tour" <?= $filterType === 'tour' ? 'selected' : '' ?>>Tours</option>
-      <option value="transport" <?= $filterType === 'transport' ? 'selected' : '' ?>>Transport</option>
-    </select>
-    <div class="export-group">
-      <a href="?<?= http_build_query(array_merge($_GET, ['download' => 'pdf'])) ?>" class="btn btn-secondary btn-sm"><?= admin_icon_svg('report') ?> PDF</a>
-      <a href="?<?= http_build_query(array_merge($_GET, ['export' => 'csv'])) ?>" class="btn btn-secondary btn-sm"><?= admin_icon_svg('download') ?> CSV</a>
-      <button type="submit" class="btn btn-primary btn-sm">Filter</button>
-      <a href="bookings.php" class="btn btn-ghost btn-sm">Clear</a>
-    </div>
-  </div>
-</form>
-
-<div class="glass-panel" style="padding:1rem;">
-  <div class="table-responsive">
-    <table class="admin-table">
-      <thead>
-        <tr>
-          <th>Booking ID</th>
-          <th>Customer</th>
-          <th>What</th>
-          <th>Booked</th>
-          <th>Amount</th>
-          <th>Booking</th>
-          <th>Payment</th>
-        </tr>
-      </thead>
-      <tbody>
-        <?php if (empty($bookings)): ?>
-          <tr><td colspan="7" style="text-align:center;padding:2rem;color:var(--clr-text-muted);">No bookings found.</td></tr>
-        <?php else: ?>
-          <?php foreach ($bookings as $bk): ?>
-            <tr id="booking-row-<?= e($bk['id']) ?>">
-              <td class="font-mono text-xs"><?= e($bk['id']) ?></td>
-              <td>
-                <div style="font-weight:600;font-size:0.85rem;"><?= e($bk['customer_name']) ?></div>
-                <div class="text-xs text-muted"><?= e($bk['customer_email']) ?></div>
-              </td>
-              <td class="bk-what"><?= e($bk['listing_title'] ?: ($bk['reference_name'] ?: 'No longer listed')) ?><small><?= e(['event' => 'Event', 'accommodation' => 'Stay', 'tour' => 'Tour', 'transport' => 'Bus or taxi', 'bus' => 'Bus', 'airport_transfer' => 'Driver', 'car_rental' => 'Car hire'][strtolower((string) $bk['listing_type'])] ?? ucfirst((string) $bk['listing_type'])) ?></small></td>
-              <td class="text-xs text-muted nowrap"><?= e(uthenga_local_time((string) $bk['booked_at'], 'j M Y')) ?><br><?= e(uthenga_local_time((string) $bk['booked_at'], 'H:i')) ?></td>
-              <td class="nowrap" style="font-weight:700;"><?= formatMWK((float)$bk['grand_total']) ?></td>
-              <td>
-                <?php $st = strtolower((string) $bk['booking_status']); $ride = preg_match('/^(AP|CR)-/', (string) $bk['id']) === 1; ?>
-                <?php if ($st === 'cancelled' || $ride): ?><span class="badge <?= ['cancelled' => 'badge-cancelled', 'pending' => 'badge-pending'][$st] ?? 'badge-approved' ?>"><?= e(bkStatusLabel($st)) ?></span><?php if ($ride && $st === 'pending' && adminHasPermission('transport.view')): ?><br><a href="<?= BASE_URL ?>admin/rides.php">Answer it</a><?php endif; ?>
-                <?php else: ?><select class="admin-status-select form-control" data-booking-id="<?= e($bk['id']) ?>" data-field="booking_status" data-original="<?= e($bk['booking_status']) ?>" aria-label="Where booking <?= e($bk['id']) ?> stands">
-                  <?php foreach (['pending', 'confirmed', 'completed', 'cancelled'] as $o): if ($o === 'cancelled' && $bk['listing_type'] === 'transport') continue; // the bus company gives a seat back, from its own departures ?><option value="<?= $o ?>" <?= $st === $o ? 'selected' : '' ?>><?= e(bkStatusLabel($o)) ?></option><?php endforeach; ?>
-                </select><?php endif; ?>
-              </td>
-              <td>
-                <span class="badge <?= pyStatusBadge($bk['payment_status']) ?>"><?= e(pyStatusLabel((string) $bk['payment_status'])) ?></span>
-                <div style="margin-top:.4rem">
-                  <?php if (adminHasPermission('refunds.manage') && strtolower((string) $bk['payment_status']) === 'paid' && (float) $bk['grand_total'] > 0): ?>
-                    <button class="btn btn-sm btn-danger btn-refund" data-booking-id="<?= e($bk['id']) ?>" data-says="Have you sent <?= formatMWK((float) $bk['grand_total']) ?> back to <?= e($bk['customer_name']) ?>? This writes it down, cancels the booking and tells them. It does not send the money." id="refund-<?= e($bk['id']) ?>">Money given back</button>
-                  <?php endif; ?>
-                </div>
-              </td>
-            </tr>
-          <?php endforeach; ?>
-        <?php endif; ?>
-      </tbody>
-    </table>
-  </div>
-</div>
-
-<?php if ($totalPages > 1): ?>
-  <div class="pagination" style="margin-top:1.5rem;">
-    <?php if ($page > 1): ?>
-      <a href="?page=<?= $page - 1 ?>&status=<?= urlencode($filterStatus) ?>&payment=<?= urlencode($filterPayment) ?>&type=<?= urlencode($filterType) ?>&q=<?= urlencode($search) ?>" class="page-btn">Prev</a>
-    <?php endif; ?>
-    <?php for ($i = max(1, $page - 2); $i <= min($totalPages, $page + 2); $i++): ?>
-      <a href="?page=<?= $i ?>&status=<?= urlencode($filterStatus) ?>&payment=<?= urlencode($filterPayment) ?>&type=<?= urlencode($filterType) ?>&q=<?= urlencode($search) ?>" class="page-btn <?= $i === $page ? 'active' : '' ?>"><?= $i ?></a>
-    <?php endfor; ?>
-    <?php if ($page < $totalPages): ?>
-      <a href="?page=<?= $page + 1 ?>&status=<?= urlencode($filterStatus) ?>&payment=<?= urlencode($filterPayment) ?>&type=<?= urlencode($filterType) ?>&q=<?= urlencode($search) ?>" class="page-btn">Next</a>
-    <?php endif; ?>
-  </div>
-<?php endif; ?>
-
-<p class="text-xs text-muted" style="text-align:center;margin-top:1rem;">
-  Showing <?= count($bookings) ?> of <?= number_format($totalCount) ?> bookings
-</p>
-
-<script>
-document.getElementById('bookings-search-input').addEventListener('input', function() {
-  const q = this.value.toLowerCase();
-  document.querySelectorAll('.admin-table tbody tr').forEach(row => {
-    row.style.display = row.textContent.toLowerCase().includes(q) ? '' : 'none';
-  });
-});
-</script>
-
-<?php require_once __DIR__ . '/includes/admin_footer.php'; ?>
+if ($id !== ''): if (!$one): ?><p>That booking does not exist. <a href="<?= BASE_URL ?>admin/bookings.php">See all bookings</a></p><?php else:
+    $b = office_bookings([$one])[0]; $x = giveback_details($b); $tickets = office_tickets($b); $off = strtolower((string) $b['booking_status']) === 'cancelled'; $mine = (string) $b['customer_id'] === (string) $b['vendor_id']; $phone = (string) ($mine ? ($tickets[0][1] ?? '') : $b['phone']); $email = $mine ? '' : (string) $b['customer_email']; ?>
+  <p><a href="<?= e($link([])) ?>">All bookings</a></p>
+  <section class="ob-head"><h2><?= e((string) $b['customer_name']) ?></h2><p><?= e((string) ($b['listing_title'] ?: 'No longer listed')) ?><?= $b['day'] !== '' ? ', ' . e($b['day']) : '' ?></p><p><span class="tag tag-<?= $off ? 'closed' : 'upcoming' ?>"><?= e($b['state']) ?></span> <span class="tag tag-<?= $b['key'] ?>"><?= e($b['money']) ?></span></p></section>
+  <dl class="ob-facts">
+    <div><dt>Price</dt><dd><?= formatMWK(giveback_paid($b)) ?> for <?= (int) $b['quantity'] ?></dd></div>
+    <?php if ($b['sent'] > 0): ?><div><dt>Given back</dt><dd><?= formatMWK($b['sent']) ?></dd></div><?php endif; ?>
+    <?php if (!empty($x['kept_back'])): ?><div><dt>Not given back</dt><dd><?= formatMWK((float) $x['kept_back']) ?>. <?= e((string) ($x['kept_why'] ?? '')) ?></dd></div><?php endif; ?>
+    <?php if ($phone !== ''): ?><div><dt>Phone</dt><dd><a href="tel:<?= e(preg_replace('/[^\d+]/', '', $phone)) ?>"><?= e($phone) ?></a></dd></div><?php endif; ?>
+    <?php if ($email !== ''): ?><div><dt>Email</dt><dd><a href="mailto:<?= e($email) ?>"><?= e($email) ?></a></dd></div><?php endif; ?>
+    <div><dt>Business</dt><dd><?= e((string) ($b['vendor_name'] ?: 'Uthenga')) ?><?= $b['by_hand'] ? ', who took this booking themselves' : '' ?></dd></div>
+    <div><dt>Made on</dt><dd><?= e(office_when($b['booked_at'])) ?></dd></div><div><dt>Number</dt><dd><?= e((string) $b['id']) ?></dd></div>
+  </dl>
+  <?php if ($tickets): ?><section><h2><?= ['transport' => 'Seats', 'accommodation' => 'Room'][$b['listing_type']] ?? 'Tickets' ?></h2><div class="ws-scroll"><table class="ws-table"><thead><tr><th>Who</th><th>Phone</th><th>Now</th><th>Number</th></tr></thead><tbody><?php foreach ($tickets as [$who, $tel, $now, $no]): ?><tr><td><?= e($who) ?></td><td><?= e($tel) ?></td><td><?= e($now) ?></td><td><?= e($no) ?></td></tr><?php endforeach; ?></tbody></table></div></section><?php endif; ?>
+  <?php if ($b['ride'] && !$off && adminHasPermission('transport.view')): ?><p><a class="btn btn-primary" href="<?= BASE_URL ?>admin/rides.php">Answer it under Drivers and cars</a></p><?php endif; ?>
+  <?php if ($b['due'] > 0): ?><section class="ob-do"><h2><?= formatMWK($b['due']) ?> is due back</h2>
+    <?php if (adminHasPermission('refunds.manage')): ?><p>Send the money first, to the phone or account they paid from. Then write it down here. Uthenga does not send it for you.</p>
+    <form method="post"><?= $csrf ?><input type="hidden" name="do" value="back"><label>You sent back (MK)<input class="form-control" name="amount" inputmode="decimal" value="<?= e((string) ($_POST['amount'] ?? number_format($b['due'], fmod($b['due'], 1) > 0 ? 2 : 0))) ?>"></label><label>Note to the customer, if you like<input class="form-control" name="note" maxlength="400" value="<?= e((string) ($_POST['note'] ?? '')) ?>"></label><label class="adm-check"><input type="checkbox" name="rest" value="1"<?= !empty($_POST['rest']) ? ' checked' : '' ?>> That is all they get. I wrote why in the note.</label><button class="btn btn-primary">I have sent it</button></form>
+    <?php else: ?><p>A super admin, or someone who looks after refunds, sends it and writes it down here.</p><?php endif; ?></section><?php endif; ?>
+  <?php if (!$off && !$b['ride'] && $mayCancel($b)): ?><details class="ob-do"<?= ($_POST['do'] ?? '') === 'cancel' ? ' open' : '' ?>><summary>Cancel this booking</summary><p><?= $b['by_hand'] ? 'The places go back on sale and the tickets stop working. The business took this booking, so any money is between them and the customer.' : 'The places go back on sale, the tickets stop working, and the customer and the business are told.' . (strtolower((string) $b['payment_status']) === 'paid' ? ' What they paid becomes due back to them.' : '') ?></p>
+    <form method="post" data-sure="Cancel this booking? It cannot be undone."><?= $csrf ?><input type="hidden" name="do" value="cancel"><label>Why?<input class="form-control" name="note" maxlength="400" required minlength="5" value="<?= ($_POST['do'] ?? '') === 'cancel' ? e((string) ($_POST['note'] ?? '')) : '' ?>"></label><button class="btn btn-danger">Cancel the booking</button></form></details><?php endif; ?>
+<?php endif; else:
+    $total = dbCount('SELECT COUNT(*)' . $from, $args); $pages = max(1, (int) ceil($total / 25)); $page = min(max(1, (int) ($_GET['page'] ?? 1)), $pages);
+    $rows = office_bookings(dbQuery('SELECT b.*, u.phone' . $from . ' ORDER BY ' . ($show === 'back' ? 'COALESCE(b.cancelled_at, b.updated_at)' : 'b.created_at DESC') . ' LIMIT 25 OFFSET ' . (($page - 1) * 25), $args)); ?>
+  <nav class="adm-tabs" aria-label="Which bookings"><?php foreach (['' => 'All', 'back' => 'Money to give back', 'paid' => 'Paid', 'unpaid' => 'Not paid yet', 'cancelled' => 'Cancelled'] as $k => $say): ?><a href="<?= e($link(['show' => $k])) ?>"<?= $show === $k ? ' aria-current="page"' : '' ?>><?= $say ?><?= $k === 'back' && $waiting ? ' (' . count($waiting) . ')' : '' ?></a><?php endforeach; ?></nav>
+  <form method="get" class="adm-find ob-find"><?php if ($show !== ''): ?><input type="hidden" name="show" value="<?= e($show) ?>"><?php endif; ?><label class="sr-only" for="q">Search</label><input id="q" type="search" name="q" class="form-control" placeholder="Name, phone, number or event" value="<?= e($find) ?>"><label class="sr-only" for="type">Kind</label><select id="type" name="type" class="form-control" onchange="this.form.submit()"><option value="">Every kind</option><?php foreach (OFFICE_KINDS as $k => $say): ?><option value="<?= $k ?>"<?= $kind === $k ? ' selected' : '' ?>><?= $say ?></option><?php endforeach; ?></select><button class="btn btn-secondary">Search</button></form>
+  <?php if (!$rows): ?><p class="cx-none"><?= $show === 'back' ? 'Nobody is waiting for money.' : 'No booking matches.' ?><?php if ($find . $kind !== ''): ?> <a href="<?= e($link(['q' => '', 'type' => ''])) ?>">Clear the search</a><?php endif; ?></p><?php else: ?>
+  <div class="ws-scroll"><table class="ws-table ob-list"><thead><tr><th>Customer</th><th>For</th><th class="num">Price</th><th>Money</th><th>Booking</th></tr></thead><tbody><?php foreach ($rows as $b): ?>
+    <tr><td><a href="<?= BASE_URL ?>admin/bookings.php?id=<?= rawurlencode((string) $b['id']) ?>"><?= e((string) $b['customer_name']) ?></a><small><?= e(uthenga_local_time((string) $b['booked_at'], 'j M, H:i')) ?></small></td><td><?= e((string) ($b['listing_title'] ?: 'No longer listed')) ?><small><?= e(implode(', ', array_filter([OFFICE_KINDS[$b['listing_type']] ?? '', $b['day']]))) ?></small></td><td class="num"><?= formatMWK((float) $b['total_price']) ?><small>for <?= (int) $b['quantity'] ?></small></td><td><span class="tag tag-<?= $b['key'] ?>"><?= e($b['money']) ?></span></td><td><?= e($b['state']) ?></td></tr><?php endforeach; ?></tbody></table></div>
+  <div class="ob-foot"><p><?= number_format($total) ?> booking<?= $total === 1 ? '' : 's' ?>. <a href="<?= e($link(['export' => 'csv'])) ?>">Download for Excel</a></p>
+  <?php if ($pages > 1): ?><nav class="pagination" aria-label="Pages"><?php if ($page > 1): ?><a class="page-btn" href="<?= e($link(['page' => $page - 1])) ?>">Newer</a><?php endif; ?><span>Page <?= $page ?> of <?= $pages ?></span><?php if ($page < $pages): ?><a class="page-btn" href="<?= e($link(['page' => $page + 1])) ?>">Older</a><?php endif; ?></nav><?php endif; ?></div>
+<?php endif; endif;
+require __DIR__ . '/includes/admin_footer.php';

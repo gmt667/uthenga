@@ -53,7 +53,7 @@ require_once __DIR__ . '/../includes/admin_header.php';
 <article class="desk" id="<?= e($t['id']) ?>">
   <div class="desk__who"><strong><?= e($t['customer_name']) ?></strong><br><?= $u ? (in_array($u['role'], VENDOR_ROLES, true) ? 'Business' : 'Customer') : 'Visitor, no account' ?>
     <?php if ($t['customer_email']): ?><br><a href="mailto:<?= e($t['customer_email']) ?>"><?= e($t['customer_email']) ?></a><?php endif; if (!empty($u['phone'])): ?><br><a href="tel:<?= e(preg_replace('/[^0-9+]/', '', (string) $u['phone'])) ?>"><?= e($u['phone']) ?></a><?php endif; ?>
-    <?php if ($booking !== '' && adminHasPermission('bookings.view')): ?><br><a href="<?= BASE_URL ?>admin/bookings.php?q=<?= rawurlencode($booking) ?>">See booking <?= e($booking) ?></a><?php endif; ?></div>
+    <?php if ($booking !== '' && adminHasPermission('bookings.view')): ?><br><a href="<?= BASE_URL ?>admin/bookings.php?id=<?= rawurlencode($booking) ?>">See booking <?= e($booking) ?></a><?php endif; ?></div>
   <div><h2><?= e(support_subject($t)) ?></h2><p class="text-muted"><?= e(office_when($t['created_at'])) ?> <span class="badge <?= $waits ? 'badge-pending' : 'badge-approved' ?>"><?= $waits ? (empty($said[$t['id']]) ? 'Waiting' : 'Wrote again') : (strtolower((string) $t['status']) === 'closed' ? 'Closed' : 'Answered') ?></span></p>
     <p><?= nl2br(e(support_words($t))) ?></p>
     <?php foreach ($said[$t['id']] ?? [] as $r): $us = in_array($r['sender'], ['System Administrator', 'Support'], true); ?><div class="desk__say <?= $us ? 'is-us' : '' ?>"><b><?= $us ? 'Uthenga' : e($t['customer_name']) ?></b> <span class="text-muted"><?= e(office_when($r['created_at'])) ?></span><p><?= nl2br(e($r['message'])) ?></p></div><?php endforeach; ?>

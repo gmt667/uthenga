@@ -8,50 +8,31 @@ $isSuperAdmin = ($_SESSION['user_role'] ?? '') === ROLE_SUPER_ADMIN;
 require_once __DIR__ . '/admin_icons.php';
 
 // One menu for every administrator; each person sees what their permissions allow.
-$menuGroups = [
-    ['label' => 'Today', 'items' => [
-        ['key' => 'admin-dashboard', 'label' => 'Overview', 'href' => 'admin/dashboard.php', 'icon' => 'grid'],
-        ['key' => 'admin-bookings', 'label' => 'Bookings', 'href' => 'admin/bookings.php', 'icon' => 'file'],
-        ['key' => 'admin-vendors', 'label' => 'Businesses', 'href' => 'admin/vendors.php', 'icon' => 'store'],
-        ['key' => 'admin-signups', 'label' => 'Waiting for a code', 'href' => 'admin/signups.php', 'icon' => 'users'],
-        ['key' => 'admin-support', 'label' => 'Support', 'href' => 'admin/support.php', 'icon' => 'help'],
-        ['key' => 'admin-pictures', 'label' => 'Pictures to check', 'href' => 'admin/pictures.php', 'icon' => 'announcement'],
-        ['key' => 'admin-flagged', 'label' => 'Reported pages', 'href' => 'admin/flagged.php', 'icon' => 'shield'],
-        ['key' => 'admin-ai', 'label' => 'Uthenga AI', 'href' => 'admin/uthenga-ai.php', 'icon' => 'announcement'],
-    ]],
-    ['label' => 'On the site', 'items' => [
-        ['key' => 'admin-events', 'label' => 'Events', 'href' => 'admin/listings.php?type=event', 'icon' => 'calendar'],
-        ['key' => 'admin-stays', 'label' => 'Accommodation', 'href' => 'admin/stays.php', 'icon' => 'home'],
-        ['key' => 'admin-transport', 'label' => 'Transport', 'href' => 'admin/transport.php', 'icon' => 'transport'],
-        ['key' => 'admin-rides', 'label' => 'Drivers and cars', 'href' => 'admin/rides.php', 'icon' => 'transport'],
-        ['key' => 'admin-shop', 'label' => 'Shop', 'href' => 'admin/shop.php', 'icon' => 'cart'],
-        ['key' => 'admin-tours', 'label' => 'Tourism', 'href' => 'admin/listings.php?type=tour', 'icon' => 'map'],
-        ['key' => 'admin-whatson', 'label' => 'Home page posters', 'href' => 'admin/whats-on.php', 'icon' => 'announcement'],
-        ['key' => 'admin-teams', 'label' => 'Teams and logos', 'href' => 'admin/teams.php', 'icon' => 'users'],
-        ['key' => 'admin-promotions', 'label' => 'Home page notice', 'href' => 'admin/popup_manager.php', 'icon' => 'announcement'],
-        ['key' => 'admin-marketing', 'label' => 'News by email', 'href' => 'admin/marketing.php', 'icon' => 'announcement'],
-    ]],
-    ['label' => 'Money', 'items' => [
-        ['key' => 'admin-income', 'label' => 'Income', 'href' => 'admin/income.php', 'icon' => 'chart'],
-        ['key' => 'admin-payments', 'label' => 'Payments', 'href' => 'admin/payments.php', 'icon' => 'credit-card'],
-        ['key' => 'admin-transactions', 'label' => 'Transactions', 'href' => 'admin/transactions.php', 'icon' => 'credit-card'],
-        ['key' => 'admin-terms', 'label' => 'Charges and boosts', 'href' => 'admin/money-terms.php', 'icon' => 'wallet'],
-        ['key' => 'admin-settlements', 'label' => 'Paying businesses', 'href' => 'admin/finance/settlements.php', 'icon' => 'wallet'],
-        ['key' => 'admin-reconciliation', 'label' => 'Reconciliation', 'href' => 'admin/reconciliation.php', 'icon' => 'activity'],
-    ]],
-    ['label' => 'Reports', 'items' => [
-        ['key' => 'admin-reports', 'label' => 'Reports', 'href' => 'admin/reports.php', 'icon' => 'chart'],
-        ['key' => 'admin-transaction-stats', 'label' => 'Transaction figures', 'href' => 'admin/transaction-stats.php', 'icon' => 'chart'],
-        ['key' => 'event-analytics', 'label' => 'Event figures', 'href' => 'admin/event-organizer-analytics.php', 'icon' => 'chart'],
-    ]],
-    ['label' => 'System', 'items' => [
-        ['key' => 'admin-users', 'label' => 'Staff accounts', 'href' => 'admin/users.php', 'icon' => 'users'],
-        ['key' => 'admin-security', 'label' => 'Security', 'href' => 'admin/security.php', 'icon' => 'shield'],
-        ['key' => 'admin-system-monitor', 'label' => 'Health', 'href' => 'admin/system-monitor.php', 'icon' => 'activity'],
-        ['key' => 'admin-logs', 'label' => 'Audit log', 'href' => 'admin/logs.php', 'icon' => 'activity'],
-        ['key' => 'admin-settings', 'label' => 'Settings', 'href' => 'admin/settings.php', 'icon' => 'settings'],
-        ['key' => 'admin-profile', 'label' => 'My profile', 'href' => 'admin/profile.php', 'icon' => 'user'],
-    ]],
+// A menu entry can hold several pages. They show as tabs at the top of each other.
+$officeMenu = [
+    '' => [
+        ['Overview', 'grid', [['admin-dashboard', 'Overview', 'dashboard.php']]],
+        ['Bookings', 'file', [['admin-bookings', 'Bookings', 'bookings.php']]],
+        ['Businesses', 'store', [['admin-vendors', 'Businesses', 'vendors.php'], ['admin-pictures', 'Pictures to check', 'pictures.php'], ['admin-flagged', 'Reported pages', 'flagged.php']]],
+        ['Support', 'help', [['admin-support', 'Questions', 'support.php'], ['admin-signups', 'Waiting for a code', 'signups.php'], ['admin-ai', 'Uthenga AI', 'uthenga-ai.php']]],
+    ],
+    'On the website' => [
+        ['Events', 'calendar', [['admin-events', 'Events', 'listings.php?type=event'], ['admin-teams', 'Teams and logos', 'teams.php']]],
+        ['Accommodation', 'home', [['admin-stays', 'Accommodation', 'listings.php?type=accommodation']]],
+        ['Transport', 'transport', [['admin-transport', 'Bus routes', 'listings.php?type=transport'], ['admin-rides', 'Drivers, cars and taxis', 'rides.php']]],
+        ['Tourism', 'map', [['admin-tours', 'Tourism', 'listings.php?type=tour']]],
+        ['Shop', 'cart', [['admin-shop', 'Shop', 'shop.php']]],
+        ['Home page and news', 'announcement', [['admin-whatson', 'Posters', 'whats-on.php'], ['admin-promotions', 'Notice', 'popup_manager.php'], ['admin-marketing', 'News by email', 'marketing.php']]],
+    ],
+    'Money' => [
+        ['Money', 'wallet', [['admin-income', 'Income', 'income.php'], ['admin-settlements', 'Paying businesses', 'finance/settlements.php'], ['admin-payments', 'Payments', 'payments.php'], ['admin-transactions', 'Transactions', 'transactions.php'], ['admin-reconciliation', 'Reconciliation', 'reconciliation.php'], ['admin-terms', 'Charges and boosts', 'money-terms.php']]],
+        ['Reports', 'chart', [['admin-reports', 'Reports', 'reports.php'], ['admin-transaction-stats', 'Transaction figures', 'transaction-stats.php'], ['event-analytics', 'Event figures', 'event-organizer-analytics.php']]],
+    ],
+    'System' => [
+        ['Staff and safety', 'shield', [['admin-users', 'Staff accounts', 'users.php'], ['admin-security', 'Security', 'security.php'], ['admin-logs', 'Audit log', 'logs.php'], ['admin-system-monitor', 'Health', 'system-monitor.php']]],
+        ['Settings', 'settings', [['admin-settings', 'Settings', 'settings.php']]],
+        ['My profile', 'user', [['admin-profile', 'My profile', 'profile.php']]],
+    ],
 ];
 if ($activeNav === 'admin-shop-global') $activeNav = 'admin-shop';
 
@@ -66,23 +47,30 @@ $itemPermissions = [
     'admin-support' => 'support.view', 'admin-ai' => 'support.view', 'admin-signups' => 'support.view', 'admin-logs' => 'audit.view', 'admin-security' => 'security.view',
     'admin-system-monitor' => 'platform_health.view', 'admin-settings' => 'settings.view', 'admin-profile' => null,
 ];
-foreach ($menuGroups as $groupIndex => $group) {
-    $menuGroups[$groupIndex]['items'] = array_values(array_filter($group['items'], static function (array $item) use ($itemPermissions): bool {
-        $permission = $itemPermissions[$item['key'] ?? ''] ?? null;
-        return $permission === null || adminHasPermission($permission);
-    }));
+/** How many things wait behind a page. */
+function office_count(string $key): int { $n = 0; foreach (OFFICE_MENU_COUNTS[$key] ?? [] as $k) $n += office_queue()[$k][0] ?? 0; return $n; }
+/** The menu this person may see, and the pages beside the open one. Kept inside a function: the page that includes this file has its own names. */
+function office_menu(array $menu, array $rights, string $open): array
+{
+    $tabs = []; $group = ''; $mine = [];
+    foreach ($menu as $title => $entries) foreach ($entries as [$label, $icon, $pages]) {
+        $first = $pages[0][0];
+        $pages = array_values(array_filter(array_map(static fn(array $p): array => ['key' => $p[0], 'label' => $p[1], 'href' => 'admin/' . $p[2]], $pages), static fn(array $p): bool => ($rights[$p['key']] ?? null) === null || adminHasPermission($rights[$p['key']])));
+        if (!$pages) continue;
+        if (count($pages) === 1 && $pages[0]['key'] !== $first) $label = $pages[0]['label']; // the only page they may see names the entry
+        $on = in_array($open, array_column($pages, 'key'), true); if ($on) { $tabs = $pages; $group = $label; }
+        $mine[$title][] = ['label' => $label, 'icon' => $icon, 'href' => $pages[0]['href'], 'on' => $on, 'count' => array_sum(array_map(static fn(array $p): int => office_count($p['key']), $pages))];
+    }
+    return [$mine, $tabs, $group];
 }
-$menuGroups = array_values(array_filter($menuGroups, static fn(array $group): bool => !empty($group['items'])));
-$waiting = office_queue();
+[$officeMenu, $officeTabs, $officeGroup] = office_menu($officeMenu, $itemPermissions, $activeNav);
 $menuIcons = ['grid' => 'home', 'file' => 'list', 'store' => 'wallet', 'help' => 'users', 'calendar' => 'calendar', 'home' => 'bed', 'transport' => 'vehicle', 'cart' => 'list', 'map' => 'map', 'announcement' => 'star', 'credit-card' => 'wallet', 'wallet' => 'wallet', 'activity' => 'chart', 'chart' => 'chart', 'users' => 'users', 'shield' => 'shield', 'settings' => 'settings', 'user' => 'user'];
 ?>
 <aside class="vw-side" id="vw-side">
   <a class="vw-brand" href="<?= BASE_URL ?>admin/dashboard.php"><img src="<?= BASE_URL ?>assets/images/favicon.png" alt="" width="40" height="40"><span>Uthenga office<small><?= $isSuperAdmin ? 'Super admin' : 'Admin' ?></small></span></a>
   <nav aria-label="Office">
-    <?php foreach ($menuGroups as $n => $group): ?><?= $n > 0 ? '<h2>' . e($group['label']) . '</h2>' : '' ?>
-      <?php foreach ($group['items'] as $item): $count = 0; foreach (OFFICE_MENU_COUNTS[$item['key']] ?? [] as $k) $count += $waiting[$k][0] ?? 0; ?><a href="<?= BASE_URL . $item['href'] ?>"<?= $activeNav === $item['key'] ? ' aria-current="page"' : '' ?>><?= dashboard_icon_svg($menuIcons[$item['icon']] ?? 'list') ?><span><?= e($item['label']) ?></span><?php if ($count): ?><b class="office-count" aria-label="<?= $count ?> waiting"><?= $count ?></b><?php endif; ?></a>
-      <?php endforeach; ?>
-    <?php endforeach; ?>
+    <?= (static function (array $menu, array $icons): string { $out = ''; foreach ($menu as $title => $entries) { if ($title !== '') $out .= '<h2>' . e($title) . '</h2>';
+      foreach ($entries as $m) $out .= '<a href="' . BASE_URL . $m['href'] . '"' . ($m['on'] ? ' aria-current="page"' : '') . '>' . dashboard_icon_svg($icons[$m['icon']] ?? 'list') . '<span>' . e($m['label']) . '</span>' . ($m['count'] ? '<b class="office-count" aria-label="' . $m['count'] . ' waiting">' . ($m['count'] > 99 ? '99+' : $m['count']) . '</b>' : '') . '</a>'; } return $out; })($officeMenu, $menuIcons) ?>
   </nav>
   <div class="vw-side__end"><a href="<?= PUBLIC_BASE_URL ?>" target="_blank" rel="noopener">Uthenga website</a><a href="<?= PUBLIC_BASE_URL ?>install.php" target="_blank" rel="noopener" data-install data-office-install>Get the app</a><form method="post" action="<?= BASE_URL ?>logout.php"><input type="hidden" name="csrf_token" value="<?= e($_SESSION['csrf_token'] ?? '') ?>"><button>Sign out</button></form></div>
 </aside>

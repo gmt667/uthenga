@@ -5,7 +5,7 @@
  * PHP 7.3+ compatible
  */
 $pageTitle = 'Event Report';
-$activeNav = 'admin-event-report';
+$activeNav = 'admin-events';
 
 require_once __DIR__ . '/../includes/auth_check.php';
 requireAdminPermission('reports.view');

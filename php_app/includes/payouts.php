@@ -96,13 +96,16 @@ function payout_undo(int $id, string $why): string
 /**
  * Money given back for a booking that was paid online: take it out of every book, so the business is not
  * paid for it and Uthenga does not count its share. Records only. Call inside a transaction.
+ * With an amount, only that much goes back and every book shrinks by the same share.
  */
-function payout_refund(string $bookingId, string $staffId): void
+function payout_refund(string $bookingId, string $staffId, ?float $amount = null): void
 {
     if (!uthenga_table_exists('uthenga_payment_intents')) return;
     foreach (dbQuery("SELECT * FROM uthenga_payment_intents WHERE booking_id = ? AND status IN ('SETTLED', 'PARTIALLY_REFUNDED') FOR UPDATE", [$bookingId]) as $i) {
         $ref = (string) $i['intent_ref'];
         $back = round((float) $i['gross_amount'] - (float) dbQueryOne('SELECT COALESCE(SUM(amount), 0) AS v FROM uthenga_refund_ledger WHERE intent_ref = ?', [$ref])['v'], 2);
+        $part = $amount !== null && $amount < $back && $back > 0 ? $amount / $back : 1.0; if ($part < 1) $back = round($amount, 2);
+        $cut = static fn($v): float => -round((float) $v * $part, 2);
         if ($back > 0) {
             $receipt = 'UTH-RFD-' . date('Ymd') . '-' . strtoupper(bin2hex(random_bytes(3)));
             dbExecute("INSERT INTO uthenga_refund_ledger (id, intent_ref, amount, reason, actor_id, source_type, source_request_id, receipt_number) VALUES (?, ?, ?, ?, ?, 'office', ?, ?)", ['rfd_' . bin2hex(random_bytes(16)), $ref, $back, 'Booking given back', $staffId, $bookingId, $receipt]);
@@ -110,10 +113,10 @@ function payout_refund(string $bookingId, string $staffId): void
         }
         // Whatever each book still holds for this payment goes back to nothing, whichever charges applied then.
         foreach (dbQuery('SELECT service_category, MAX(commission_rate) AS rate, SUM(gross_amount) AS gross, SUM(platform_fee) AS fee, SUM(provider_fee) AS pfee, SUM(net_revenue) AS net FROM uthenga_revenue_ledger WHERE intent_ref = ? GROUP BY service_category', [$ref]) as $r) if (abs((float) $r['gross']) > 0.004 || abs((float) $r['net']) > 0.004)
-            dbExecute('INSERT INTO uthenga_revenue_ledger (payment_intent_id, intent_ref, service_category, gross_amount, commission_rate, platform_fee, provider_fee, net_revenue) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$i['id'], $ref, $r['service_category'], -$r['gross'], $r['rate'], -$r['fee'], -$r['pfee'], -$r['net']]);
+            dbExecute('INSERT INTO uthenga_revenue_ledger (payment_intent_id, intent_ref, service_category, gross_amount, commission_rate, platform_fee, provider_fee, net_revenue) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', [$i['id'], $ref, $r['service_category'], $cut($r['gross']), $r['rate'], $cut($r['fee']), $cut($r['pfee']), $cut($r['net'])]);
         foreach (dbQuery('SELECT vendor_id, service_category, SUM(gross_amount) AS gross, SUM(commission_fee) AS fee, SUM(net_payable) AS net FROM uthenga_vendor_payable_ledger WHERE intent_ref = ? GROUP BY vendor_id, service_category', [$ref]) as $v) if (abs((float) $v['net']) > 0.004)
-            dbExecute("INSERT INTO uthenga_vendor_payable_ledger (vendor_id, payment_intent_id, intent_ref, service_category, gross_amount, commission_fee, net_payable, payout_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')", [$v['vendor_id'], $i['id'], $ref, $v['service_category'], -$v['gross'], -$v['fee'], -$v['net']]);
-        dbExecute("UPDATE uthenga_payment_intents SET status = 'REFUNDED' WHERE id = ?", [$i['id']]);
-        dbExecute("INSERT INTO uthenga_payment_audit_log (intent_ref, actor_id, action, source, from_status, to_status, note) VALUES (?, ?, 'refund', 'office', ?, 'REFUNDED', ?)", [$ref, $staffId, $i['status'], formatMWK($back) . ' given back']);
+            dbExecute("INSERT INTO uthenga_vendor_payable_ledger (vendor_id, payment_intent_id, intent_ref, service_category, gross_amount, commission_fee, net_payable, payout_status) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING')", [$v['vendor_id'], $i['id'], $ref, $v['service_category'], $cut($v['gross']), $cut($v['fee']), $cut($v['net'])]);
+        dbExecute("UPDATE uthenga_payment_intents SET status = ? WHERE id = ?", [$to = $part < 1 ? 'PARTIALLY_REFUNDED' : 'REFUNDED', $i['id']]);
+        dbExecute("INSERT INTO uthenga_payment_audit_log (intent_ref, actor_id, action, source, from_status, to_status, note) VALUES (?, ?, 'refund', 'office', ?, ?, ?)", [$ref, $staffId, $i['status'], $to, formatMWK($back) . ' given back']);
     }
 }

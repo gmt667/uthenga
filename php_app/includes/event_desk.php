@@ -16,6 +16,7 @@ require_once __DIR__ . '/payment_engine.php';
 require_once __DIR__ . '/teams.php';
 require_once __DIR__ . '/image_upload.php';
 require_once __DIR__ . '/stays.php'; // stay_once, stay_money, stay_day: the same small tools
+require_once __DIR__ . '/giveback.php';
 
 const EVENT_AGES = ['none' => 'Everyone', '18+' => '18 and over', '21+' => '21 and over'];
 const EVENT_REFUNDS = ['refund_before_event' => 'Yes, until the day before', 'no_refunds' => 'No'];
@@ -334,7 +335,7 @@ function event_money_back(array $rows, string $why): void
         $left = dbCount("SELECT COUNT(*) FROM event_tickets WHERE booking_id = ? AND status NOT IN ('CANCELLED', 'REFUNDED')", [$id]);
         if ($left === 0) dbExecute("UPDATE bookings SET booking_status = 'cancelled', cancelled_at = NOW() WHERE id = ?", [$id]);
         if (strtolower((string) $b['payment_status']) !== 'paid' || (float) $b['total_price'] <= 0) continue;
-        $say = $why . ' ' . ($left === 0 ? 'The buyer is due everything back.' : count($tickets) . ' of ' . $b['quantity'] . ' tickets were cancelled, so ' . uthenga_plain_mwk((float) $b['total_price'] / max(1, (int) $b['quantity']) * count($tickets)) . ' is due back.');
+        $say = $why . ' ' . ($left === 0 ? 'The buyer is due everything back.' : count($tickets) . ' of ' . $b['quantity'] . ' tickets were cancelled, so ' . uthenga_plain_mwk(giveback_unit($b) * count($tickets)) . ' is due back.');
         $made = uthenga_create_refund_ticket($b, $say);
         if (!$made['created']) dbExecute('UPDATE support_tickets SET message = ? WHERE id = ?', [(dbQueryOne('SELECT message FROM support_tickets WHERE id = ?', [$made['ticket_id']])['message'] ?? '') . "\n\n" . $say, $made['ticket_id']]);
     }

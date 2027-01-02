@@ -84,6 +84,7 @@ final class UthengaTaxi
             foreach (self::passengers($trip['id']) as $p) uthenga_tell((string) $p['passenger_id'], 'transport', 'Your taxi was cancelled', self::name($trip) . ', ' . date('j F, H:i', strtotime($trip['departure_datetime'])) . '. ' . ($why !== '' ? $why . ' ' : '') . 'You have not been charged. Look for another trip.', 'mbanda/index.php?pickup=' . rawurlencode($trip['pickup_location']) . '&destination=' . rawurlencode($trip['destination']));
             dbExecute("UPDATE ride_sharing_trips SET status = 'cancelled' WHERE id = ?", [$trip['id']]);
             dbExecute("UPDATE ride_sharing_bookings SET status = 'cancelled' WHERE trip_id = ?", [$trip['id']]);
+            if ($driverId === null) uthenga_tell((string) $trip['driver_id'], 'transport', 'The office cancelled your trip', self::name($trip) . ', ' . date('j F, H:i', strtotime($trip['departure_datetime'])) . '. ' . ($why !== '' ? $why . ' ' : '') . 'Write to us if you do not know why.', 'mbanda/index.php');
         });
     }
 

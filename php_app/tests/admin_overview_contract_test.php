@@ -21,6 +21,6 @@ admin_overview_assert(!str_contains($dashboard, '4820000'), 'Legacy fabricated r
 admin_overview_assert(!str_contains($dashboard, 'onclick='), 'Overview must not use inline actions.');
 admin_overview_assert(str_contains($api, 'acc_admin_overview_data'), 'API must use the canonical overview contract.');
 admin_overview_assert(!str_contains($sidebar, 'System Dashboard'), 'Duplicate System Dashboard navigation remains.');
-admin_overview_assert(str_contains($sidebar, "'label' => 'Overview'"), 'Canonical Overview navigation is missing.');
+admin_overview_assert(str_contains($sidebar, "['admin-dashboard', 'Overview', 'dashboard.php']"), 'Canonical Overview navigation is missing.');
 
 echo "Admin Overview contract tests passed.\n";

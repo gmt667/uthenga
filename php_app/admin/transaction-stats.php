@@ -4,7 +4,7 @@
  * Provides daily/monthly KPIs, gateway breakdown, and Chart.js visualisations.
  */
 $pageTitle = 'Transaction Statistics';
-$activeNav = 'admin-transactions';
+$activeNav = 'admin-transaction-stats';
 
 require_once __DIR__ . '/includes/admin_header.php';
 

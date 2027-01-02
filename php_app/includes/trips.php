@@ -10,6 +10,7 @@ require_once __DIR__ . '/image_upload.php';
 require_once __DIR__ . '/auth_check.php';
 require_once __DIR__ . '/tie/bootstrap.php';
 require_once __DIR__ . '/stays.php'; // stay_once, stay_money, stay_day: the same small tools
+require_once __DIR__ . '/giveback.php';
 
 const TRIP_DAYS = [1 => 'Mon', 2 => 'Tue', 3 => 'Wed', 4 => 'Thu', 5 => 'Fri', 6 => 'Sat', 7 => 'Sun'];
 const TRIP_AHEAD = 21; // how many days of trips are on sale
@@ -505,7 +506,7 @@ function trip_money_back(array $rows, string $why): void
         $left = dbCount("SELECT COUNT(*) FROM tie_bus_tickets WHERE booking_id = ? AND status <> 'cancelled'", [$id]);
         if ($left === 0) dbExecute("UPDATE bookings SET booking_status = 'cancelled', cancelled_at = NOW() WHERE id = ?", [$id]);
         if (strtolower((string) $b['payment_status']) === 'paid' && $b['payment_gateway'] !== 'desk') {
-            $say = $why . ' ' . ($left === 0 ? 'The passenger is due everything back.' : count($seats) . ' of ' . $b['quantity'] . ' seats were cancelled, so ' . formatMWK((float) $b['total_price'] / max(1, (int) $b['quantity']) * count($seats)) . ' is due back.');
+            $say = $why . ' ' . ($left === 0 ? 'The passenger is due everything back.' : count($seats) . ' of ' . $b['quantity'] . ' seats were cancelled, so ' . formatMWK(giveback_unit($b) * count($seats)) . ' is due back.');
             $made = uthenga_create_refund_ticket($b, $say);
             // More seats of a booking the office is already looking at: the same request grows.
             if (!$made['created']) { dbExecute('UPDATE support_tickets SET message = ? WHERE id = ?', [(dbQueryOne('SELECT message FROM support_tickets WHERE id = ?', [$made['ticket_id']])['message'] ?? '') . "\n\n" . $say, $made['ticket_id']]); uthenga_office_notice('support.view', 'More seats to refund', $b['customer_name'] . ', ' . $b['listing_title'] . '. ' . $say, 'admin/support.php'); }

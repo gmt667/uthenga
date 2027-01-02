@@ -116,3 +116,6 @@ if (document.body.classList.contains('office')) document.querySelectorAll('.admi
     });
   });
 });
+
+// A form that cannot be undone asks once more.
+document.addEventListener('submit', function (e) { var say = e.target.getAttribute && e.target.getAttribute('data-sure'); if (say && !confirm(say)) e.preventDefault(); });

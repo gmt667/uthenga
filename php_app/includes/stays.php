@@ -302,6 +302,22 @@ function stay_free_nights(string $id, string $from, string $to): void
         dbExecute('UPDATE tie_accommodation_inventory_nights SET confirmed_rooms = GREATEST(0, CAST(confirmed_rooms AS SIGNED) - ?), version = version + 1 WHERE room_type_id = ? AND stay_date >= ? AND stay_date < ?', [$l['quantity'], $l['room_type_id'], $from, $to]);
 }
 
+/** A booking was cancelled by the guest or the office: the stay ends and its nights go back on sale. False when there was no stay to end. */
+function stay_release(string $bookingId, string $by): bool
+{
+    if (!uthenga_table_exists('tie_accommodation_reservations')) return false;
+    return stay_once(static function () use ($bookingId, $by): bool {
+        $r = dbQueryOne('SELECT * FROM tie_accommodation_reservations WHERE booking_id = ? FOR UPDATE', [$bookingId]);
+        if ($r && in_array($r['status'], ['CHECKED_IN', 'CHECKED_OUT'], true)) throw new RuntimeException('The guest has already stayed there, so it cannot be cancelled.');
+        if (!$r || !in_array($r['status'], ['CONFIRMED', 'PENDING_APPROVAL'], true)) return false;
+        dbExecute("UPDATE tie_accommodation_reservations SET status = 'CANCELLED', cancelled_at = NOW(), version = version + 1 WHERE id = ?", [$r['id']]);
+        dbExecute('UPDATE tie_accommodation_assignments SET released_at = NOW() WHERE reservation_id = ? AND released_at IS NULL', [$r['id']]);
+        stay_free_nights((string) $r['id'], (string) $r['check_in_date'], (string) $r['check_out_date']);
+        stay_log((string) $r['property_id'], $by, 'stay.cancelled', 'reservation', (string) $r['id']);
+        return true;
+    });
+}
+
 /** A confirmed guest who never came. The nights left go back on sale; what they paid stays yours under the cancellation rule. */
 function stay_no_show(string $propertyId, string $id, string $by): string
 {

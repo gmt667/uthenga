@@ -29,31 +29,7 @@ if (!function_exists('uthenga_restore_booking_inventory')) {
         $seatClassId  = (int)($booking['seat_class_id'] ?? ($details['seat_class_id'] ?? 0));
         $roomTypeId   = (int)($booking['room_type_id'] ?? ($details['room_type_id'] ?? 0));
 
-        if ($listingType === 'event') {
-            if ($ticketTypeId > 0) {
-                dbExecute(
-                    "UPDATE ticket_types SET remaining_quantity = remaining_quantity + ? WHERE id = ? AND listing_id = ? AND is_active = 1",
-                    [$qty, $ticketTypeId, $listingId]
-                );
-                return;
-            }
-
-            $listing = dbQueryOne('SELECT meta FROM listings WHERE id = ?', [$listingId]);
-            if (!$listing) {
-                return;
-            }
-
-            $meta = json_decode((string)($listing['meta'] ?? '{}'), true);
-            $meta = is_array($meta) ? $meta : [];
-            $ticketType = strtoupper((string)($details['ticket_type'] ?? 'Standard'));
-            if ($ticketType === 'VIP') {
-                $meta['vipAvailable'] = (int)($meta['vipAvailable'] ?? 0) + $qty;
-            } else {
-                $meta['standardAvailable'] = (int)($meta['standardAvailable'] ?? 0) + $qty;
-            }
-            dbExecute('UPDATE listings SET meta = ? WHERE id = ?', [json_encode($meta), $listingId]);
-            return;
-        }
+        if ($listingType === 'event' || $listingType === 'tour') { require_once __DIR__ . '/includes/giveback.php'; giveback_places($booking); return; }
 
         if ($listingType === 'transport' && $seatClassId > 0) {
             dbExecute(
@@ -63,6 +39,7 @@ if (!function_exists('uthenga_restore_booking_inventory')) {
             return;
         }
 
+        if ($listingType === 'accommodation') { require_once __DIR__ . '/includes/stays.php'; if (stay_release((string) $booking['id'], (string) ($_SESSION['user_id'] ?? 'system'))) return; }
         if ($listingType === 'accommodation' && $roomTypeId > 0) {
             if (UthengaTieFeatureFlags::enabled('accommodation_v2')) return;
             dbExecute(
@@ -74,8 +51,8 @@ if (!function_exists('uthenga_restore_booking_inventory')) {
 }
 
 // CSRF validation for state-changing actions
-$stateChanging = ['create_booking','cancel_booking','admin_update_booking',
-                  'toggle_user_status','refund_booking','reply_ticket','create_listing','toggle_wishlist',
+$stateChanging = ['create_booking','cancel_booking',
+                  'toggle_user_status','reply_ticket','create_listing','toggle_wishlist',
                   'create_support_ticket', 'customer_reply_ticket', 'create_blog_post', 'update_blog_post', 'delete_blog_post',
                   'update_settings', 'create_coupon', 'toggle_coupon', 'delete_coupon'];
 $action = $_POST['action'] ?? '';
@@ -676,6 +653,10 @@ try {
                 echo json_encode(['success' => false, 'message' => $paymentStatus !== 'paid' ? 'You have not paid for this seat, so it is released automatically.' : 'Bus tickets are changed or cancelled by the bus company. Send us a message from Help and we will pass it on.']);
                 break;
             }
+            if (($booking['listing_type'] ?? '') === 'accommodation' && uthenga_table_exists('tie_accommodation_reservations') && dbCount("SELECT COUNT(*) FROM tie_accommodation_reservations WHERE booking_id = ? AND status IN ('CHECKED_IN', 'CHECKED_OUT', 'NO_SHOW')", [$bookingId]) > 0) {
+                echo json_encode(['success' => false, 'message' => 'This stay has already started, so it cannot be cancelled here. Speak to the place, or write to us from Help.']);
+                break;
+            }
             if (dbCount('SELECT COUNT(*) FROM event_tickets WHERE booking_id = ? AND checked_in_at IS NOT NULL', [$bookingId]) > 0) {
                 echo json_encode(['success' => false, 'message' => 'A ticket on this booking has already been used, so it cannot be cancelled.']);
                 break;
@@ -706,72 +687,6 @@ try {
             echo json_encode(['success' => true, 'refund_requested' => $wasPaid, 'message' => $wasPaid
                 ? 'Booking cancelled. Your refund request has been sent to our team.'
                 : 'Booking cancelled. You had not been charged.']);
-            break;
-
-        // ── Admin: Update Booking ─────────────────────────────────────────────
-        case 'admin_update_booking':
-            $bookingId = trim($_POST['booking_id'] ?? '');
-            $field     = (string)($_POST['field'] ?? '');
-            $value     = trim((string)($_POST['value'] ?? ''));
-            $allowed   = [
-                'booking_status' => ['pending', 'confirmed', 'completed', 'cancelled'],
-                'payment_status' => ['Pending', 'Paid', 'Failed'], // money given back has its own button, which also corrects the books
-            ];
-            // Declaring money received or returned is a finance decision.
-            requireAdminPermission($field === 'payment_status' ? 'finance.manage' : 'bookings.view');
-            if (!isset($allowed[$field]) || !in_array($value, $allowed[$field], true)) {
-                echo json_encode(['success' => false, 'message' => 'Invalid field or value.']);
-                break;
-            }
-            $booking = dbQueryOne('SELECT * FROM bookings WHERE id = ?', [$bookingId]);
-            if (!$booking) { echo json_encode(['success' => false, 'message' => 'That booking does not exist.']); break; }
-            $was = strtolower((string) $booking['booking_status']);
-            if ($field === 'booking_status' && $was === 'cancelled' && $value !== 'cancelled') {
-                echo json_encode(['success' => false, 'message' => 'A cancelled booking cannot be opened again. Its places are back on sale, so the customer needs to book again.']);
-                break;
-            }
-            if ($field === 'booking_status' && preg_match('/^(AP|CR)-/', $bookingId)) { echo json_encode(['success' => false, 'message' => 'Answer driver and car requests under Drivers and cars, so the customer gets the driver’s name.']); break; }
-            $cancels = $field === 'booking_status' && $value === 'cancelled' && $was !== 'cancelled';
-            if ($cancels && ($booking['listing_type'] ?? '') === 'transport') { echo json_encode(['success' => false, 'message' => 'A bus seat is released by the bus company, from its own departures.']); break; }
-            $pdo->beginTransaction();
-            $changed = dbExecuteAffected("UPDATE bookings SET $field = ?" . ($cancels ? ', cancelled_at = NOW()' : '') . " WHERE id = ? AND $field <> ?", [$value, $bookingId, $value]);
-            if ($cancels && $changed === 1) {
-                // The same as when a customer cancels: places back, tickets stop working, a refund to handle.
-                uthenga_restore_booking_inventory($booking);
-                dbExecute("UPDATE event_tickets SET status = 'CANCELLED' WHERE booking_id = ? AND checked_in_at IS NULL", [$bookingId]);
-                if (strtolower((string) $booking['payment_status']) === 'paid' && (float) $booking['total_price'] > 0) uthenga_create_refund_ticket($booking, 'Booking cancelled by the office.');
-            }
-            $pdo->commit();
-            uthenga_cache_invalidate();
-            logAction('Admin Booking Update', "Updated $field to '$value' for booking $bookingId");
-            if ($changed === 1 && $field === 'booking_status') { require_once __DIR__ . '/includes/connect.php'; uthenga_tell_booking($booking, $value, (string) $_SESSION['user_id']); }
-            echo json_encode(['success' => true]);
-            break;
-
-        // ── Refund Booking ────────────────────────────────────────────────────
-        case 'refund_booking':
-            requireAdminPermission('refunds.manage');
-            $bookingId = trim($_POST['booking_id'] ?? '');
-            require_once __DIR__ . '/includes/payouts.php';
-            $pdo->beginTransaction();
-            $booking = dbQueryOne('SELECT * FROM bookings WHERE id = ? FOR UPDATE', [$bookingId]);
-            $open = $booking && strtolower((string) $booking['booking_status']) !== 'cancelled';
-            $pay = strtolower(trim((string) ($booking['payment_status'] ?? '')));
-            $no = !$booking ? 'That booking does not exist.' : ($pay === 'refunded' ? 'This refund is already written down.' : ($pay !== 'paid' ? 'Nobody has paid for this booking, so there is nothing to give back.'
-                : ($open && $booking['listing_type'] === 'transport' ? 'The bus company has to release the seat first. Ask them to cancel it, then come back here.' : '')));
-            if ($no !== '') { $pdo->rollBack(); echo json_encode(['success' => false, 'message' => $no]); break; }
-            // A customer who cancels a paid booking stays Paid until this. Their places went back on sale when they cancelled.
-            dbExecute("UPDATE bookings SET payment_status = 'refunded', booking_status = 'cancelled', cancelled_at = COALESCE(cancelled_at, NOW()) WHERE id = ?", [$bookingId]);
-            if ($open) uthenga_restore_booking_inventory($booking);
-            uthenga_finance_reverse_sale($booking);
-            payout_refund($bookingId, (string) $_SESSION['user_id']);
-            dbExecute("UPDATE event_tickets SET status = 'REFUNDED' WHERE booking_id = ?", [$bookingId]);
-            logAction('Money given back', formatMWK((float) $booking['total_price']) . " to {$booking['customer_name']} for booking $bookingId");
-            $pdo->commit();
-            uthenga_cache_invalidate();
-            require_once __DIR__ . '/includes/connect.php';
-            uthenga_tell_booking($booking, 'refunded', (string) $_SESSION['user_id']);
-            echo json_encode(['success' => true]);
             break;
 
         // ── Support Tickets ──────────────────────────────────────────────────
