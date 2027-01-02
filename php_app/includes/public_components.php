@@ -5,10 +5,10 @@ require_once __DIR__ . '/payment_engine.php';
 require_once __DIR__ . '/availability.php';
 /** Shared building blocks for the public website. */
 
-/** The marketplace finder: one ticket, five ways to start. */
+/** The marketplace finder: one ticket, one tab for each thing Uthenga sells. */
 function ut_finder(string $active = 'bus', array $places = [], array $values = []): void
 {
-    $modes = ['bus' => 'Bus', 'taxi' => 'Taxi', 'events' => 'Events', 'stay' => 'Stay', 'ask' => 'Uthenga AI'];
+    $modes = ['bus' => 'Bus', 'taxi' => 'Taxi', 'events' => 'Events', 'stay' => 'Stay', 'tours' => 'Tours', 'shop' => 'Drinks', 'ask' => 'Uthenga AI'];
     $value = static fn(string $key): string => e((string) ($values[$key] ?? ''));
     ?>
     <div class="ut-finder" data-finder>
@@ -51,6 +51,21 @@ function ut_finder(string $active = 'bus', array $places = [], array $values = [
           <label class="ut-field"><span>Rated at least</span><select name="rating"><option value="">Any rating</option><option value="3">3 stars</option><option value="4">4 stars</option><option value="4.5">4.5 stars</option></select></label>
         </div>
         <button class="ut-ticket__stub" type="submit">Find a room</button>
+      </form>
+
+      <form class="ut-ticket" role="tabpanel" id="finder-tours" aria-labelledby="finder-tab-tours" action="<?= BASE_URL ?>tours.php" <?= $active === 'tours' ? '' : 'hidden' ?>>
+        <div class="ut-ticket__fields">
+          <label class="ut-field"><span>Where, or what would you like to do?</span><input name="q" autocomplete="off" placeholder="Nyika, a boat trip, hippos"></label>
+          <label class="ut-field"><span>Up to</span><select name="budget"><option value="">Any price</option><?php foreach ([50000, 100000, 150000, 250000] as $b): ?><option value="<?= $b ?>"><?= formatMWK($b) ?></option><?php endforeach; ?></select></label>
+        </div>
+        <button class="ut-ticket__stub" type="submit">Find a tour</button>
+      </form>
+
+      <form class="ut-ticket" role="tabpanel" id="finder-shop" aria-labelledby="finder-tab-shop" action="<?= BASE_URL ?>shop.php" <?= $active === 'shop' ? '' : 'hidden' ?>>
+        <div class="ut-ticket__fields">
+          <label class="ut-field"><span>What are you drinking?</span><input name="q" type="search" placeholder="Water, Coca-Cola, Kuche Kuche"></label>
+        </div>
+        <button class="ut-ticket__stub" type="submit">See drinks</button>
       </form>
 
       <form class="ut-ticket" role="tabpanel" id="finder-ask" aria-labelledby="finder-tab-ask" action="<?= BASE_URL ?>ai/chat.php" <?= $active === 'ask' ? '' : 'hidden' ?>>
@@ -128,14 +143,17 @@ function ut_directory(array $page): void
     $where = trim((string) ($_GET['location'] ?? ''));
     $budget = max(0, (int) ($_GET['budget'] ?? 0));
     $sort = (string) ($_GET['sort'] ?? '');
+    $stars = max(0, min(5, (float) ($_GET['rating'] ?? 0)));
     $locations = uthenga_towns_in($page['items']);
-    $items = array_values(array_filter($page['items'], static function (array $i) use ($search, $where, $budget): bool {
+    $items = array_values(array_filter($page['items'], static function (array $i) use ($search, $where, $budget, $stars): bool {
+        if ($stars > 0 && (float) $i['rating'] < $stars) return false;
         if ($search !== '' && stripos($i['title'] . ' ' . $i['description'] . ' ' . $i['location'], $search) === false) return false;
         if ($where !== '' && stripos((string) $i['location'], $where) === false) return false;
         return $budget === 0 || (uthenga_from_price($i) > 0 && uthenga_from_price($i) <= $budget);
     }));
     if ($sort === 'price') usort($items, static fn(array $a, array $b): int => uthenga_from_price($a) <=> uthenga_from_price($b));
     if ($sort === 'rating') usort($items, static fn(array $a, array $b): int => (float) $b['rating'] <=> (float) $a['rating']);
+    $open = count(uthenga_open_first($items, true)); $items = uthenga_open_first($items);
     ?>
     <section class="ut-lead"><div class="ut-wrap">
       <h1><?= e($page['title']) ?></h1>
@@ -149,7 +167,7 @@ function ut_directory(array $page): void
       </form>
     </div></section>
     <div class="ut-wrap ut-dir">
-      <p class="ut-count" role="status"><?= count($items) ?> <?= count($items) === 1 ? 'match' : 'to choose from' ?><?php if ($search . $where !== '' || $budget): ?>. <a href="<?= BASE_URL . e($page['action']) ?>">Clear filters</a><?php endif; ?></p>
+      <p class="ut-count" role="status"><?= $open === count($items) ? $open . ' to book' : ($open ? $open . ' to book now, and ' . (count($items) - $open) . ' not on sale yet' : ($items ? 'None of these can be booked yet' : 'Nothing found')) ?><?php if ($search . $where !== '' || $budget || $stars): ?>. <a href="<?= BASE_URL . e($page['action']) ?>">Clear filters</a><?php endif; ?></p>
       <?php if (!$items): ?><p class="ut-empty"><?= e($page['empty']) ?> <a href="<?= BASE_URL . e($page['action']) ?>">Clear the search</a></p><?php endif; ?>
       <ul><?php foreach ($items as $i): $rated = (float) $i['rating'] > 0; ?>
         <li><a href="<?= BASE_URL . e($i['detail_url']) ?>"><img src="<?= e($i['image']) ?>" alt="" loading="lazy">
@@ -157,7 +175,7 @@ function ut_directory(array $page): void
           <span><?= e($i['location']) ?></span>
           <?php if (isset($page['extra']) && ($line = ($page['extra'])($i)) !== ''): ?><span><?= e($line) ?></span><?php endif; ?>
           <span class="ut-dir__price"><?php $price = uthenga_from_price($i); ?><?= $price > 0 ? '<b>' . formatMWK($price) . '</b> ' . e($page['unit']) : 'Ask for a price' ?></span>
-          <?php $live = uthenga_places_left($i); if ($live['items']) echo ut_left($live['total'], $live['unit'], $i['id'] . ':total', $live['when']); ?></a></li><?php endforeach; ?></ul>
+          <?php $live = uthenga_places_left($i); echo $live['items'] ? ut_left($live['total'], $live['unit'], $i['id'] . ':total', $live['when']) : '<small class="ut-shut">' . uthenga_shut_words((string) $i['listing_type']) . '</small>'; ?></a></li><?php endforeach; ?></ul>
     </div>
     <?php
 }

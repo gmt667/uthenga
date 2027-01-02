@@ -114,7 +114,7 @@ function amai_listing_facts(array $l): array
 function amai_listing_card(array $l, array $f): array
 {
     $from = uthenga_from_price($l); $kind = $f['kind'];
-    return ['title' => $f['title'], 'about' => ($kind === 'event' && ($at = strtotime($f['date'] ?? '')) ? date('l j F', $at) . ', ' : '') . $f['where'], 'left' => uthenga_left_words($f['live']['total'], $f['live']['unit'], $f['live']['when']), 'price' => $from > 0 ? ($kind === 'tour' ? '' : 'From ') . formatMWK($from) . (['accommodation' => ' a night', 'tour' => ' a person'][$kind] ?? '') : ($f['prices'] ? 'Free' : ''), 'image' => (string) $l['image'], 'url' => 'event-details.php?type=' . ($kind === 'accommodation' ? 'property' : $kind) . '&id=' . rawurlencode((string) $l['id'])];
+    return ['title' => $f['title'], 'about' => ($kind === 'event' && ($at = strtotime($f['date'] ?? '')) ? date('l j F', $at) . ', ' : '') . $f['where'], 'left' => $f['live']['items'] || !in_array($kind, ['event', 'tour', 'accommodation'], true) ? uthenga_left_words($f['live']['total'], $f['live']['unit'], $f['live']['when']) : uthenga_shut_words($kind), 'price' => $from > 0 ? ($kind === 'tour' ? '' : 'From ') . formatMWK($from) . (['accommodation' => ' a night', 'tour' => ' a person'][$kind] ?? '') : ($f['prices'] ? 'Free' : ''), 'image' => (string) $l['image'], 'url' => 'event-details.php?type=' . ($kind === 'accommodation' ? 'property' : $kind) . '&id=' . rawurlencode((string) $l['id'])];
 }
 
 /** The sentence of theirs that speaks about something, or nothing. */

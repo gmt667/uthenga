@@ -6,7 +6,7 @@
     <div class="ut-foot__grid">
       <div>
         <img src="<?= BASE_URL ?>assets/images/logo-dark.png" alt="Uthenga" loading="lazy">
-        <p>Events, rooms, buses and drinks across Malawi, booked in one place.</p>
+        <p>Tickets, rooms, buses, taxis, tours and drinks across Malawi, in one place.</p>
         <?= ut_social_row() ?>
       </div>
       <nav aria-label="Book"><h2>Book</h2><ul>

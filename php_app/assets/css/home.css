@@ -162,3 +162,7 @@
 .ut-bill__stage a.ut-bill__video:hover { background: #fff; color: var(--ut-ink); }
 .wo__film { margin: 0 0 1.75rem; }
 .ut-bill__stage a.ut-bill__buy, .ut-bill__stage a.ut-bill__video { min-height: 46px; align-items: center; vertical-align: top; }
+
+.ut-drinks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.25rem; list-style: none; margin: 0; padding: 0; } .ut-drinks a { display: block; color: var(--clr-text); } .ut-drinks a > span { display: grid; place-items: end center; height: 190px; margin-bottom: .8rem; }
+.ut-drinks svg, .ut-drinks img { grid-area: 1 / 1; height: 180px; width: auto; max-width: 100%; object-fit: contain; } .ut-drinks strong, .ut-drinks b { display: block; } .ut-drinks a:hover strong { text-decoration: underline; }
+@media (max-width: 900px) { .ut-drinks { grid-template-columns: repeat(3, 1fr); } } @media (max-width: 560px) { .ut-drinks { grid-template-columns: 1fr 1fr; } }

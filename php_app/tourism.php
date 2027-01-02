@@ -45,7 +45,7 @@ $elsewhere = array_filter(uthenga_whats_on([]), static fn(array $w): bool => $w[
 foreach ($places as $name => $p) foreach ($p[4] as $word) foreach ($elsewhere as $w) if (stripos($w['city'] . ' ' . $w['venue'] . ' ' . uthenga_whats_on_title($w), $word) !== false) $by[$name]['event'][$word] = ($by[$name]['event'][$word] ?? 0) + 1;
 // Link with the word that finds the most, so the page it opens shows the number promised here.
 foreach ($by as $name => $kinds) foreach ($kinds as $kind => $words) { arsort($words); $found[$name][$kind] = current($words); $found[$name]['q'][$kind] = rawurlencode((string) key($words)); }
-$tours = marketplace_fetch_tours('', 3, false);
+$tours = array_slice(uthenga_open_first(marketplace_fetch_tours('', 0, false), true), 0, 3);
 $guides = uthenga_table_exists('destination_guides') ? dbQuery('SELECT slug, city, title, summary, cover_image FROM destination_guides WHERE is_active = 1 ORDER BY is_featured DESC, created_at DESC LIMIT 3') : [];
 $month = (int) date('n');
 $season = match (true) {

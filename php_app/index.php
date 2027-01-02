@@ -15,11 +15,12 @@ if (empty($_SERVER['HTTP_ACCEPT_ENCODING']) && str_starts_with((string) ($_SERVE
 }
 require_once __DIR__ . '/includes/tie/bootstrap.php';
 require_once __DIR__ . '/includes/public_components.php';
+require_once __DIR__ . '/includes/shop_view.php';
 
 $legacySearch = trim((string) ($_GET['q'] ?? ''));
 if ($legacySearch !== '') redirect(BASE_URL . 'search.php?q=' . rawurlencode($legacySearch));
 
-$pageTitle = 'Buses, taxis, events and stays in Malawi';
+$pageTitle = 'Tickets, rooms, buses, tours and drinks in Malawi';
 $activeNav = 'home';
 $pageStyles = ['assets/css/home.css', 'assets/css/video.css'];
 $today = date('Y-m-d');
@@ -48,7 +49,11 @@ usort($guide, static fn(array $a, array $b): int => $a['date'] <=> $b['date']);
 /* Next buses: real departures that still have seats. */
 $departures = ut_next_departures(6);
 $routes = $departures ? [] : array_slice(marketplace_fetch_transport_routes('', 6, false), 0, 6);
-$stays = array_slice(marketplace_fetch_properties('', 5, false), 0, 5);
+// Only what can really be booked gets a place on the front page.
+$stays = array_slice(uthenga_open_first(marketplace_fetch_properties('', 0, false), true), 0, 5);
+$tours = array_slice(uthenga_open_first(marketplace_fetch_tours('', 0, false), true), 0, 3);
+// Beer and spirits are shown here only to someone who has said they are 18.
+$drinks = array_slice(array_filter(uthenga_shop_products(['sort' => 'featured']), static fn(array $p): bool => (int) $p['stock_quantity'] > 0 && (($_SESSION['shop_adult'] ?? null) === 1 || !uthenga_shop_has_alcohol([$p]))), 0, 6);
 
 /* Listings along the country, north to south. */
 $stops = [];
@@ -69,7 +74,7 @@ require_once __DIR__ . '/includes/header.php';
   <div class="ut-wrap ut-hero__grid">
     <div class="ut-hero__copy">
       <h1>Malawi is closer than you think.</h1>
-      <p>Tickets for shows, matches, buses and taxis, and a room for the night, all in one place.</p>
+      <p>Buy tickets for shows and matches, book a bus, a taxi, a room or a tour, and have drinks brought to your door.</p>
     </div>
     <?php if ($posters): ?>
     <div class="ut-bill">
@@ -146,6 +151,28 @@ require_once __DIR__ . '/includes/header.php';
       </a></li>
       <?php endforeach; ?>
     </ul>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if ($tours): ?>
+<section class="ut-section" id="tours">
+  <div class="ut-wrap">
+    <header class="ut-head"><h2>Go with a guide</h2><a href="<?= BASE_URL ?>tours.php">All tours</a></header>
+    <ul class="ut-stays ut-stays--3"><?php foreach ($tours as $t): $next = uthenga_tour_open_dates($t)[0] ?? ''; ?>
+      <li><a href="<?= e($t['detail_url']) ?>"><img src="<?= e($t['image']) ?>" alt="" loading="lazy"><strong><?= e($t['title']) ?></strong><span><?= e($t['location']) ?><?= $next !== '' ? ', next on ' . date('j F', strtotime($next)) : '' ?></span><span class="ut-stays__price"><?= formatMWK(uthenga_from_price($t)) ?> a person</span></a></li>
+    <?php endforeach; ?></ul>
+  </div>
+</section>
+<?php endif; ?>
+
+<?php if ($drinks): ?>
+<section class="ut-section" id="shop">
+  <div class="ut-wrap">
+    <header class="ut-head"><h2>Drinks, brought to your door</h2><a href="<?= BASE_URL ?>shop.php">The whole shop</a></header>
+    <ul class="ut-drinks"><?php foreach ($drinks as $p): $photo = uthenga_shop_product_image_urls($p, false)[0] ?? ''; ?>
+      <li><a href="<?= BASE_URL ?>shop.php?product=<?= rawurlencode((string) $p['slug']) ?>"><span><?= ut_bottle($p) ?><?php if ($photo !== ''): ?><img src="<?= e($photo) ?>" alt="" loading="lazy" onload="this.previousElementSibling.remove()" onerror="this.remove()"><?php endif; ?></span><strong><?= e($p['name']) ?></strong><b><?= uthenga_shop_money((float) $p['price']) ?></b></a></li>
+    <?php endforeach; ?></ul>
   </div>
 </section>
 <?php endif; ?>

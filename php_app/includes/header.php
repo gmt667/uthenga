@@ -37,7 +37,7 @@ $documentStarted = !empty($documentStarted);
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <?php // What a search engine, WhatsApp or Facebook shows for this page. A page about one thing sets $share.
   $share = ($share ?? null) ?: [];
-  $shareText = $share['text'] ?? ($pageDescription ?? '') ?: 'Tickets for shows, matches, buses and taxis in Malawi, and a room for the night.';
+  $shareText = $share['text'] ?? ($pageDescription ?? '') ?: 'Book rooms, buses, taxis and tours in Malawi, buy tickets for shows and matches, and order drinks to your door.';
   $shareUrl = $share['url'] ?? PUBLIC_BASE_URL . preg_replace('~^(?:php_app/)?(?:index\.php)?~', '', ltrim(substr((string) strtok((string) ($_SERVER['REQUEST_URI'] ?? '/'), '?'), strlen((string) (parse_url(BASE_URL, PHP_URL_PATH) ?: '/'))), '/')); ?>
   <meta name="description" content="<?= e($shareText) ?>">
   <meta property="og:site_name" content="<?= APP_NAME ?>"><meta property="og:type" content="website"><meta property="og:locale" content="en_GB">

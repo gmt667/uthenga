@@ -119,7 +119,7 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
     <?php if ($kind === 'event'): ?>
       <h2>Tickets</h2>
       <?php if ($over): ?><p>This event has taken place.</p><p><a class="btn btn-secondary" href="<?= BASE_URL ?>events.php">See what is coming up</a></p>
-      <?php elseif (!$tickets): ?><p>Tickets are not on sale yet.</p>
+      <?php elseif (!$tickets): ?><p>Tickets are not on sale yet.</p><?php require __DIR__ . '/includes/book_instead.php'; ?>
       <?php else: ?>
       <form data-book="create_booking">
         <fieldset><legend class="sr-only">Which ticket?</legend>
@@ -134,7 +134,7 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
       <?php endif; ?>
     <?php elseif ($kind === 'tour'): ?>
       <h2>Join a tour</h2>
-      <?php if (!$dates): ?><p>No dates are open right now. Check back soon.</p>
+      <?php if (!$dates): ?><p>This tour has no dates open yet, so it cannot be booked.</p><?php require __DIR__ . '/includes/book_instead.php'; ?>
       <?php else: ?>
       <form data-book="create_booking" data-price="<?= $from ?>">
         <fieldset><legend class="sr-only">Which date?</legend>
@@ -161,8 +161,8 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
       <?php endif; ?>
 
     <?php if ($kind === 'accommodation'): ?>
-      <h2>When are you staying?</h2>
-      <?php if (!$rooms): ?><p>This place has not put its rooms on sale yet.</p><?php else: ?>
+      <h2><?= $rooms ? 'When are you staying?' : 'Rooms' ?></h2>
+      <?php if (!$rooms): ?><p>This place has not put its rooms on sale yet, so it cannot be booked here.</p><?php require __DIR__ . '/includes/book_instead.php'; ?><?php else: ?>
       <form data-rooms class="ld-dates">
         <label>Arrive<input type="date" class="form-control" name="check_in" min="<?= date('Y-m-d') ?>" value="<?= e($checkIn) ?>" required></label>
         <label>Leave<input type="date" class="form-control" name="check_out" min="<?= date('Y-m-d', strtotime('+1 day')) ?>" value="<?= e($checkOut) ?>" required></label>
@@ -178,7 +178,7 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
       <p class="ld-say" role="status"></p>
       <?php endif; ?>
     <?php endif; ?>
-    <?php if ($sellable): ?><p class="ld-note ld-scan">Your ticket has a code on it. Show it on your phone when you arrive.</p><?php endif; ?>
+    <?php if ($sellable && $live['items']): ?><p class="ld-note ld-scan">Your ticket has a code on it. Show it on your phone when you arrive.</p><?php endif; ?>
   </aside>
 
   <div class="ld-body">
@@ -230,5 +230,5 @@ $sign = static function (string $verb) use ($userId, $here, $isOwner): void {
     </section>
   </div>
 </article>
-<?php if ($sellable): ?><a class="ld-jump" href="#book"><span><?= $from > 0 ? 'From ' . formatMWK($from) : 'Free' ?></span><b><?= $kind === 'event' ? 'Tickets' : 'Book' ?></b></a><?php endif; ?>
+<?php if ($sellable && $live['items'] && empty($over)): ?><a class="ld-jump" href="#book"><span><?= $from > 0 ? 'From ' . formatMWK($from) : 'Free' ?></span><b><?= $kind === 'event' ? 'Tickets' : 'Book' ?></b></a><?php endif; ?>
 <?php require __DIR__ . '/includes/footer.php';

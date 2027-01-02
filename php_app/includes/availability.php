@@ -50,6 +50,26 @@ function uthenga_places_left(array $listing): array
     return ['total' => 0, 'unit' => 'seat', 'when' => 'left', 'items' => []];
 }
 
+/** Whether there is anything to book here: a tour with days to come, a lodge with rooms on sale, an event with tickets. Full counts as yes. */
+function uthenga_opens(array $listing): bool
+{
+    return !in_array((string) ($listing['listing_type'] ?? ''), ['event', 'accommodation', 'tour'], true) || uthenga_places_left($listing)['items'] !== [];
+}
+
+/** What can be booked comes first, in the order given. The rest follow. */
+function uthenga_open_first(array $items, bool $only = false): array
+{
+    $open = $shut = [];
+    foreach ($items as $i) if (uthenga_opens($i)) $open[] = $i; else $shut[] = $i;
+    return $only ? $open : array_merge($open, $shut);
+}
+
+/** Said instead of a count when nothing is on sale. */
+function uthenga_shut_words(string $kind): string
+{
+    return ['tour' => 'No dates open yet', 'accommodation' => 'Rooms not on sale yet', 'event' => 'Tickets not on sale yet'][$kind] ?? 'Not on sale yet';
+}
+
 /** Seats left on each bus departure: [departure id => [seat type id => n]]. */
 function uthenga_seats_left(array $departureIds): array
 {
