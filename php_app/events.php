@@ -143,8 +143,8 @@ require_once __DIR__ . '/includes/header.php';
 
 <div class="ev-kinds"><nav class="ut-wrap" aria-label="Kinds of event">
   <a href="<?= e($to()) ?>"<?= $group === '' ? ' aria-current="page"' : '' ?>>Everything <small><?= $everything ?></small></a>
-  <?php foreach (UTHENGA_EVENT_KINDS as $key => [$label]): if (empty($counts[$key]) && $key !== $group) continue; ?>
-    <a href="<?= e($to(['group' => $key])) ?>"<?= $group === $key ? ' aria-current="page"' : '' ?>><?= e($label) ?> <small><?= $counts[$key] ?? 0 ?></small></a>
+  <?php foreach (UTHENGA_EVENT_KINDS as $key => [$label]): ?>
+    <a href="<?= e($to(['group' => $key])) ?>"<?= $group === $key ? ' aria-current="page"' : '' ?><?= empty($counts[$key]) ? ' class="is-none"' : '' ?>><?= e($label) ?> <small><?= $counts[$key] ?? 0 ?></small></a>
   <?php endforeach; ?>
 </nav></div>
 
