@@ -99,7 +99,7 @@ require __DIR__ . '/includes/header.php';
       <a href="<?= BASE_URL ?>tourism.php#<?= e($id) ?>" aria-label="See <?= e($p['n']) ?> on the map of Malawi"><svg viewBox="10 15 345 800" aria-hidden="true"><path class="tm-land" d="<?= UTHENGA_OUTLINE['land'] ?>"/><path class="tm-lake" d="<?= UTHENGA_OUTLINE['water'] ?>"/><circle class="tm-dot" cx="<?= $x ?>" cy="<?= $y ?>" r="17"/></svg></a>
       <div>
         <?php if ($port || !empty($p['boat'])): ?><p style="margin-top:0">You go by boat from <?= $port ? '<a href="' . e(BASE_URL . uthenga_place_url($port)) . '">' . e($p['boat']) . '</a>' : e($p['boat']) ?>. Ask the day before, because the lake decides.</p><?php endif; ?>
-        <?php if ($ways): ?><ul><?php foreach ($ways as $city => $way): ?><li><strong>From <?= e($city) ?></strong><span>About <?= uthenga_map_time($way['minutes']) ?>, <?= uthenga_map_km($way['km']) ?></span></li><?php endforeach; ?></ul><p class="pl-small">Driving without stops. Earth roads take longer in the rains.</p><?php endif; ?>
+        <?php if ($ways): ?><ul><?php foreach ($ways as $city => $way): ?><li><strong>From <?= e($city) ?></strong><span>About <?= uthenga_map_time($way['minutes']) ?>, <?= uthenga_map_km($way['km']) ?></span></li><?php endforeach; ?></ul><p class="pl-small">Driving without stops<?= in_array('mountain', $p['k'], true) && preg_match('/Mountain|Peak|Mount /', $p['n']) ? ', to the foot of the mountain' : '' ?>. Earth roads take longer in the rains.</p><?php endif; ?>
         <p><a href="<?= BASE_URL ?>bus-tickets.php?to=<?= rawurlencode($p['bus']) ?>">Buses to <?= e($p['bus']) ?></a></p>
         <p><a href="<?= e(uthenga_google_place($p['n'] . ', ' . $p['d'] . ', Malawi')) ?>" target="_blank" rel="noopener">Open in Google Maps</a></p>
       </div>

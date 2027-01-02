@@ -29,7 +29,7 @@
       d.a.setAttribute('aria-label', many ? g.all.length + ' places by ' + d.name : d.name);
       // A name goes on the side where it covers nothing. With no free side it stays off until you go closer.
       var len = d.name.length * 7.1 + 6, r = many ? 17 : 11, px = d.x / u, py = d.y / u;
-      var spot = [['start', r, 5, px + r, py - 6], ['end', -r, 5, px - r - len, py - 6], ['middle', 0, -r - 3, px - len / 2, py - r - 17], ['middle', 0, r + 13, px - len / 2, py + r + 1]].find(function (o) {
+      var spot = [['start', r, 5, px + r, py - 6], ['end', -r, 5, px - r - len, py - 6], ['middle', 0, -r - 3, px - len / 2, py - r - 17], ['middle', 0, r + 13, px - len / 2, py + r + 1], ['end', -5, -r - 1, px - 5 - len, py - r - 14], ['start', 5, -r - 1, px + 5, py - r - 14], ['end', -5, r + 11, px - 5 - len, py + r], ['start', 5, r + 11, px + 5, py + r]].find(function (o) {
         var b = [o[3], o[4], o[3] + len, o[4] + 12];
         return b[0] > edge[0] && b[2] < edge[1] && !taken.some(function (q) { return !(q[0] === px - (many ? 13 : 6) && q[1] === py - (many ? 13 : 6)) && q[0] < b[2] && q[2] > b[0] && q[1] < b[3] && q[3] > b[1]; });
       });
