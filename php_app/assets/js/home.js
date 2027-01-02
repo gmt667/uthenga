@@ -2,39 +2,72 @@
 (function () {
   'use strict';
 
-  // Posters in the hero slide on by themselves every 10 seconds. They wait while someone is on them, then carry on.
+  // The photo behind the headline and the poster beside it move on together every 10 seconds. They wait while someone is on
+  // the poster, then carry on.
   var hero = document.querySelector('[data-posters]');
-  var picks = hero ? hero.querySelectorAll('.ut-bill__pick button') : [];
-  if (picks.length > 1) {
-    var bill = hero.querySelector('.ut-bill'), slides = hero.querySelectorAll('.ut-bill__stage > li'), washes = hero.querySelectorAll('.ut-hero__wash > *'), toggle = hero.querySelector('.ut-bill__pause');
+  var all = function (sel) { return hero ? Array.prototype.slice.call(hero.querySelectorAll(sel)) : []; };
+  var picks = all('.ut-bill__pick button'), photos = all('.ut-hero__photos picture'), credits = all('.ut-hero__credit p');
+  var count = picks.length > 1 ? picks.length : photos.length;
+
+  // Only the first photo comes with the page. Each of the others is fetched one turn before it is needed, and is shown only
+  // when it has really arrived, so nobody on a slow line looks at a half-drawn picture. Someone saving data gets just the first.
+  var thrifty = navigator.connection && navigator.connection.saveData, seen = 0;
+  var fetchPhoto = function (i) {
+    var box = photos[i], img = box && box.querySelector('img');
+    if (!img || !img.dataset.laterSrc || thrifty) return;
+    Array.prototype.forEach.call(box.querySelectorAll('source'), function (s) { s.srcset = s.dataset.laterSrcset; });
+    img.src = img.dataset.laterSrc; delete img.dataset.laterSrc;
+  };
+  var movePhoto = function (step) {
+    if (photos.length < 2) return;
+    var next = (seen + step + photos.length) % photos.length, img = photos[next].querySelector('img');
+    fetchPhoto(next);
+    if (img.dataset.laterSrc || !img.complete || !img.naturalWidth) return;
+    photos.forEach(function (p, i) { p.classList.toggle('is-on', i === next); });
+    credits.forEach(function (c, i) { c.hidden = i !== next; });
+    seen = next;
+    fetchPhoto((seen + 1) % photos.length);
+  };
+  if (photos.length > 1) {
+    var later = function () { setTimeout(function () { fetchPhoto(1); }, 1500); };
+    if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+  }
+
+  if (count > 1) {
+    var bill = hero.querySelector('.ut-bill'), slides = all('.ut-bill__stage > li'), washes = all('.ut-hero__wash > *'), toggle = hero.querySelector('.ut-bill__pause');
     var WAIT = 10000, at = 0, timer, over = false, within = false, off = false, film = false;
     var show = function (next, back) {
-      next = (next + picks.length) % picks.length;
+      next = (next + count) % count;
       if (next === at) return;
-      for (var i = 0; i < picks.length; i++) {
-        slides[i].className = i === at ? 'is-out' : i === next ? 'is-in' : '';
-        slides[i].hidden = i !== next;
-        washes[i].classList.toggle('is-on', i === next);
-        picks[i].setAttribute('aria-pressed', String(i === next));
+      movePhoto(back ? -1 : 1);
+      if (picks.length > 1) {
+        for (var i = 0; i < picks.length; i++) {
+          slides[i].className = i === at ? 'is-out' : i === next ? 'is-in' : '';
+          slides[i].hidden = i !== next;
+          if (washes[i]) washes[i].classList.toggle('is-on', i === next);
+          picks[i].setAttribute('aria-pressed', String(i === next));
+        }
+        bill.classList.toggle('is-back', !!back);
+        var row = picks[next].parentNode; row.scrollLeft = picks[next].offsetLeft - row.offsetLeft - (row.clientWidth - picks[next].offsetWidth) / 2;
       }
-      bill.classList.toggle('is-back', !!back);
       at = next;
-      var row = picks[at].parentNode; row.scrollLeft = picks[at].offsetLeft - row.offsetLeft - (row.clientWidth - picks[at].offsetWidth) / 2;
     };
     // Each poster gets its full 10 seconds, counted again after any pause or choice.
     var run = function () {
       clearInterval(timer);
       if (!off && !over && !within && !film && !document.hidden) timer = setInterval(function () { show(at + 1); }, WAIT);
     };
-    Array.prototype.forEach.call(picks, function (button, i) { button.addEventListener('click', function () { show(i, i < at); run(); }); });
-    bill.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { over = true; run(); } });
-    bill.addEventListener('pointerleave', function () { over = false; run(); });
-    bill.addEventListener('focusin', function (e) { within = e.target !== toggle && e.target.matches(':focus-visible'); run(); });
-    bill.addEventListener('focusout', function () { within = false; run(); });
+    picks.forEach(function (button, i) { button.addEventListener('click', function () { show(i, i < at); run(); }); });
+    if (bill) {
+      bill.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') { over = true; run(); } });
+      bill.addEventListener('pointerleave', function () { over = false; run(); });
+      bill.addEventListener('focusin', function (e) { within = e.target !== toggle && e.target.matches(':focus-visible'); run(); });
+      bill.addEventListener('focusout', function () { within = false; run(); });
+    }
     document.addEventListener('visibilitychange', run);
     document.addEventListener('ut-video', function (e) { film = e.detail; run(); });
-    toggle.hidden = false;
-    toggle.addEventListener('click', function () {
+    if (toggle) toggle.hidden = false;
+    if (toggle) toggle.addEventListener('click', function () {
       off = !off;
       toggle.classList.toggle('is-off', off);
       toggle.setAttribute('aria-label', off ? 'Start the slideshow' : 'Stop the slideshow');

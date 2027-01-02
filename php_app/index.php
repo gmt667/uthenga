@@ -62,13 +62,16 @@ foreach (['Karonga', 'Mzuzu', 'Kasungu', 'Lilongwe', 'Mangochi', 'Zomba', 'Blant
 $places = array_column($stops, 'city');
 
 $posters = uthenga_hero_posters(12);
+require_once __DIR__ . '/includes/hero_photos.php';
+$photos = uthenga_hero_photos();
 require_once __DIR__ . '/includes/videos.php';
 $films = ut_videos(array_column($posters, 'id'));
 require_once __DIR__ . '/includes/header.php';
 ?>
 
-<section class="ut-hero<?= $posters ? ' ut-hero--posters' : '' ?>" data-posters>
-  <?php if ($posters): $wash = static fn(array $p): string => UTHENGA_WHATS_ON_KINDS[$p['elsewhere']['kind']][2][crc32((string) $p['id']) % count(UTHENGA_WHATS_ON_KINDS[$p['elsewhere']['kind']][2])][0]; ?><div class="ut-hero__wash" aria-hidden="true"><?php foreach ($posters as $i => $poster): ?><?php if ($poster['image_url']): ?><img src="<?= e(uthenga_shop_asset_url((string) $poster['image_url'])) ?>" alt="" <?= $i ? 'loading="lazy"' : 'class="is-on"' ?>><?php else: ?><span style="background:<?= e($wash($poster)) ?>"<?= $i ? '' : ' class="is-on"' ?>></span><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
+<section class="ut-hero<?= $posters || $photos ? ' ut-hero--posters' : '' ?><?= $photos ? ' ut-hero--photos' : '' ?>" data-posters>
+  <?php if ($photos): ?><div class="ut-hero__photos" aria-hidden="true"><?php foreach ($photos as $i => $photo) ut_hero_photo($photo, $i === 0); ?></div>
+  <?php elseif ($posters): $wash = static fn(array $p): string => UTHENGA_WHATS_ON_KINDS[$p['elsewhere']['kind']][2][crc32((string) $p['id']) % count(UTHENGA_WHATS_ON_KINDS[$p['elsewhere']['kind']][2])][0]; ?><div class="ut-hero__wash" aria-hidden="true"><?php foreach ($posters as $i => $poster): ?><?php if ($poster['image_url']): ?><img src="<?= e(uthenga_shop_asset_url((string) $poster['image_url'])) ?>" alt="" <?= $i ? 'loading="lazy"' : 'class="is-on"' ?>><?php else: ?><span style="background:<?= e($wash($poster)) ?>"<?= $i ? '' : ' class="is-on"' ?>></span><?php endif; ?><?php endforeach; ?></div><?php endif; ?>
   <div class="ut-wrap ut-hero__grid">
     <div class="ut-hero__copy">
       <h1>Malawi is closer than you think.</h1>
@@ -86,6 +89,7 @@ require_once __DIR__ . '/includes/header.php';
     <?php endif; ?>
   </div>
   <div class="ut-wrap ut-hero__finder"><?php ut_finder('bus', $places); ?></div>
+  <?php if ($photos): ?><div class="ut-wrap ut-hero__credit"><?php if (count($photos) > 1 && count($posters) < 2): ?><button type="button" class="ut-bill__pause" aria-label="Stop the slideshow" title="Stop the slideshow" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path class="ut-bill__stop" d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/><path class="ut-bill__go" d="M8 5l11 7-11 7z"/></svg></button><?php endif; ?><?php foreach ($photos as $i => $photo): ?><p<?= $i ? ' hidden' : '' ?>><?= ut_hero_credit($photo) ?></p><?php endforeach; ?></div><?php endif; ?>
 </section>
 
 <?php ut_best_2027(BASE_URL . 'tourism.php'); ?>

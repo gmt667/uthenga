@@ -8,6 +8,7 @@ require_once __DIR__ . '/../includes/whats_on.php';
 require_once __DIR__ . '/../includes/event_kinds.php';
 require_once __DIR__ . '/../includes/image_upload.php';
 require_once __DIR__ . '/../includes/videos.php';
+require_once __DIR__ . '/../includes/hero_photos.php';
 requireAdminPermission('marketing.view');
 $pageTitle = 'Home page posters';
 $activeNav = 'admin-whatson';
@@ -20,6 +21,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id = trim((string) ($_POST['id'] ?? ''));
     $old = $id !== '' ? dbQueryOne('SELECT * FROM uthenga_whats_on WHERE id = ?', [$id]) : null;
     if (!validateCsrf()) $error = 'Please refresh the page and try again.';
+    elseif (isset($_POST['photo']) && is_string($_POST['photo'])) {
+        $do = $_POST['photo'];
+        $photo = dbQueryOne('SELECT * FROM uthenga_hero_photos WHERE id = ?', [(int) ($_POST['photo_id'] ?? 0)]);
+        $words = static fn(string $k, int $most): string => mb_substr(trim(is_string($_POST[$k] ?? null) ? $_POST[$k] : ''), 0, $most);
+        try {
+            if ($do !== 'save' && !$photo) throw new RuntimeException('That photo is not here any more.');
+            if ($do === 'flip') {
+                if (!$photo['is_active'] && dbCount('SELECT COUNT(*) FROM uthenga_hero_photos WHERE is_active = 1') >= UTHENGA_HERO_PHOTOS_MOST) throw new RuntimeException('The home page shows ' . UTHENGA_HERO_PHOTOS_MOST . ' photos at most. Turn one off first.');
+                dbExecute('UPDATE uthenga_hero_photos SET is_active = 1 - is_active, updated_by = ? WHERE id = ?', [$_SESSION['user_id'], $photo['id']]);
+                $_SESSION['admin_notice'] = $photo['place'] . ($photo['is_active'] ? ' is off the home page.' : ' is on the home page.');
+            } elseif ($do === 'earlier') {
+                $ids = array_map('intval', array_column(uthenga_hero_photos(true), 'id'));
+                $at = (int) array_search((int) $photo['id'], $ids, true);
+                if ($at > 0) [$ids[$at - 1], $ids[$at]] = [$ids[$at], $ids[$at - 1]];
+                foreach ($ids as $n => $one) dbExecute('UPDATE uthenga_hero_photos SET sort = ? WHERE id = ?', [$n + 1, $one]);
+                $_SESSION['admin_notice'] = $photo['place'] . ' comes earlier now.';
+            } elseif ($do === 'delete') {
+                uthenga_hero_photo_drop($photo);
+                logAction('Home page photo deleted', $photo['place']);
+                $_SESSION['admin_notice'] = $photo['place'] . ' is deleted.';
+            } else {
+                [$place, $credit, $link, $licence] = [$words('place', 80), $words('credit', 80), $words('credit_url', 300), $words('licence', 30)];
+                if (mb_strlen($place) < 3) throw new RuntimeException('Say where the photo was taken.');
+                if (!isset(UTHENGA_HERO_LICENCES[$licence])) throw new RuntimeException('Choose why we may use the photo.');
+                if ($link !== '' && !(filter_var($link, FILTER_VALIDATE_URL) && preg_match('~^https?://~i', $link))) throw new RuntimeException('The web address must start with https://');
+                if ($licence !== '' && ($credit === '' || $link === '')) throw new RuntimeException('A free licence asks for the photographer\'s name and the page the photo came from.');
+                if ($photo) {
+                    dbExecute('UPDATE uthenga_hero_photos SET place = ?, credit = ?, credit_url = ?, licence = ?, updated_by = ? WHERE id = ?', [$place, $credit, $link, $licence, $_SESSION['user_id'], $photo['id']]);
+                    $_SESSION['admin_notice'] = 'Saved.';
+                } else {
+                    if (dbCount('SELECT COUNT(*) FROM uthenga_hero_photos') >= 40) throw new RuntimeException('There are 40 photos already. Delete one first.');
+                    [$big, $small] = uthenga_hero_photo_store($_FILES['picture'] ?? []);
+                    $on = dbCount('SELECT COUNT(*) FROM uthenga_hero_photos WHERE is_active = 1') < UTHENGA_HERO_PHOTOS_MOST;
+                    dbExecute('INSERT INTO uthenga_hero_photos (image_url, phone_url, place, credit, credit_url, licence, sort, is_active, updated_by) SELECT ?, ?, ?, ?, ?, ?, COALESCE(MAX(sort), 0) + 1, ?, ? FROM uthenga_hero_photos', [$big, $small, $place, $credit, $link, $licence, (int) $on, $_SESSION['user_id']]);
+                    $_SESSION['admin_notice'] = $on ? 'The photo is on the home page.' : 'The photo is saved but off, because ' . UTHENGA_HERO_PHOTOS_MOST . ' are showing already.';
+                }
+                logAction($photo ? 'Home page photo changed' : 'Home page photo added', $place);
+            }
+            redirect($self . '#photos');
+        } catch (RuntimeException $e) { $error = $e->getMessage(); $photoForm = ['id' => $photo['id'] ?? 0, 'place' => $words('place', 80), 'credit' => $words('credit', 80), 'credit_url' => $words('credit_url', 300), 'licence' => $words('licence', 30)]; }
+    }
     elseif (isset($_POST['flip']) && $old && in_array($_POST['flip'], ['on_hero', 'is_active'], true)) {
         $field = $_POST['flip'];
         dbExecute("UPDATE uthenga_whats_on SET {$field} = 1 - {$field}, updated_by = ? WHERE id = ?", [$_SESSION['user_id'], $id]);
@@ -129,6 +171,22 @@ if ($edit || $adding): $v = static fn(string $k): string => e((string) ($edit[$k
 <?php else: $rows = dbQuery('SELECT * FROM uthenga_whats_on' . ($kind !== '' ? ' WHERE kind = ?' : '') . ' ORDER BY starts_on IS NOT NULL AND starts_on < CURDATE(), starts_on IS NULL, starts_on, id LIMIT 200', $kind !== '' ? [$kind] : []); $now = uthenga_hero_posters(7); ?>
 <section><h2>On the home page now</h2><p>Boosted posters come first, then your businesses' own events, then the ones below. A poster leaves by itself when its day has passed.</p>
   <ul class="office-hero"><?php foreach ($now as $p): ?><li><?= $p['image_url'] ? '<img src="' . e(uthenga_shop_asset_url((string) $p['image_url'])) . '" alt="">' : ut_poster($p['elsewhere']) ?><span><?= e($p['title']) ?><small><?= $p['boosted'] ? 'Boosted' : ($p['elsewhere'] ? 'Listed only' : 'Sold on Uthenga') ?></small></span></li><?php endforeach; ?></ul></section>
+<?php if (uthenga_table_exists('uthenga_hero_photos')): $shots = uthenga_hero_photos(true); $failed = $photoForm ?? null;
+$photoFields = static function (array $p) { $k = 'ph' . (int) ($p['id'] ?? 0); ?>
+      <label class="form-label" for="<?= $k ?>p">Where it was taken</label><input class="form-control" id="<?= $k ?>p" name="place" maxlength="80" required placeholder="Lake Malawi" value="<?= e($p['place'] ?? '') ?>">
+      <label class="form-label" for="<?= $k ?>l">Why we may use it</label><select class="form-control" id="<?= $k ?>l" name="licence"><?php foreach (UTHENGA_HERO_LICENCES as $code => $say): ?><option value="<?= e($code) ?>" <?= ($p['licence'] ?? '') === $code ? 'selected' : '' ?>><?= e($code === '' ? $say : 'Free licence, ' . $code) ?></option><?php endforeach; ?></select>
+      <label class="form-label" for="<?= $k ?>c">Photographer's name</label><input class="form-control" id="<?= $k ?>c" name="credit" maxlength="80" value="<?= e($p['credit'] ?? '') ?>">
+      <label class="form-label" for="<?= $k ?>u">The page the photo came from</label><input class="form-control" type="url" id="<?= $k ?>u" name="credit_url" maxlength="300" placeholder="https://" value="<?= e($p['credit_url'] ?? '') ?>">
+<?php }; ?>
+<section id="photos"><h2>Photos behind the headline</h2><p>They change together with the posters, every 10 seconds, in this order. The home page shows <?= UTHENGA_HERO_PHOTOS_MOST ?> at most.</p>
+  <ol class="office-photos"><?php foreach ($shots as $n => $p): ?><li<?= $p['is_active'] ? '' : ' class="is-off"' ?>><img src="<?= e(uthenga_shop_asset_url($p['image_url'])) ?>" alt="" loading="lazy"><div><strong><?= e($p['place']) ?></strong><small><?= $p['is_active'] ? 'Showing' : 'Off' ?><?= $p['credit'] !== '' ? '. Photo by ' . e($p['credit']) : '' ?></small>
+    <?php if ($mayEdit): ?><form method="post" class="office-photos__do"><?= $csrf ?><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>"><?php if ($n): ?><button class="ut-link" name="photo" value="earlier">Show earlier</button><?php endif; ?><button class="ut-link" name="photo" value="flip"><?= $p['is_active'] ? 'Turn off' : 'Turn on' ?></button><button class="ut-link" name="photo" value="delete" onclick="return confirm('Delete this photo for good?')">Delete</button></form>
+    <details<?= $failed && (int) $failed['id'] === (int) $p['id'] ? ' open' : '' ?>><summary>Change the words</summary><form method="post" class="ws-form"><?= $csrf ?><input type="hidden" name="photo_id" value="<?= (int) $p['id'] ?>"><?php $photoFields($failed && (int) $failed['id'] === (int) $p['id'] ? $failed : $p); ?><button class="btn btn-primary btn-sm" name="photo" value="save">Save</button></form></details><?php endif; ?></div></li><?php endforeach; ?></ol>
+  <?php if (!$shots): ?><p>None yet. Without photos the top of the home page takes its colour from the posters.</p><?php endif; ?>
+  <?php if ($mayEdit): ?><details class="office-photos__add"<?= $failed && !$failed['id'] ? ' open' : '' ?>><summary class="btn btn-primary btn-sm">Add a photo</summary><form method="post" enctype="multipart/form-data" class="ws-form"><?= $csrf ?>
+      <label class="form-label" for="phf">The photo</label><input class="form-control" type="file" id="phf" name="picture" accept="image/jpeg,image/png,image/webp" required><small>A wide one, taken with the phone on its side. We make it lighter and cut a tall copy for phones.</small>
+      <?php $photoFields($failed && !$failed['id'] ? $failed : []); ?><button class="btn btn-primary" name="photo" value="save">Put it on the home page</button></form></details><?php endif; ?></section>
+<?php endif; ?>
 <section><div class="cx-head"><h2>Listed, not sold here</h2><?php if ($mayEdit): ?><a class="btn btn-primary btn-sm" href="<?= $self ?>?new=1">Add one</a><?php endif; ?></div>
   <nav class="adm-tabs"><a href="<?= $self ?>"<?= $kind === '' ? ' aria-current="page"' : '' ?>>All</a><?php foreach (UTHENGA_WHATS_ON_KINDS as $key => [$label]): ?><a href="<?= $self ?>?kind=<?= $key ?>"<?= $kind === $key ? ' aria-current="page"' : '' ?>><?= e($label) ?></a><?php endforeach; ?></nav>
   <?php if ($mayEdit && $rows): ?><form method="post" id="bin" class="office-bin"><?= $csrf ?><label><input type="checkbox" data-all> Tick all</label><button class="btn btn-secondary btn-sm" name="delete" value="1" onclick="var n=document.querySelectorAll('input[form=bin][name]:checked').length;return n?confirm('Delete '+n+(n===1?' poster':' posters')+' for good?'):true">Delete ticked</button></form><?php endif; ?>

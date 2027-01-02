@@ -140,3 +140,7 @@ html[data-theme="dark"] .office :is(.badge-approved, .badge-active, .badge-confi
 @media (max-width: 620px) { .ob-find { flex-wrap: wrap; } .ob-find .form-control { flex: 1 1 100%; max-width: none; } .ob-list .adm-do { white-space: normal; } }
 .office .ob-facts + section { margin-top: 2.2rem; }
 .office #payout-details { margin-bottom: 2.5rem; }
+.office-photos { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 1.5rem 1.2rem; align-items: start; }
+.office-photos img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; } .office-photos .is-off img { opacity: .45; }
+.office-photos li > div { margin-top: .6rem; } .office-photos strong, .office-photos small { display: block; } .office-photos small { color: var(--clr-text-soft); }
+.office-photos__do { display: flex; flex-wrap: wrap; gap: .3rem 1.1rem; margin: .5rem 0; } .office-photos summary { cursor: pointer; } .office-photos__add { margin-top: 1.5rem; } .office-photos__add > summary { display: inline-flex; list-style: none; } .office-photos__add > summary::-webkit-details-marker { display: none; } .office-photos__add > form { max-width: 560px; margin-top: 1rem; }
